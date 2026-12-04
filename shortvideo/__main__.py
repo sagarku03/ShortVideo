@@ -1,11 +1,11 @@
-"""CLI entrypoint for ShortVideo (analyze, scaffold, validate, render)."""
+"""CLI entrypoint for ShortVideo (playbook, analyze, tighten, scaffold, validate, render)."""
 
 import argparse
 import json
 from pathlib import Path
 
 from . import __version__
-from .audio import detect_speech_segments
+from .audio import detect_speech_segments, tighten_pauses
 from .renderer import build_video, validate_project
 from .templates import PLAYBOOK, build_project_scaffold
 
@@ -15,14 +15,20 @@ def main():
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_play = sub.add_parser("playbook", help="Print the production playbook and master style_lock JSON")
-    p_play.add_argument("--pretty", action="store_true")
+    sub.add_parser("playbook", help="Print the production playbook and master style_lock JSON")
 
     p_ana = sub.add_parser("analyze", help="Extract duration and speech segments from voiceover audio")
     p_ana.add_argument("--audio", required=True)
     p_ana.add_argument("--noise-db", default="-35dB")
     p_ana.add_argument("--min-silence", type=float, default=0.15)
     p_ana.add_argument("--out")
+
+    p_tig = sub.add_parser("tighten", help="Compress long silence pauses in voiceover for tighter pacing")
+    p_tig.add_argument("--audio", required=True)
+    p_tig.add_argument("--out", required=True)
+    p_tig.add_argument("--max-pause", type=float, default=0.20)
+    p_tig.add_argument("--noise-db", default="-35dB")
+    p_tig.add_argument("--min-silence", type=float, default=0.22)
 
     p_scaf = sub.add_parser("scaffold", help="Generate a blank project.json aligned to voiceover audio")
     p_scaf.add_argument("--audio", required=True)
@@ -50,6 +56,9 @@ def main():
         if args.out:
             Path(args.out).write_text(txt + "\n", encoding="utf-8")
         print(txt)
+    elif args.cmd == "tighten":
+        res = tighten_pauses(args.audio, args.out, args.max_pause, args.noise_db, args.min_silence)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "scaffold":
         ana = detect_speech_segments(args.audio)
         cfg = build_project_scaffold(

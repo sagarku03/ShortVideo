@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from shortvideo.audio import detect_speech_segments
+from shortvideo.audio import detect_speech_segments, tighten_pauses
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import PLAYBOOK, build_project_scaffold
 from . import __version__
@@ -38,6 +38,23 @@ TOOLS = [
         },
     },
     {
+        "name": "shortvideo_tighten_audio",
+        "description": (
+            "Compress dead silence pauses above max_pause (default 0.20s) in a voiceover file to create "
+            "tight @sochozaratv-style pacing and return the new exact duration and speech_segments."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "audio_path": {"type": "string", "description": "Input voiceover file."},
+                "output_wav": {"type": "string", "description": "Output tightened .wav file path."},
+                "max_pause": {"type": "number", "description": "Max silence pause in seconds (default 0.20)."},
+            },
+            "required": ["audio_path", "output_wav"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "shortvideo_scaffold_project",
         "description": (
             "Generate a generic project.json template aligned to voiceover speech segments and optionally write it to disk."
@@ -49,7 +66,7 @@ TOOLS = [
                 "scenes_dir": {"type": "string", "description": "Directory containing 1:1 comic scene images."},
                 "line1_text": {"type": "string", "description": "Header line 1 text."},
                 "line2_text": {"type": "string", "description": "Header line 2 text."},
-                "watermark": {"type": "string", "description": "Optional @handle watermark below the 1:1 artwork."},
+                "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -71,8 +88,9 @@ TOOLS = [
     {
         "name": "shortvideo_render_video",
         "description": (
-            "Render a 1080x1920 30fps MP4 Short/Reel from project.json with top White/Yellow hook, "
-            "Ken Burns zoom/pan/shake/flash motion, word-by-word Yellow captions, and copyright-free 3-act BGM/SFX."
+            "Render a 1080x1920 30fps MP4 Short/Reel from project.json with tight White/Yellow hook, "
+            "focal multi-angle cuts, Ken Burns/shake/flash motion, comic overlays, word-by-word Yellow pop captions, "
+            "and -16 LUFS normalized 3-act musical BGM/SFX."
         ),
         "inputSchema": {
             "type": "object",
@@ -98,6 +116,13 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["audio_path"],
             args.get("noise_db", "-35dB"),
             float(args.get("min_silence", 0.15)),
+        )
+
+    if name == "shortvideo_tighten_audio":
+        return tighten_pauses(
+            args["audio_path"],
+            args["output_wav"],
+            float(args.get("max_pause", 0.20)),
         )
 
     if name == "shortvideo_scaffold_project":
@@ -171,7 +196,6 @@ def serve():
         method = msg.get("method", "")
         params = msg.get("params") or {}
 
-        # Notifications have no id
         if msg_id is None:
             continue
 

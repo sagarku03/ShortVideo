@@ -1,8 +1,9 @@
-"""9:16 @sochozaratv-style 2D comic Short/Reel video renderer and audio mixer."""
+"""9:16 @sochozaratv-style 2D comic Short/Reel video renderer, comic overlays, and musical audio mixer."""
 
 import json
 import math
 import random
+import re
 import struct
 import subprocess
 import tempfile
@@ -15,12 +16,13 @@ from .audio import get_duration
 W, H = 1080, 1920
 FPS = 30
 SQUARE_SIZE = 1080
-SQUARE_Y = 410
+SQUARE_Y = 430
 
 WHITE = (255, 255, 255)
 YELLOW = (255, 212, 0)
 BLACK = (0, 0, 0)
-GRAY_WATERMARK = (200, 200, 200)
+CYAN_GLOW = (90, 235, 255)
+GOLD_GLOW = (255, 210, 75)
 
 BOLD_FONT_CANDIDATES = [
     "/system/fonts/BarlowSemiCondensed-ExtraBold.ttf",
@@ -32,11 +34,11 @@ BOLD_FONT_CANDIDATES = [
 ]
 
 SUB_FONT_CANDIDATES = [
+    "/system/fonts/BarlowSemiCondensed-ExtraBold.ttf",
     "/system/fonts/BarlowSemiCondensed-Bold.ttf",
     "/system/fonts/SourceSansPro-Bold.ttf",
     "/system/fonts/DroidSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/Library/Fonts/Arial Bold.ttf",
 ]
 
@@ -164,12 +166,12 @@ def parse_color(name: str):
 
 
 def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
-    """Render the top black header bar matching @sochozaratv typography."""
+    """Render the top black header bar positioned tightly above the 1:1 artwork."""
     header = Image.new("RGB", (W, SQUARE_Y), BLACK)
     draw = ImageDraw.Draw(header)
     font = ImageFont.truetype(bold_font_path, 74) if bold_font_path else ImageFont.load_default()
 
-    line_y = [135, 232] if len(title_lines) >= 2 else [180]
+    line_y = [212, 304] if len(title_lines) >= 2 else [256]
     for idx, tokens in enumerate(title_lines[:2]):
         total_w = 0
         rendered_parts = []
@@ -177,7 +179,7 @@ def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
             text = token["text"]
             kind = token.get("type", "text")
             if kind == "emoji":
-                em_img = render_vector_emoji(text, 70)
+                em_img = render_vector_emoji(text, 68)
                 rendered_parts.append(("EMOJI", em_img, em_img.width))
                 total_w += em_img.width
             else:
@@ -200,15 +202,27 @@ def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
     return header
 
 
+def _spoken_weight(word: str) -> float:
+    """Estimate spoken duration weight, expanding digits like 1901/2026 to spoken syllable length."""
+    clean = word.strip(".,?!-\"'")
+    if re.fullmatch(r"\d{4}", clean):
+        # Spoken years in Hindi/English take ~4-5 words worth of time (e.g. 'ek hazaar nau sau ek')
+        return 18.0
+    if re.fullmatch(r"\d+", clean):
+        return max(4.0, len(clean) * 3.8)
+    pause_bonus = 2.2 if word and word[-1] in ".,?!" else 0.0
+    return max(2.5, len(clean)) + pause_bonus
+
+
 def build_word_chunks(phrases):
-    """Distribute phrase durations across words and group into 1-3 word caption chunks."""
+    """Distribute phrase durations across words by spoken syllable weight and group into 1-3 word chunks."""
     chunks = []
     for item in phrases:
         t0, t1, text = float(item["start"]), float(item["end"]), item["text"]
         words = text.split()
         if not words:
             continue
-        weights = [max(2, len(w.strip(".,?!-"))) + (2 if w[-1] in ".,?!" else 0) for w in words]
+        weights = [_spoken_weight(w) for w in words]
         total_w = sum(weights)
         dur = max(0.25, t1 - t0)
 
@@ -224,7 +238,7 @@ def build_word_chunks(phrases):
             group = [word_spans[i]]
             char_len = len(word_spans[i][0])
             i += 1
-            while i < len(word_spans) and len(group) < 3 and (char_len + 1 + len(word_spans[i][0])) <= 24:
+            while i < len(word_spans) and len(group) < 3 and (char_len + 1 + len(word_spans[i][0])) <= 22:
                 group.append(word_spans[i])
                 char_len += 1 + len(word_spans[i][0])
                 i += 1
@@ -232,11 +246,17 @@ def build_word_chunks(phrases):
     return chunks
 
 
-def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeTypeFont):
-    """Draw word-by-word yellow-highlighted captions in the bottom black bar."""
+def draw_caption(
+    frame: Image.Image,
+    t: float,
+    chunks,
+    sub_font: ImageFont.FreeTypeFont,
+    pop_font: ImageFont.FreeTypeFont,
+):
+    """Draw tight @sochozaratv-style captions right under the artwork with yellow active pop."""
     active_chunk = None
     for c_start, c_end, group in chunks:
-        if c_start <= t <= c_end + 0.12:
+        if c_start <= t <= c_end + 0.08:
             active_chunk = group
             break
     if not active_chunk:
@@ -250,21 +270,22 @@ def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeT
             active_idx = idx
             break
 
+    fonts = [pop_font if idx == active_idx else sub_font for idx in range(len(words))]
     space_w = draw.textbbox((0, 0), " ", font=sub_font)[2]
-    widths = [draw.textbbox((0, 0), w, font=sub_font)[2] for w in words]
+    widths = [draw.textbbox((0, 0), w, font=f)[2] for w, f in zip(words, fonts)]
     total_w = sum(widths) + space_w * (len(words) - 1)
 
     x = (W - total_w) // 2
-    y = 1615
-    for idx, (w, ww) in enumerate(zip(words, widths)):
+    base_y = 1554
+    for idx, (w, ww, f) in enumerate(zip(words, widths, fonts)):
         col = YELLOW if idx == active_idx else WHITE
-        draw.text((x + 2, y + 2), w, font=sub_font, fill=(15, 15, 15))
-        draw.text((x, y), w, font=sub_font, fill=col)
+        y = base_y - 3 if idx == active_idx else base_y
+        draw.text((x, y), w, font=f, fill=col, stroke_width=4, stroke_fill=BLACK)
         x += ww + space_w
 
 
-def load_scene_images(scenes, scenes_dir: Path):
-    """Preload scene images and resize to 1240x1240 for crisp Ken Burns motion."""
+def load_scene_images(scenes, scenes_dir: Path, crop_corner_badge: bool = True):
+    """Preload scene images and resize to 1240x1240 for crisp Ken Burns and focal cuts."""
     cache = {}
     for sc in scenes:
         fname = sc["file"]
@@ -279,40 +300,61 @@ def load_scene_images(scenes, scenes_dir: Path):
         left = (iw - side) // 2
         top = (ih - side) // 2
         im = im.crop((left, top, left + side, top + side))
+        if crop_corner_badge and sc.get("crop_corner_badge", True):
+            # Crop top-left 86% to exclude tiny generator corner marks cleanly
+            safe_side = int(side * 0.86)
+            im = im.crop((0, 0, safe_side, safe_side))
         cache[fname] = im.resize((1240, 1240), Image.Resampling.LANCZOS)
     return cache
 
 
-def crop_animated_frame(base_img: Image.Image, progress: float, mode: str) -> Image.Image:
-    """Apply smooth Ken Burns zoom/pan or impact micro-shake to a 1240x1240 image."""
+def crop_animated_frame(
+    base_img: Image.Image,
+    progress: float,
+    mode: str,
+    focal_box=None,
+    punch: bool = False,
+    t_local: float = 0.0,
+) -> Image.Image:
+    """Apply focal cropping, Ken Burns zoom/pan, micro-shake, or 3-frame cut punch."""
     bw, bh = base_img.size
     ease = 0.5 - 0.5 * math.cos(math.pi * progress)
 
-    if mode == "zoom_in":
-        crop_side = int(bw * 0.86 - (bw * 0.08 * ease))
-        cx, cy = int(bw * 0.49), int(bh * 0.49)
-    elif mode == "zoom_out":
-        crop_side = int(bw * 0.78 + (bw * 0.08 * ease))
-        cx, cy = int(bw * 0.49), int(bh * 0.49)
-    elif mode == "pan_right":
-        crop_side = int(bw * 0.82)
-        margin = (bw - crop_side) // 2
-        cx = int((bw // 2 - margin * 0.75) + (margin * 1.45 * ease))
-        cy = int(bh * 0.49)
-    elif mode == "pan_left":
-        crop_side = int(bw * 0.82)
-        margin = (bw - crop_side) // 2
-        cx = int((bw // 2 + margin * 0.65) - (margin * 1.45 * ease))
-        cy = int(bh * 0.49)
-    elif mode == "shake_zoom":
-        crop_side = int(bw * 0.85 - (bw * 0.07 * ease))
-        shake = math.sin(progress * math.pi * 10) * max(0.0, 1.0 - progress * 2.5) * 14
-        cx = int(bw * 0.49 + shake)
-        cy = int(bh * 0.49 + shake * 0.6)
+    if focal_box and len(focal_box) == 4:
+        fx0, fy0, fx1, fy1 = focal_box
+        sub_side = max(240, int(min(fx1 - fx0, fy1 - fy0) * bw))
+        cx = int(((fx0 + fx1) * 0.5) * bw)
+        cy = int(((fy0 + fy1) * 0.5) * bh)
+        base_scale = sub_side / bw
     else:
-        crop_side = int(bw * 0.86)
-        cx, cy = int(bw * 0.49), int(bh * 0.49)
+        base_scale = 0.96
+        cx, cy = bw // 2, bh // 2
 
+    if mode == "zoom_in":
+        crop_side = int(bw * base_scale * (1.0 - 0.10 * ease))
+    elif mode == "zoom_out":
+        crop_side = int(bw * base_scale * (0.90 + 0.10 * ease))
+    elif mode == "pan_right":
+        crop_side = int(bw * base_scale * 0.91)
+        shift = int(bw * base_scale * 0.045)
+        cx = int((cx - shift) + (2 * shift * ease))
+    elif mode == "pan_left":
+        crop_side = int(bw * base_scale * 0.91)
+        shift = int(bw * base_scale * 0.045)
+        cx = int((cx + shift) - (2 * shift * ease))
+    elif mode == "shake_zoom":
+        crop_side = int(bw * base_scale * (0.98 - 0.09 * ease))
+        shake = math.sin(progress * math.pi * 12) * max(0.0, 1.0 - progress * 2.2) * 16
+        cx = int(cx + shake)
+        cy = int(cy + shake * 0.6)
+    else:
+        crop_side = int(bw * base_scale)
+
+    if punch and t_local < 0.12:
+        punch_scale = 1.0 - 0.06 * math.sin(math.pi * (t_local / 0.12))
+        crop_side = int(crop_side * punch_scale)
+
+    crop_side = max(180, min(bw, crop_side))
     half = crop_side // 2
     x0 = max(0, min(bw - crop_side, cx - half))
     y0 = max(0, min(bh - crop_side, cy - half))
@@ -320,41 +362,140 @@ def crop_animated_frame(base_img: Image.Image, progress: float, mode: str) -> Im
     return cropped.resize((SQUARE_SIZE, SQUARE_SIZE), Image.Resampling.BILINEAR)
 
 
+def apply_comic_overlay(patch: Image.Image, overlay_type: str | None, t: float, progress: float) -> Image.Image:
+    """Draw animated comic overlays (sparks, speed_lines, red_tension, glow_ring)."""
+    if not overlay_type:
+        return patch
+
+    rgba = patch.convert("RGBA")
+    ov = Image.new("RGBA", (SQUARE_SIZE, SQUARE_SIZE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+
+    if overlay_type == "sparks":
+        rng = random.Random(int(t * 15))
+        for i in range(14):
+            ang = (i * 2.39996 + t * 1.4) % (2 * math.pi)
+            dist = 180 + ((i * 53 + int(t * 140)) % 340)
+            px = int(SQUARE_SIZE * 0.5 + math.cos(ang) * dist)
+            py = int(SQUARE_SIZE * 0.5 + math.sin(ang) * dist)
+            r = 4 + (i % 4) * 2
+            col = CYAN_GLOW if i % 2 == 0 else GOLD_GLOW
+            alpha = int(140 + 90 * math.sin(t * 8 + i))
+            d.ellipse((px - r, py - r, px + r, py + r), fill=(*col, alpha))
+            if rng.random() < 0.35:
+                d.line([(px, py), (px + rng.randint(-28, 28), py + rng.randint(-28, 28))], fill=(*CYAN_GLOW, 170), width=3)
+
+    elif overlay_type == "speed_lines":
+        cx, cy = SQUARE_SIZE // 2, SQUARE_SIZE // 2
+        phase = int(t * 24)
+        for i in range(32):
+            ang = (i / 32.0) * 2 * math.pi + (phase % 3) * 0.04
+            r_in = 390 + ((i * 19 + phase * 11) % 65)
+            r_out = 780
+            alpha = 115 if i % 2 == 0 else 75
+            x1, y1 = int(cx + math.cos(ang) * r_in), int(cy + math.sin(ang) * r_in)
+            x2, y2 = int(cx + math.cos(ang) * r_out), int(cy + math.sin(ang) * r_out)
+            d.line([(x1, y1), (x2, y2)], fill=(255, 255, 255, alpha), width=4 if i % 3 == 0 else 2)
+
+    elif overlay_type == "red_tension":
+        pulse = int(65 + 45 * math.sin(t * 7.5))
+        for border in range(0, 75, 10):
+            a = max(0, int(pulse * (1.0 - border / 75.0)))
+            d.rectangle((border, border, SQUARE_SIZE - border, SQUARE_SIZE - border), outline=(255, 35, 35, a), width=10)
+
+    elif overlay_type == "glow_ring":
+        pulse = 0.5 + 0.5 * math.sin(t * 5.0)
+        r = int(310 + 25 * pulse)
+        cx, cy = SQUARE_SIZE // 2, SQUARE_SIZE // 2
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(255, 215, 70, int(75 + 45 * pulse)), width=6)
+
+    return Image.alpha_composite(rgba, ov).convert("RGB")
+
+
+def _piano_voice(freq: float, age: float) -> float:
+    """Warm electric-piano / Rhodes tone with soft harmonic decay."""
+    if age < 0 or age > 1.8:
+        return 0.0
+    env = min(1.0, age / 0.012) * math.exp(-age * 2.6)
+    return env * (
+        0.65 * math.sin(2.0 * math.pi * freq * age)
+        + 0.25 * math.sin(2.0 * math.pi * freq * 2.0 * age) * math.exp(-age * 4.5)
+        + 0.10 * math.sin(2.0 * math.pi * freq * 3.0 * age) * math.exp(-age * 8.0)
+    )
+
+
 def generate_ambient_sfx_wav(out_wav: Path, duration: float, scenes, act_switches=None):
-    """Synthesize a copyright-free 3-act ambient drone bed + transition whooshes and sub-thuds."""
+    """Synthesize a musical 3-act arpeggio BGM + pulse + scene-matched SFX cues."""
     sr = 44100
     n_samples = int(duration * sr)
     buf = [0.0] * n_samples
+
     t_act2 = act_switches[0] if act_switches and len(act_switches) >= 1 else duration * 0.45
     t_act3 = act_switches[1] if act_switches and len(act_switches) >= 2 else duration * 0.73
 
-    for i in range(n_samples):
-        t = i / sr
-        if t < t_act2:
-            freqs = (73.42, 110.0, 174.61)
-            fade = min(1.0, t / 1.5)
-        elif t < t_act3:
-            freqs = (65.41, 98.0, 164.81)
-            fade = 1.0
-        else:
-            freqs = (55.0, 82.41, 130.81)
-            fade = min(1.0, max(0.0, (duration - t) / 2.0))
+    # 96 BPM 8th-note chord arpeggios
+    step_dur = 60.0 / 96.0 / 2.0  # 0.3125s per note
+    act1_chords = [
+        (146.83, 174.61, 220.00, 293.66),  # Dm
+        (116.54, 146.83, 174.61, 233.08),  # Bb
+        (130.81, 164.81, 196.00, 261.63),  # C
+        (110.00, 130.81, 164.81, 220.00),  # Am
+    ]
+    act2_chords = [
+        (130.81, 164.81, 196.00, 261.63),  # C
+        (174.61, 220.00, 261.63, 349.23),  # F
+        (196.00, 246.94, 293.66, 392.00),  # G
+        (164.81, 196.00, 246.94, 329.63),  # Em
+    ]
+    act3_chords = [
+        (110.00, 130.81, 164.81, 220.00),  # Am
+        (174.61, 220.00, 261.63, 349.23),  # F
+        (130.81, 164.81, 196.00, 261.63),  # C
+        (98.00, 123.47, 146.83, 196.00),   # G
+    ]
 
-        lfo = 0.75 + 0.25 * math.sin(2.0 * math.pi * 0.18 * t)
-        val = (
-            0.50 * math.sin(2.0 * math.pi * freqs[0] * t)
-            + 0.30 * math.sin(2.0 * math.pi * freqs[1] * t)
-            + 0.20 * math.sin(2.0 * math.pi * freqs[2] * t)
-        )
-        buf[i] = val * 0.032 * fade * lfo
-
+    total_steps = int(duration / step_dur) + 1
     rng = random.Random(42)
+
+    for step in range(total_steps):
+        t_note = step * step_dur
+        if t_note >= duration:
+            break
+        if t_note < t_act2:
+            chords = act1_chords
+        elif t_note < t_act3:
+            chords = act2_chords
+        else:
+            chords = act3_chords
+
+        chord = chords[(step // 4) % len(chords)]
+        freq = chord[step % len(chord)]
+        root_freq = chord[0] * 0.5
+        fade_out = min(1.0, max(0.0, (duration - t_note) / 2.0))
+
+        start_i = int(t_note * sr)
+        note_len = min(n_samples - start_i, int(1.3 * sr))
+        for j in range(note_len):
+            age = j / sr
+            val = _piano_voice(freq, age) * 0.075 * fade_out
+            if step % 4 == 0:
+                val += math.sin(2.0 * math.pi * root_freq * age) * math.exp(-age * 2.2) * 0.065 * fade_out
+            if step % 2 == 1 and j < int(0.035 * sr):
+                # Soft brushed hi-hat tick
+                hat_env = math.exp(-(age * 95.0))
+                val += (rng.uniform(-1.0, 1.0) - rng.uniform(-1.0, 1.0)) * 0.015 * hat_env * fade_out
+            buf[start_i + j] += val
+
+    # Scene-matched SFX cues
     for sc in scenes:
         t_start = float(sc["start"])
         is_flash = bool(sc.get("flash", False))
+        sfx = sc.get("sfx") or ("impact" if is_flash else "whoosh")
         if t_start <= 0.1:
             continue
         idx_start = int(t_start * sr)
+
+        # Transition whoosh
         whoosh_len = int(0.18 * sr)
         prev = 0.0
         for j in range(-int(0.06 * sr), whoosh_len):
@@ -362,18 +503,48 @@ def generate_ambient_sfx_wav(out_wav: Path, duration: float, scenes, act_switche
             if 0 <= pos < n_samples:
                 env = math.sin(math.pi * (j + int(0.06 * sr)) / (whoosh_len + int(0.06 * sr)))
                 raw = rng.uniform(-1.0, 1.0)
-                prev = 0.85 * prev + 0.15 * raw
-                buf[pos] += prev * env * (0.09 if is_flash else 0.035)
+                prev = 0.80 * prev + 0.20 * raw
+                buf[pos] += prev * env * (0.15 if is_flash else 0.06)
 
-        if is_flash:
-            thud_len = int(0.28 * sr)
+        if sfx in ("impact", "crash"):
+            thud_len = int((0.55 if sfx == "crash" else 0.30) * sr)
             for j in range(thud_len):
                 pos = idx_start + j
                 if 0 <= pos < n_samples:
                     tau = j / sr
-                    f_drop = 95.0 * math.exp(-tau * 10.0) + 38.0
-                    env = math.exp(-tau * 11.0)
-                    buf[pos] += math.sin(2.0 * math.pi * f_drop * tau) * env * 0.16
+                    f_drop = 105.0 * math.exp(-tau * 9.0) + 38.0
+                    env = math.exp(-tau * (6.5 if sfx == "crash" else 10.5))
+                    noise = rng.uniform(-0.35, 0.35) if sfx == "crash" else 0.0
+                    buf[pos] += (math.sin(2.0 * math.pi * f_drop * tau) + noise) * env * 0.24
+
+        elif sfx == "zap":
+            zap_len = int(0.22 * sr)
+            for j in range(zap_len):
+                pos = idx_start + j
+                if 0 <= pos < n_samples:
+                    tau = j / sr
+                    env = math.exp(-tau * 15.0)
+                    crackle = math.sin(2.0 * math.pi * (1400 - 900 * tau) * tau) * 0.5 + rng.uniform(-0.6, 0.6)
+                    buf[pos] += crackle * env * 0.14
+
+        elif sfx == "snip":
+            snip_len = int(0.14 * sr)
+            for j in range(snip_len):
+                pos = idx_start + j
+                if 0 <= pos < n_samples:
+                    tau = j / sr
+                    env = math.exp(-tau * 28.0)
+                    ring = math.sin(2.0 * math.pi * 2400 * tau) + math.sin(2.0 * math.pi * 3850 * tau)
+                    buf[pos] += ring * env * 0.12
+
+        elif sfx == "chime":
+            chime_len = int(0.45 * sr)
+            for j in range(chime_len):
+                pos = idx_start + j
+                if 0 <= pos < n_samples:
+                    tau = j / sr
+                    env = math.exp(-tau * 7.5)
+                    buf[pos] += (math.sin(2.0 * math.pi * 880 * tau) + 0.4 * math.sin(2.0 * math.pi * 1760 * tau)) * env * 0.12
 
     with wave.open(str(out_wav), "wb") as wf:
         wf.setnchannels(1)
@@ -448,13 +619,16 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
 
     bold_font = find_font(BOLD_FONT_CANDIDATES, cfg.get("bold_font"))
     sub_font_path = find_font(SUB_FONT_CANDIDATES, cfg.get("subtitle_font"))
-    sub_font = ImageFont.truetype(sub_font_path, 54) if sub_font_path else ImageFont.load_default()
+    sub_font = ImageFont.truetype(sub_font_path, 60) if sub_font_path else ImageFont.load_default()
+    pop_font = ImageFont.truetype(sub_font_path, 65) if sub_font_path else ImageFont.load_default()
     wm_font = ImageFont.truetype(sub_font_path, 28) if sub_font_path else ImageFont.load_default()
 
     scenes = cfg["scenes"]
     phrases = cfg["phrases"]
     watermark = cfg.get("watermark", "").strip()
     act_switches = cfg.get("act_switches")
+    crop_badge = bool(cfg.get("crop_corner_badge", True))
+    crf = int(cfg.get("crf", 22))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -472,7 +646,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             generate_ambient_sfx_wav(bgm_wav, duration, scenes, act_switches)
             bgm_source = bgm_wav
 
-        scene_cache = load_scene_images(scenes, scenes_dir)
+        scene_cache = load_scene_images(scenes, scenes_dir, crop_corner_badge=crop_badge)
         header_img = build_static_header(cfg["title_lines"], bold_font)
         chunks = build_word_chunks(phrases)
 
@@ -488,7 +662,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-i", "-",
             "-c:v", "libx264",
             "-preset", "fast",
-            "-crf", "18",
+            "-crf", str(crf),
             "-pix_fmt", "yuv420p",
             str(temp_video),
         ]
@@ -502,16 +676,27 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
 
             sc = scenes[scene_idx]
             s_start, s_end = float(sc["start"]), float(sc["end"])
+            t_local = max(0.0, t - s_start)
             mode = sc.get("motion", "zoom_in")
             is_flash = bool(sc.get("flash", False))
-            progress = max(0.0, min(1.0, (t - s_start) / max(0.1, s_end - s_start)))
+            is_punch = bool(sc.get("punch", False))
+            progress = max(0.0, min(1.0, t_local / max(0.1, s_end - s_start)))
 
             canvas = Image.new("RGB", (W, H), BLACK)
             canvas.paste(header_img, (0, 0))
 
-            patch = crop_animated_frame(scene_cache[sc["file"]], progress, mode)
-            if is_flash and (t - s_start) < 0.08:
-                alpha = 0.55 * (1.0 - (t - s_start) / 0.08)
+            patch = crop_animated_frame(
+                scene_cache[sc["file"]],
+                progress,
+                mode,
+                focal_box=sc.get("focal_box"),
+                punch=is_punch,
+                t_local=t_local,
+            )
+            patch = apply_comic_overlay(patch, sc.get("overlay"), t, progress)
+
+            if is_flash and t_local < 0.08:
+                alpha = 0.50 * (1.0 - t_local / 0.08)
                 patch = Image.blend(patch, Image.new("RGB", (SQUARE_SIZE, SQUARE_SIZE), WHITE), alpha)
 
             canvas.paste(patch, (0, SQUARE_Y))
@@ -520,16 +705,16 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
                 wd = ImageDraw.Draw(canvas)
                 wb = wd.textbbox((0, 0), watermark, font=wm_font)
                 wx = (W - (wb[2] - wb[0])) // 2
-                wd.text((wx, SQUARE_Y + SQUARE_SIZE + 14), watermark, font=wm_font, fill=GRAY_WATERMARK)
+                wd.text((wx, SQUARE_Y + SQUARE_SIZE - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
 
-            draw_caption(canvas, t, chunks, sub_font)
+            draw_caption(canvas, t, chunks, sub_font, pop_font)
             proc.stdin.write(canvas.tobytes())
 
         proc.stdin.close()
         if proc.wait() != 0:
             raise RuntimeError("ffmpeg silent video render failed")
 
-        bgm_vol = float(cfg.get("bgm_volume", 0.85))
+        bgm_vol = float(cfg.get("bgm_volume", 0.90))
         mix_cmd = [
             "ffmpeg",
             "-y",
@@ -537,9 +722,9 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-i", str(audio_path),
             "-i", str(bgm_source),
             "-filter_complex",
-            f"[1:a]volume=1.15,aresample=44100[vo];"
-            f"[2:a]volume={bgm_vol},aresample=44100[bed];"
-            f"[vo][bed]amix=inputs=2:duration=first:dropout_transition=0,alimiter=limit=0.95[aout]",
+            f"[1:a]volume=1.20,aresample=44100[vo];"
+            f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.22,aresample=44100[bed];"
+            f"[vo][bed]amix=inputs=2:duration=first:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=7[aout]",
             "-map", "0:v",
             "-map", "[aout]",
             "-c:v", "copy",
