@@ -1,0 +1,72 @@
+{
+  "title_lines": [
+    [
+      {"text": "Agar Bijli ", "color": "WHITE"},
+      {"text": "FREE", "color": "YELLOW"},
+      {"text": " hoti toh? ", "color": "WHITE"},
+      {"text": "⚡", "type": "emoji"}
+    ],
+    [
+      {"text": "Tesla ka Sach", "color": "YELLOW"},
+      {"text": " duniya se chhupa ", "color": "WHITE"},
+      {"text": "💀", "type": "emoji"}
+    ]
+  ],
+  "watermark": "",
+  "audio_path": "voiceover.wav",
+  "scenes_dir": "scenes",
+  "duration": 66.96,
+  "act_switches": [29.75, 48.75],
+  "bgm_volume": 0.85,
+  "scenes": [
+    {"file": "scene_01.png", "start": 0.00, "end": 2.13, "motion": "zoom_in", "flash": false},
+    {"file": "scene_02.png", "start": 2.13, "end": 5.85, "motion": "pan_right", "flash": false},
+    {"file": "scene_03.png", "start": 5.85, "end": 10.85, "motion": "shake_zoom", "flash": true},
+    {"file": "scene_04.png", "start": 10.85, "end": 14.30, "motion": "zoom_out", "flash": false},
+    {"file": "scene_05.png", "start": 14.30, "end": 16.55, "motion": "zoom_in", "flash": false},
+    {"file": "scene_06.png", "start": 16.55, "end": 21.85, "motion": "pan_left", "flash": false},
+    {"file": "scene_07.png", "start": 21.85, "end": 24.20, "motion": "shake_zoom", "flash": true},
+    {"file": "scene_08.png", "start": 24.20, "end": 25.65, "motion": "shake_zoom", "flash": true},
+    {"file": "scene_09.png", "start": 25.65, "end": 29.75, "motion": "zoom_out", "flash": false},
+    {"file": "scene_10.png", "start": 29.75, "end": 33.55, "motion": "zoom_in", "flash": true},
+    {"file": "scene_11.png", "start": 33.55, "end": 35.90, "motion": "zoom_out", "flash": true},
+    {"file": "scene_12.png", "start": 35.90, "end": 38.50, "motion": "pan_right", "flash": false},
+    {"file": "scene_13.png", "start": 38.50, "end": 41.05, "motion": "zoom_in", "flash": false},
+    {"file": "scene_14.png", "start": 41.05, "end": 43.00, "motion": "pan_left", "flash": false},
+    {"file": "scene_15.png", "start": 43.00, "end": 46.30, "motion": "pan_right", "flash": false},
+    {"file": "scene_16.png", "start": 46.30, "end": 48.75, "motion": "zoom_out", "flash": false},
+    {"file": "scene_17.png", "start": 48.75, "end": 49.55, "motion": "zoom_in", "flash": true},
+    {"file": "scene_18.png", "start": 49.55, "end": 53.05, "motion": "zoom_in", "flash": false},
+    {"file": "scene_19.png", "start": 53.05, "end": 56.05, "motion": "pan_left", "flash": false},
+    {"file": "scene_20.png", "start": 56.05, "end": 58.90, "motion": "shake_zoom", "flash": true},
+    {"file": "scene_21.png", "start": 58.90, "end": 64.45, "motion": "zoom_in", "flash": false},
+    {"file": "scene_22.png", "start": 64.45, "end": 66.96, "motion": "zoom_out", "flash": false}
+  ],
+  "phrases": [
+    {"start": 0.05, "end": 1.65, "text": "1901 mein..."},
+    {"start": 2.13, "end": 5.55, "text": "ek scientist ne duniya ko hamesha ke liye badalne wala tower banaya."},
+    {"start": 6.02, "end": 6.72, "text": "Na taar,"},
+    {"start": 6.94, "end": 10.42, "text": "na khambhe, aur na hi har mahine aane wala bijli ka bill."},
+    {"start": 11.12, "end": 14.05, "text": "Nikola Tesla chahte the ki dharti ki hawa se"},
+    {"start": 14.45, "end": 16.15, "text": "har ghar tak muft bijli pahunche."},
+    {"start": 16.78, "end": 21.55, "text": "Par jab is project ke sabse bade investor ko pata chala ki ispar koi meter nahi lag sakta,"},
+    {"start": 22.15, "end": 23.80, "text": "toh funding raaton-raat rok di gayi."},
+    {"start": 24.40, "end": 25.38, "text": "Tower tod diya gaya."},
+    {"start": 25.78, "end": 29.25, "text": "Aur Tesla ek chhote se kamre mein akela is duniya se chala gaya."},
+    {"start": 30.01, "end": 30.74, "text": "Par zara socho,"},
+    {"start": 31.38, "end": 33.26, "text": "agar us din Tesla jeet jaata,"},
+    {"start": 33.71, "end": 35.45, "text": "toh aaj 2026 kaisa hota?"},
+    {"start": 36.15, "end": 38.05, "text": "Aasman mein taaron ka jaal nahi hota."},
+    {"start": 38.76, "end": 40.76, "text": "Gaon ke sabse gareeb ghar mein bhi"},
+    {"start": 41.22, "end": 42.56, "text": "bina bill ke roshni hoti."},
+    {"start": 43.24, "end": 46.03, "text": "Electric gaadiyan chalte-chalte hawa se charge hoti"},
+    {"start": 46.50, "end": 48.35, "text": "aur petrol ke liye kabhi jung nahi hoti."},
+    {"start": 48.96, "end": 49.30, "text": "Samjhe?"},
+    {"start": 49.62, "end": 52.85, "text": "Duniya hamesha sabse behtar avishkar ko nahi chunti."},
+    {"start": 53.21, "end": 55.67, "text": "Duniya aksar sirf usi cheez ko zinda rakhti hai,"},
+    {"start": 56.24, "end": 58.28, "text": "jiske aage paisa kamane ka meter lag sake."},
+    {"start": 59.29, "end": 60.28, "text": "Ab socho,"},
+    {"start": 60.50, "end": 63.91, "text": "aaj bhi aisi kitni cheezein hain jo aapki zindagi aasaan bana sakti thi,"},
+    {"start": 64.80, "end": 66.74, "text": "par kisi ke munafe ki wajah se kabhi aayi hi nahi."}
+  ]
+}
