@@ -11,11 +11,11 @@ from .templates import PLAYBOOK, build_project_scaffold
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="shortvideo", description="ShortVideo 2D Comic Reel/Short Studio CLI")
+    parser = argparse.ArgumentParser(prog="shortvideo", description="ShortVideo Clean Sequential 2D Comic Reel Studio CLI")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("playbook", help="Print the production playbook and master style_lock JSON")
+    sub.add_parser("playbook", help="Print the clean sequential playbook and master style_lock JSON")
 
     p_ana = sub.add_parser("analyze", help="Extract duration and speech segments from voiceover audio")
     p_ana.add_argument("--audio", required=True)
@@ -30,18 +30,19 @@ def main():
     p_tig.add_argument("--noise-db", default="-35dB")
     p_tig.add_argument("--min-silence", type=float, default=0.22)
 
-    p_scaf = sub.add_parser("scaffold", help="Generate a blank project.json aligned to voiceover audio")
+    p_scaf = sub.add_parser("scaffold", help="Generate a 0.4s-0.8s sequential project.json aligned to voiceover audio")
     p_scaf.add_argument("--audio", required=True)
     p_scaf.add_argument("--scenes-dir", required=True)
     p_scaf.add_argument("--line1", default="Hook Line One")
     p_scaf.add_argument("--line2", default="Hook Line Two")
     p_scaf.add_argument("--watermark", default="")
+    p_scaf.add_argument("--frame-sec", type=float, default=0.6, help="Target seconds per frame (0.4-0.8)")
     p_scaf.add_argument("--out", required=True)
 
     p_val = sub.add_parser("validate", help="Validate project.json before rendering")
     p_val.add_argument("--config", required=True)
 
-    p_ren = sub.add_parser("render", help="Render 9:16 MP4 from project.json")
+    p_ren = sub.add_parser("render", help="Render clean effect-free 9:16 MP4 from project.json")
     p_ren.add_argument("--config", required=True)
     p_ren.add_argument("--output", required=True)
     p_ren.add_argument("--max-duration", type=float, default=None)
@@ -68,6 +69,7 @@ def main():
             args.scenes_dir,
             ana["speech_segments"],
             watermark=args.watermark,
+            target_frame_sec=args.frame_sec,
         )
         out_p = Path(args.out)
         out_p.parent.mkdir(parents=True, exist_ok=True)

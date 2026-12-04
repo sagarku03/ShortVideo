@@ -1,4 +1,4 @@
-"""Spec-compliant MCP stdio JSON-RPC 2.0 server for ShortVideo (zero external MCP SDK required)."""
+"""Spec-compliant MCP stdio JSON-RPC 2.0 server for ShortVideo (clean still sequential mode)."""
 
 import json
 import sys
@@ -15,8 +15,8 @@ TOOLS = [
     {
         "name": "shortvideo_get_playbook",
         "description": (
-            "Return the complete ShortVideo 2D comic production playbook: 1080x1920 3-zone black letterbox "
-            "layout specs, 4-act viral script formula, 2025-2026 monetization safety rules, and master style_lock prompt."
+            "Return the ShortVideo clean sequential 2D comic playbook: 1080x1920 3-zone layout, "
+            "0.4s-0.8s frame timing rules, strict character reference consistency workflow, and master style_lock."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
@@ -24,7 +24,7 @@ TOOLS = [
         "name": "shortvideo_analyze_audio",
         "description": (
             "Analyze a voiceover audio file (.wav, .mp3, .m4a) using ffprobe and ffmpeg silencedetect "
-            "to return exact duration and non-silent speech segments for scene/caption alignment."
+            "to return exact duration and non-silent speech segments."
         ),
         "inputSchema": {
             "type": "object",
@@ -40,8 +40,8 @@ TOOLS = [
     {
         "name": "shortvideo_tighten_audio",
         "description": (
-            "Compress dead silence pauses above max_pause (default 0.20s) in a voiceover file to create "
-            "tight @sochozaratv-style pacing and return the new exact duration and speech_segments."
+            "Compress dead silence pauses above max_pause (default 0.20s) in a voiceover file "
+            "and return the new exact duration and speech_segments."
         ),
         "inputSchema": {
             "type": "object",
@@ -57,16 +57,18 @@ TOOLS = [
     {
         "name": "shortvideo_scaffold_project",
         "description": (
-            "Generate a generic project.json template aligned to voiceover speech segments and optionally write it to disk."
+            "Generate a generic project.json subdividing voiceover segments into 0.4s-0.8s sequential comic frames "
+            "(zero zoom/pan/overlay effects) and optionally save it to disk."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "audio_path": {"type": "string", "description": "Path to voiceover audio file."},
-                "scenes_dir": {"type": "string", "description": "Directory containing 1:1 comic scene images."},
+                "scenes_dir": {"type": "string", "description": "Directory containing sequential 1:1 scene images."},
                 "line1_text": {"type": "string", "description": "Header line 1 text."},
                 "line2_text": {"type": "string", "description": "Header line 2 text."},
                 "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge."},
+                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.8, default 0.6)."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -88,9 +90,9 @@ TOOLS = [
     {
         "name": "shortvideo_render_video",
         "description": (
-            "Render a 1080x1920 30fps MP4 Short/Reel from project.json with tight White/Yellow hook, "
-            "focal multi-angle cuts, Ken Burns/shake/flash motion, comic overlays, word-by-word Yellow pop captions, "
-            "and -16 LUFS normalized 3-act musical BGM/SFX."
+            "Render a clean, effect-free 1080x1920 30fps MP4 Short/Reel from project.json: full-frame still "
+            "sequential 1:1 scenes (no zoom/pan/shake/overlays), tight White/Yellow header, steady Yellow/White captions, "
+            "and subtle -16 LUFS BGM mix."
         ),
         "inputSchema": {
             "type": "object",
@@ -134,6 +136,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["scenes_dir"],
             ana["speech_segments"],
             watermark=args.get("watermark", ""),
+            target_frame_sec=float(args.get("target_frame_sec", 0.6)),
         )
         out_cfg = args.get("output_config_path")
         if out_cfg:

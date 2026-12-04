@@ -1,9 +1,9 @@
-"""Playbook constants and generic project.json scaffolding (no hardcoded story content)."""
+"""Playbook constants and clean sequential project.json scaffolding (0.4s-0.8s frame cuts, zero effects)."""
 
 MASTER_STYLE_LOCK = (
     "Clean 2D flat cartoon comic illustration style, bold uniform black ink outlines, "
-    "cozy cel-shading, warm high-contrast colors, expressive minimalist cartoon characters "
-    "with simple dot eyes and thick expressive eyebrows, NO embedded text, NO watermarks, "
+    "cozy flat cel-shading, warm consistent color palette, minimalist cartoon characters "
+    "with simple dot eyes and expressive eyebrows, NO embedded text, NO watermarks, "
     "NO corner logos, 1:1 square aspect ratio."
 )
 
@@ -12,30 +12,39 @@ PLAYBOOK = {
         "resolution": "1080x1920",
         "fps": 30,
         "background": "#000000",
-        "top_header_box": {"y_range": [210, 405], "font_size": 74, "colors": ["WHITE", "YELLOW"]},
-        "center_comic_box": {"size": "1080x1080", "y": 430, "cut_interval_sec": "1.2-2.4"},
+        "top_header_box": {"y_range": [212, 390], "font_size": 74, "colors": ["WHITE", "YELLOW"]},
+        "center_comic_box": {
+            "size": "1080x1080",
+            "y": 430,
+            "display_mode": "still_full_frame",
+            "effects": "none (no zoom, no pan, no shake, no overlays)",
+            "target_frame_duration_sec": "0.4-0.8",
+        },
         "bottom_caption_box": {
-            "y": 1552,
-            "font_size": 62,
+            "y": 1554,
+            "font_size": 56,
             "chunk_words": "1-3",
             "active_color": "YELLOW",
             "inactive_color": "WHITE",
         },
-        "motion_modes": ["zoom_in", "zoom_out", "pan_left", "pan_right", "shake_zoom"],
-        "overlays": ["sparks", "speed_lines", "red_tension", "glow_ring"],
-        "sfx_cues": ["whoosh", "impact", "zap", "snip", "crash", "chime"],
     },
+    "consistency_pipeline": [
+        "1. Lock topic palette and create Character Reference Sheet(s) (fixed hair, face, clothes, ink weight) first.",
+        "2. Pass Character Reference Sheet (@handles / references) into EVERY scene generation call.",
+        "3. Break each spoken sentence into 0.4s-0.8s micro-action beats (~60-100+ frames per 60s video) so motion comes from sequential illustrations, NOT artificial zoom/pan effects.",
+        "4. Display every 1:1 frame cleanly edge-to-edge without zooms, shakes, flashes, or overlays.",
+    ],
     "script_formula_4_acts": [
-        "Act 1 (0-3s): Instant hook inside the story or premise. Never start with 'Hello' or 'Welcome'.",
-        "Act 2 (3-35s): Short punchy lines (1.2-2.4s cuts) driving a new camera angle or twist every cut.",
-        "Act 3 (35-55s): Reframe into a psychology principle or universal life lesson to trigger Saves & Shares.",
-        "Act 4 (End): Reflective open question or seamless loop back to the opening scene.",
+        "Act 1 (0-3s): Instant hook inside the story. Never start with 'Hello' or 'Welcome'.",
+        "Act 2 (3-35s): Action-by-action micro beats advancing continuously every 0.4s-0.8s.",
+        "Act 3 (35-55s): Psychology principle or deep life takeaway to drive Saves & Shares.",
+        "Act 4 (End): Reflective open closing line.",
     ],
     "monetization_safety_rules": [
-        "Use 30-42 fast cuts (from 20-25+ scenes + focal close-up crops) so no frame stalls over 2.5s.",
-        "Tighten dead voiceover pauses (>0.25s -> ~0.18s) for energetic pacing and -16 dB loudness.",
-        "Use human or expressive neural voiceover + musical chord BGM + scene-matched SFX.",
-        "Enable platform AI disclosure labels (YouTube Altered Content / Meta AI Info) for synthetic visuals.",
+        "Use 60-100+ sequential story illustrations (0.4s-0.8s per beat) with strict character consistency.",
+        "Use human or expressive neural voiceover (never flat robotic TTS).",
+        "Keep subtle clean background music under clear voiceover (normalized to -16 LUFS).",
+        "Enable platform AI disclosure labels (YouTube Altered Content / Meta AI Info) when publishing.",
     ],
     "master_style_lock": MASTER_STYLE_LOCK,
     "supported_emojis": ["⚡", "💀", "🔥", "💡", "⚠️", "👊", "🧠", "✅", "❌"],
@@ -49,31 +58,40 @@ def build_project_scaffold(
     scenes_dir: str,
     speech_segments: list[dict],
     watermark: str = "",
-    motion_cycle: list[str] | None = None,
+    target_frame_sec: float = 0.6,
 ) -> dict:
-    """Create a ready-to-fill generic project.json structure aligned to audio speech segments."""
-    motions = motion_cycle or ["zoom_in", "pan_right", "shake_zoom", "zoom_out", "pan_left"]
-    segments = speech_segments or [{"start": 0.0, "end": 3.0}]
+    """Create a generic project.json subdividing speech into 0.4s-0.8s clean sequential frames."""
+    segments = speech_segments or [{"start": 0.0, "end": 1.8}]
     total_duration = max(float(seg["end"]) for seg in segments)
+    frame_step = max(0.35, min(0.85, float(target_frame_sec)))
 
     scenes = []
     phrases = []
+    scene_num = 1
+
     for idx, seg in enumerate(segments):
-        s_start = 0.0 if idx == 0 else float(seg["start"])
-        s_end = float(segments[idx + 1]["start"]) if idx < len(segments) - 1 else total_duration
-        motion = motions[idx % len(motions)]
-        scenes.append({
-            "file": f"scene_{idx + 1:02d}.png",
-            "start": round(s_start, 3),
-            "end": round(s_end, 3),
-            "motion": motion,
-            "flash": motion == "shake_zoom",
-            "punch": motion == "shake_zoom",
-            "sfx": "impact" if motion == "shake_zoom" else "whoosh",
-        })
+        p_start = float(seg["start"])
+        p_end = float(seg["end"])
+        span_start = 0.0 if idx == 0 else p_start
+        span_end = float(segments[idx + 1]["start"]) if idx < len(segments) - 1 else total_duration
+        span_dur = max(0.35, span_end - span_start)
+
+        # Subdivide each spoken segment into crisp 0.4s-0.8s sequential story frames
+        n_frames = max(1, int(round(span_dur / frame_step)))
+        step = span_dur / n_frames
+        for k in range(n_frames):
+            f_start = span_start + k * step
+            f_end = span_end if k == n_frames - 1 else span_start + (k + 1) * step
+            scenes.append({
+                "file": f"scene_{scene_num:03d}.png",
+                "start": round(f_start, 3),
+                "end": round(f_end, 3),
+            })
+            scene_num += 1
+
         phrases.append({
-            "start": round(float(seg["start"]), 3),
-            "end": round(float(seg["end"]), 3),
+            "start": round(p_start, 3),
+            "end": round(p_end, 3),
             "text": f"Phrase {idx + 1} text here",
         })
 
@@ -86,9 +104,8 @@ def build_project_scaffold(
         "audio_path": audio_path,
         "scenes_dir": scenes_dir,
         "duration": round(total_duration, 3),
-        "crop_corner_badge": True,
         "act_switches": [round(total_duration * 0.45, 2), round(total_duration * 0.73, 2)],
-        "bgm_volume": 0.90,
+        "bgm_volume": 0.65,
         "scenes": scenes,
         "phrases": phrases,
     }
