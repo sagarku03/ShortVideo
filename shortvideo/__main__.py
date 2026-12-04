@@ -1,0 +1,75 @@
+"""CLI entrypoint for ShortVideo (analyze, scaffold, validate, render)."""
+
+import argparse
+import json
+from pathlib import Path
+
+from . import __version__
+from .audio import detect_speech_segments
+from .renderer import build_video, validate_project
+from .templates import PLAYBOOK, build_project_scaffold
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="shortvideo", description="ShortVideo 2D Comic Reel/Short Studio CLI")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_play = sub.add_parser("playbook", help="Print the production playbook and master style_lock JSON")
+    p_play.add_argument("--pretty", action="store_true")
+
+    p_ana = sub.add_parser("analyze", help="Extract duration and speech segments from voiceover audio")
+    p_ana.add_argument("--audio", required=True)
+    p_ana.add_argument("--noise-db", default="-35dB")
+    p_ana.add_argument("--min-silence", type=float, default=0.15)
+    p_ana.add_argument("--out")
+
+    p_scaf = sub.add_parser("scaffold", help="Generate a blank project.json aligned to voiceover audio")
+    p_scaf.add_argument("--audio", required=True)
+    p_scaf.add_argument("--scenes-dir", required=True)
+    p_scaf.add_argument("--line1", default="Hook Line One")
+    p_scaf.add_argument("--line2", default="Hook Line Two")
+    p_scaf.add_argument("--watermark", default="")
+    p_scaf.add_argument("--out", required=True)
+
+    p_val = sub.add_parser("validate", help="Validate project.json before rendering")
+    p_val.add_argument("--config", required=True)
+
+    p_ren = sub.add_parser("render", help="Render 9:16 MP4 from project.json")
+    p_ren.add_argument("--config", required=True)
+    p_ren.add_argument("--output", required=True)
+    p_ren.add_argument("--max-duration", type=float, default=None)
+
+    args = parser.parse_args()
+
+    if args.cmd == "playbook":
+        print(json.dumps(PLAYBOOK, indent=2, ensure_ascii=False))
+    elif args.cmd == "analyze":
+        res = detect_speech_segments(args.audio, args.noise_db, args.min_silence)
+        txt = json.dumps(res, indent=2, ensure_ascii=False)
+        if args.out:
+            Path(args.out).write_text(txt + "\n", encoding="utf-8")
+        print(txt)
+    elif args.cmd == "scaffold":
+        ana = detect_speech_segments(args.audio)
+        cfg = build_project_scaffold(
+            args.line1,
+            args.line2,
+            args.audio,
+            args.scenes_dir,
+            ana["speech_segments"],
+            watermark=args.watermark,
+        )
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(json.dumps({"scaffold": str(out_p), "scenes": len(cfg["scenes"]), "duration": cfg["duration"]}, indent=2))
+    elif args.cmd == "validate":
+        print(json.dumps(validate_project(Path(args.config).resolve()), indent=2))
+    elif args.cmd == "render":
+        res = build_video(Path(args.config).resolve(), Path(args.output).resolve(), args.max_duration)
+        print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()

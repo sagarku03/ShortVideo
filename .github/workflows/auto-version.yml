@@ -1,0 +1,51 @@
+name: Auto Version & Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  bump-version:
+    # Prevent infinite loop on automated release commits
+    if: "!startsWith(github.event.head_commit.message, 'chore(release):') && github.actor != 'github-actions[bot]'"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Bump semantic version
+        id: bump
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          NEW_VER=$(python3 scripts/bump_version.py --commit-message "$COMMIT_MSG")
+          echo "version=$NEW_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, tag, and push bumped version
+        run: |
+          NEW_VER="${{ steps.bump.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION pyproject.toml plugin.json .claude-plugin/plugin.json SKILL.md .agents/skills/shortvideo/SKILL.md
+          git commit -m "chore(release): bump version to v${NEW_VER} [skip ci]"
+          git tag "v${NEW_VER}"
+          git push origin main
+          git push origin "v${NEW_VER}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.bump.outputs.version }}
+          name: ShortVideo v${{ steps.bump.outputs.version }}
+          generate_release_notes: true

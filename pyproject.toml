@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shortvideo"
+version = "1.0.0"
+description = "Universal AI agent skill, MCP server, plugin, and FFmpeg/Pillow engine for 9:16 2D comic Shorts & Reels."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "Pillow>=10.0.0",
+]
+
+[project.scripts]
+shortvideo = "shortvideo.__main__:main"
+shortvideo-mcp = "mcp_server.server:serve"
+
+[tool.setuptools.packages.find]
+include = ["shortvideo*", "mcp_server*"]

@@ -1,0 +1,7 @@
+# CLAUDE.md — Claude Code Instructions
+
+Follow `SKILL.md` for the full 9:16 2D comic Short/Reel workflow.
+
+- **One-step setup:** Run `./install.sh` or `python3 install.py` (supports `--register-mcp` to link the MCP server and skill into Claude Code automatically).
+- **MCP Server:** Exposed via `.claude-plugin/plugin.json` (`python3 -m mcp_server`) with tools `shortvideo_get_playbook`, `shortvideo_analyze_audio`, `shortvideo_scaffold_project`, `shortvideo_validate_project`, and `shortvideo_render_video`.
+- **CLI fallback:** `python3 -m shortvideo --help`.

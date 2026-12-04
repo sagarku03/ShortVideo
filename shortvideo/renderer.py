@@ -1,6 +1,5 @@
-"""Config-driven 9:16 @sochozaratv-style 2D comic Short/Reel builder."""
+"""9:16 @sochozaratv-style 2D comic Short/Reel video renderer and audio mixer."""
 
-import argparse
 import json
 import math
 import random
@@ -10,6 +9,8 @@ import tempfile
 import wave
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+
+from .audio import get_duration
 
 W, H = 1080, 1920
 FPS = 30
@@ -26,6 +27,7 @@ BOLD_FONT_CANDIDATES = [
     "/system/fonts/Roboto-Bold.ttf",
     "/system/fonts/DroidSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/Library/Fonts/Arial Bold.ttf",
 ]
 
@@ -34,6 +36,7 @@ SUB_FONT_CANDIDATES = [
     "/system/fonts/SourceSansPro-Bold.ttf",
     "/system/fonts/DroidSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/Library/Fonts/Arial Bold.ttf",
 ]
 
@@ -44,7 +47,7 @@ EMOJI_FONT_CANDIDATES = [
 
 
 def find_font(candidates, custom_path=None):
-    """Return the first existing font file path from custom_path or candidates."""
+    """Return the first existing font path from custom_path or system candidates."""
     if custom_path and Path(custom_path).exists():
         return custom_path
     for p in candidates:
@@ -53,30 +56,12 @@ def find_font(candidates, custom_path=None):
     return None
 
 
-def probe_duration(audio_path: Path) -> float:
-    """Measure audio duration using ffprobe."""
-    out = subprocess.check_output(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(audio_path),
-        ],
-        text=True,
-    ).strip()
-    return float(out)
-
-
 def render_vector_emoji(emoji_char: str, target_h: int) -> Image.Image:
     """Render 4x-supersampled color emoji icons with NotoColorEmoji fallback."""
     sz = target_h * 4
     img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    base = emoji_char.replace("\ufe0f", "")
+    base = emoji_char.replace("\ufe0f", "").replace("\U0001f3fd", "").replace("\U0001f3fb", "")
 
     if base == "⚡":
         pts = [
@@ -127,11 +112,26 @@ def render_vector_emoji(emoji_char: str, target_h: int) -> Image.Image:
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 222, 50, 255), outline=(230, 150, 0, 255), width=max(4, sz // 40))
         d.rounded_rectangle((cx - sz * 0.14, cy + r * 0.65, cx + sz * 0.14, sz * 0.86), radius=sz * 0.04, fill=(175, 185, 195, 255))
         d.rounded_rectangle((cx - sz * 0.10, sz * 0.84, cx + sz * 0.10, sz * 0.93), radius=sz * 0.03, fill=(110, 120, 130, 255))
-    elif base == "⚠️" or base == "⚠":
+    elif base == "⚠":
         tri = [(sz * 0.50, sz * 0.08), (sz * 0.92, sz * 0.88), (sz * 0.08, sz * 0.88)]
         d.polygon(tri, fill=(255, 204, 0, 255), outline=(200, 130, 0, 255), width=max(4, sz // 36))
         d.rounded_rectangle((sz * 0.46, sz * 0.33, sz * 0.54, sz * 0.64), radius=sz * 0.03, fill=(30, 30, 35, 255))
         d.ellipse((sz * 0.45, sz * 0.70, sz * 0.55, sz * 0.80), fill=(30, 30, 35, 255))
+    elif base == "👊":
+        d.rounded_rectangle((sz * 0.16, sz * 0.24, sz * 0.84, sz * 0.80), radius=sz * 0.18, fill=(224, 168, 125, 255), outline=(90, 52, 30, 255), width=max(4, sz // 38))
+        for kx in (0.33, 0.50, 0.67):
+            d.line([(sz * kx, sz * 0.25), (sz * kx, sz * 0.54)], fill=(90, 52, 30, 255), width=max(4, sz // 48))
+        d.rounded_rectangle((sz * 0.26, sz * 0.55, sz * 0.66, sz * 0.74), radius=sz * 0.08, fill=(210, 148, 105, 255), outline=(90, 52, 30, 255), width=max(4, sz // 44))
+    elif base == "🧠":
+        d.ellipse((sz * 0.12, sz * 0.20, sz * 0.56, sz * 0.78), fill=(255, 165, 185, 255), outline=(170, 75, 105, 255), width=max(4, sz // 40))
+        d.ellipse((sz * 0.44, sz * 0.20, sz * 0.88, sz * 0.78), fill=(255, 165, 185, 255), outline=(170, 75, 105, 255), width=max(4, sz // 40))
+        d.line([(sz * 0.50, sz * 0.22), (sz * 0.50, sz * 0.76)], fill=(170, 75, 105, 255), width=max(4, sz // 42))
+    elif base == "✅":
+        d.rounded_rectangle((sz * 0.10, sz * 0.10, sz * 0.90, sz * 0.90), radius=sz * 0.18, fill=(46, 204, 113, 255))
+        d.line([(sz * 0.28, sz * 0.52), (sz * 0.45, sz * 0.70), (sz * 0.74, sz * 0.34)], fill=(255, 255, 255, 255), width=max(8, sz // 14), joint="curve")
+    elif base == "❌":
+        d.line([(sz * 0.20, sz * 0.20), (sz * 0.80, sz * 0.80)], fill=(235, 64, 52, 255), width=max(8, sz // 12))
+        d.line([(sz * 0.80, sz * 0.20), (sz * 0.20, sz * 0.80)], fill=(235, 64, 52, 255), width=max(8, sz // 12))
     else:
         efont_path = find_font(EMOJI_FONT_CANDIDATES)
         if efont_path:
@@ -152,17 +152,18 @@ def render_vector_emoji(emoji_char: str, target_h: int) -> Image.Image:
 
 
 def parse_color(name: str):
-    """Map color name or hex string to an RGB tuple."""
-    if name.upper() == "YELLOW":
+    """Map color name or #RRGGBB hex string to an RGB tuple."""
+    up = name.upper()
+    if up == "YELLOW":
         return YELLOW
-    if name.upper() == "WHITE":
+    if up == "WHITE":
         return WHITE
     if name.startswith("#") and len(name) == 7:
         return tuple(int(name[i : i + 2], 16) for i in (1, 3, 5))
     return WHITE
 
 
-def build_static_header(title_lines, bold_font_path: str) -> Image.Image:
+def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
     """Render the top black header bar matching @sochozaratv typography."""
     header = Image.new("RGB", (W, SQUARE_Y), BLACK)
     draw = ImageDraw.Draw(header)
@@ -385,8 +386,51 @@ def generate_ambient_sfx_wav(out_wav: Path, duration: float, scenes, act_switche
         wf.writeframes(bytes(pcm))
 
 
-def build_video(config_path: Path, output_path: Path, max_duration: float = None):
+def validate_project(config_path: Path) -> dict:
+    """Validate project.json schema, audio file, and scene images before rendering."""
+    cfg = json.loads(config_path.read_text(encoding="utf-8"))
+    cfg_dir = config_path.parent
+    errors = []
+
+    for req in ("title_lines", "audio_path", "scenes_dir", "scenes", "phrases"):
+        if req not in cfg:
+            errors.append(f"Missing required field: {req}")
+
+    if errors:
+        return {"valid": False, "errors": errors}
+
+    audio_path = Path(cfg["audio_path"])
+    if not audio_path.is_absolute():
+        audio_path = (cfg_dir / audio_path).resolve()
+    if not audio_path.exists():
+        errors.append(f"Audio file not found: {audio_path}")
+
+    scenes_dir = Path(cfg["scenes_dir"])
+    if not scenes_dir.is_absolute():
+        scenes_dir = (cfg_dir / scenes_dir).resolve()
+    if not scenes_dir.exists():
+        errors.append(f"Scenes directory not found: {scenes_dir}")
+    else:
+        for idx, sc in enumerate(cfg["scenes"]):
+            sp = scenes_dir / sc["file"]
+            if not sp.exists():
+                errors.append(f"Scene {idx + 1} missing: {sp}")
+
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "scene_count": len(cfg.get("scenes", [])),
+        "phrase_count": len(cfg.get("phrases", [])),
+        "audio_path": str(audio_path),
+    }
+
+
+def build_video(config_path: Path, output_path: Path, max_duration: float | None = None) -> dict:
     """Render the full 9:16 MP4 from a project.json configuration file."""
+    check = validate_project(config_path)
+    if not check["valid"]:
+        raise ValueError(f"Invalid project config: {check['errors']}")
+
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
     cfg_dir = config_path.parent
 
@@ -398,7 +442,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float = None
     if not scenes_dir.is_absolute():
         scenes_dir = (cfg_dir / scenes_dir).resolve()
 
-    duration = float(cfg.get("duration") or probe_duration(audio_path))
+    duration = float(cfg.get("duration") or get_duration(audio_path))
     if max_duration is not None:
         duration = min(duration, max_duration)
 
@@ -506,17 +550,10 @@ def build_video(config_path: Path, output_path: Path, max_duration: float = None
         ]
         subprocess.run(mix_cmd, check=True)
 
-
-def main():
-    parser = argparse.ArgumentParser(description="Build a 9:16 2D comic Short/Reel from project.json")
-    parser.add_argument("--config", required=True, help="Path to project.json")
-    parser.add_argument("--output", required=True, help="Output MP4 file path")
-    parser.add_argument("--max-duration", type=float, default=None, help="Optional cap in seconds for quick smoke tests")
-    args = parser.parse_args()
-
-    build_video(Path(args.config).resolve(), Path(args.output).resolve(), args.max_duration)
-    print(f"DONE: {args.output}")
-
-
-if __name__ == "__main__":
-    main()
+    return {
+        "output_path": str(output_path),
+        "duration": round(duration, 3),
+        "resolution": f"{W}x{H}",
+        "fps": FPS,
+        "frames": total_frames,
+    }

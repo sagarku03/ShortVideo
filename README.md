@@ -1,40 +1,134 @@
-# ShortVideo — AI Comic Story & "What If" Short-Form Video Studio
+# ShortVideo
 
-A complete, reusable production playbook and Python + FFmpeg rendering engine for creating **faceless, scroll-stopping 9:16 vertical videos** (YouTube Shorts, Instagram Reels, Facebook Reels) in the **2D bold-outline comic storytelling style** (`@sochozaratv` layout).
+Universal **Skill + Plugin + MCP Server + Rendering Engine** for creating faceless, high-retention **9:16 2D comic-style vertical videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels**.
 
-Designed so **any AI agent** (AntiGem, Gemini CLI, Claude Code, Codex) can install this repo as a skill and produce consistent, monetization-safe, high-retention videos end-to-end.
+Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, and Cursor**.
 
-## Key Features
-- **3-Zone Black Letterbox Layout (`1080x1920`, `30fps`)**:
-  - **Top Bar:** 2-line bold White + Yellow (`#FFD400`) hook header with crisp custom emojis.
-  - **Center `1:1` Viewport:** Rapid-cut (`1.5–3.5s`) 2D comic scenes with smooth Ken Burns zoom/pan, impact micro-shake, and subtle white-flash cuts (no AI video generation required).
-  - **Bottom Bar:** Optional `@handle` watermark + word-by-word Yellow-highlighted Hinglish/English captions synced to voiceover pauses.
-- **Audio Silence Analyzer (`scripts/analyze_audio.py`)**: Automatically extracts speech segments from any `.wav`/`.mp3` using `ffprobe` + `ffmpeg silencedetect`.
-- **Config-Driven Video Builder (`scripts/build_short_video.py`)**: Reads a single `project.json`, synthesizes a copyright-free 3-act ambient BGM bed + transition whooshes/sub-thuds (or uses custom BGM), renders word-synced captions, and outputs a ready-to-upload MP4.
-- **Agent Playbook (`SKILL.md`)**: Includes the complete niche strategy, 4-act script formula, 2025–2026 YPP/Meta monetization safety rules, and **DeepX Google Flow MCP** batch generation workflow.
+---
 
-## Requirements
-- Python 3.9+
-- `Pillow` (`pip install -r requirements.txt`)
-- `ffmpeg` and `ffprobe` available in `PATH`
+## What's Inside
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (no external MCP SDK required) exposing 5 tools:
+  - `shortvideo_get_playbook`
+  - `shortvideo_analyze_audio`
+  - `shortvideo_scaffold_project`
+  - `shortvideo_validate_project`
+  - `shortvideo_render_video`
+- **Universal Agent Skills & Plugin Manifests**:
+  - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
+  - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
+  - `plugin.json`, `.claude-plugin/plugin.json`
+- **CLI & Python Library (`shortvideo/`)**:
+  - `1080x1920` `30fps` black letterbox renderer with White/Yellow hook titles, supersampled emojis, Ken Burns zoom/pan/impact-shake/white-flash transitions, word-by-word Yellow captions, optional `@handle` watermark, and synthesized copyright-free 3-act BGM + transition SFX.
+- **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
+  - Starts at `1.0.0` and automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on every push to `main` (supports `[minor]` / `[major]` in commit messages).
 
-## Quick Start
+---
 
-1. **Analyze your voiceover timestamps:**
-   ```bash
-   python3 scripts/analyze_audio.py --audio path/to/voiceover.wav
-   ```
+## Prerequisites
+- **Python 3.9+**
+- **FFmpeg & FFprobe** in `PATH`:
+  - **Termux (Android):** `pkg install python ffmpeg`
+  - **Ubuntu / Debian:** `sudo apt update && sudo apt install -y python3 python3-venv ffmpeg`
+  - **macOS:** `brew install python ffmpeg`
 
-2. **Build a video from `project.json`:**
-   ```bash
-   python3 scripts/build_short_video.py \
-     --config examples/tesla_whatif/project.json \
-     --output output/final_reel.mp4
-   ```
+---
 
-## Installing as an Agent Skill
-Clone this repo or point your AI coding/agent assistant to `SKILL.md` (also mirrored at `.agents/skills/shortvideo/SKILL.md`):
+## One-Command Installation (Everything Installed Together)
+
 ```bash
 git clone https://github.com/sagarku03/ShortVideo.git
+cd ShortVideo
+./install.sh
 ```
-Then tell your agent: *"Read `ShortVideo/SKILL.md` and create a new reel in this exact style."*
+
+Or run the cross-platform Python installer directly (add `--register-mcp` to also write MCP entries into supported agent configs automatically):
+
+```bash
+python3 install.py --register-mcp
+```
+
+`install.py` automatically:
+1. Verifies Python 3.9+, `ffmpeg`, and `ffprobe`.
+2. Creates `.venv` (or uses active Python) and installs `ShortVideo` + `Pillow` (`pip install -e .`).
+3. Installs the `shortvideo` skill into `~/.agents/skills/shortvideo/`, `~/.claude/skills/shortvideo/`, `~/.codex/skills/shortvideo/`, and `~/.gemini/config/skills/shortvideo/` (where applicable).
+4. Prints the exact ready-to-use MCP configuration JSON for Claude Code, Codex, Gemini CLI / Antigravity, and Cursor.
+
+---
+
+## Manual MCP Configuration
+
+Add to your agent's MCP config (`~/.claude.json`, `.mcp.json`, `~/.codex/config.toml`, or Antigravity/Gemini `mcpServers`):
+
+```json
+{
+  "mcpServers": {
+    "shortvideo": {
+      "command": "/ABSOLUTE/PATH/TO/ShortVideo/.venv/bin/python",
+      "args": ["-m", "mcp_server"]
+    }
+  }
+}
+```
+
+---
+
+## CLI Usage
+
+```bash
+# 1. Print playbook & master style_lock
+shortvideo playbook
+
+# 2. Analyze voiceover pauses & duration
+shortvideo analyze --audio voiceover.wav --out audio_map.json
+
+# 3. Scaffold a blank project.json aligned to voiceover
+shortvideo scaffold \
+  --audio voiceover.wav \
+  --scenes-dir ./scenes \
+  --line1 "Hook Line One" \
+  --line2 "Hook Line Two" \
+  --out project.json
+
+# 4. Validate project.json & all scene images
+shortvideo validate --config project.json
+
+# 5. Render final 9:16 MP4
+shortvideo render --config project.json --output output/final.mp4
+```
+
+---
+
+## `project.json` Schema
+
+```json
+{
+  "title_lines": [
+    [
+      {"text": "Top Line ", "color": "WHITE"},
+      {"text": "HIGHLIGHT", "color": "YELLOW"},
+      {"text": " ", "color": "WHITE"},
+      {"text": "⚡", "type": "emoji"}
+    ],
+    [
+      {"text": "Second Line", "color": "YELLOW"},
+      {"text": " continuation ", "color": "WHITE"},
+      {"text": "💀", "type": "emoji"}
+    ]
+  ],
+  "watermark": "@your_handle",
+  "audio_path": "voiceover.wav",
+  "scenes_dir": "scenes",
+  "bgm_volume": 0.85,
+  "scenes": [
+    {"file": "scene_01.png", "start": 0.0, "end": 2.4, "motion": "zoom_in", "flash": false},
+    {"file": "scene_02.png", "start": 2.4, "end": 5.1, "motion": "shake_zoom", "flash": true}
+  ],
+  "phrases": [
+    {"start": 0.05, "end": 2.1, "text": "Opening hook sentence."},
+    {"start": 2.4, "end": 4.9, "text": "Second punchy line."}
+  ]
+}
+```
+
+Supported `motion` modes: `zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `shake_zoom`.
+Supported header `emoji` tokens: `⚡`, `💀`, `🔥`, `💡`, `⚠️`, `👊`, `🧠`, `✅`, `❌` (plus `NotoColorEmoji` fallback).
