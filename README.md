@@ -15,11 +15,13 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 7 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 9 tools:
   - `shortvideo_get_playbook`
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity`
+  - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
+  - `shortvideo_sync_flow_media` *(Auto-validate, reorder & sync `~/flow-media` -> `scenes/`)*
   - `shortvideo_scaffold_project`
   - `shortvideo_validate_project`
   - `shortvideo_render_video`

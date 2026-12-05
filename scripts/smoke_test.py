@@ -42,15 +42,17 @@ def make_test_assets(tmp: Path):
     return scenes_dir, wav_path
 
 
-def test_mcp_stdio(cfg_path: Path, wav_path: Path, out_mp4: Path):
-    """Verify MCP JSON-RPC initialize, tools/list, playbook, plan, validate, and clean render."""
+def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Path, synced_dir: Path, out_mp4: Path):
+    """Verify MCP JSON-RPC initialize, tools/list, playbook, plan, flow bridge, validate, and render."""
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_get_playbook", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5}}},
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}]}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -62,9 +64,11 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, out_mp4: Path):
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 6, f"Expected 6 MCP responses, got {len(lines)}"
+    assert len(lines) == 8, f"Expected 8 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
     assert "shortvideo_plan_continuity" in tool_names
+    assert "shortvideo_prepare_flow_job" in tool_names
+    assert "shortvideo_sync_flow_media" in tool_names
     assert "shortvideo_render_video" in tool_names
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
@@ -74,9 +78,15 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, out_mp4: Path):
     shots = [k["shot_type"] for k in plan_data["keyframes"]]
     assert all(shots[i] != shots[i - 1] for i in range(1, len(shots))), f"Repeated adjacent shot_type: {shots}"
     assert not lines[4]["result"]["isError"], lines[4]
-    val_data = json.loads(lines[4]["result"]["content"][0]["text"])
-    assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
+    fjob = json.loads(lines[4]["result"]["content"][0]["text"])
+    assert fjob["frame_count"] >= 2 and len(fjob["anchor_job"]["prompts"]) == 1
     assert not lines[5]["result"]["isError"], lines[5]
+    fsync = json.loads(lines[5]["result"]["content"][0]["text"])
+    assert fsync["synced_count"] == 2 and fsync["flow_dir_clean"]
+    assert not lines[6]["result"]["isError"], lines[6]
+    val_data = json.loads(lines[6]["result"]["content"][0]["text"])
+    assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
+    assert not lines[7]["result"]["isError"], lines[7]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
     print(f"[PASS] MCP stdio server verified ({len(tool_names)} tools, rendered {out_mp4.stat().st_size} bytes)")
 
@@ -145,7 +155,13 @@ def main():
         assert all(k_shots[i] != k_shots[i - 1] for i in range(1, len(k_shots)))
         assert all("director_intent" in k and "include_hero_prop" in k for k in plan["keyframes"])
         print(f"[PASS] CLI director & 360-angle planner verified ({plan['frame_count']} frames, prop_ratio={plan['director_summary']['hero_prop_ratio']})")
-        test_mcp_stdio(cfg_path, wav_path, out_mp4)
+
+        flow_dir = tmp / "flow_dl"
+        flow_dir.mkdir(parents=True, exist_ok=True)
+        for n in (1, 2):
+            Image.new("RGB", (512, 512), (40 * n, 120, 200)).save(flow_dir / f"{n:02d}_scene_{n:02d}.png")
+        synced_dir = tmp / "synced_scenes"
+        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, out_mp4)
 
 
 if __name__ == "__main__":

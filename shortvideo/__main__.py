@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import __version__
 from .audio import detect_speech_segments, tighten_pauses
+from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .renderer import build_video, validate_project
 from .templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 
@@ -53,6 +54,18 @@ def main():
     p_ren.add_argument("--output", required=True)
     p_ren.add_argument("--max-duration", type=float, default=None)
 
+    p_fprep = sub.add_parser("flow-prep", help="Prepare ready-to-dispatch Google Flow job payloads from continuity_plan.json")
+    p_fprep.add_argument("--plan", required=True)
+    p_fprep.add_argument("--project-id", default=None)
+    p_fprep.add_argument("--out", default=None)
+
+    p_fsync = sub.add_parser("flow-sync", help="Validate, number, and move ~/flow-media downloads into scenes/ safely")
+    p_fsync.add_argument("--scenes-dir", required=True)
+    p_fsync.add_argument("--flow-dir", default=None)
+    p_fsync.add_argument("--start-index", type=int, default=1)
+    p_fsync.add_argument("--archive-dir", default=None)
+    p_fsync.add_argument("--keep-source", action="store_true")
+
     args = parser.parse_args()
 
     if args.cmd == "playbook":
@@ -98,6 +111,23 @@ def main():
         print(json.dumps(validate_project(Path(args.config).resolve()), indent=2))
     elif args.cmd == "render":
         res = build_video(Path(args.config).resolve(), Path(args.output).resolve(), args.max_duration)
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "flow-prep":
+        job = prepare_flow_job(load_plan_dict(Path(args.plan)), project_id=args.project_id)
+        txt = json.dumps(job, indent=2, ensure_ascii=False)
+        if args.out:
+            out_p = Path(args.out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(txt + "\n", encoding="utf-8")
+        print(txt)
+    elif args.cmd == "flow-sync":
+        res = sync_flow_media(
+            Path(args.scenes_dir),
+            flow_dir=Path(args.flow_dir) if args.flow_dir else None,
+            start_index=args.start_index,
+            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
+            clear_flow_dir=not args.keep_source,
+        )
         print(json.dumps(res, indent=2))
 
 

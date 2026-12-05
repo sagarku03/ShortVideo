@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from shortvideo.audio import detect_speech_segments, tighten_pauses
+from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 from . import __version__
@@ -128,6 +129,58 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_prepare_flow_job",
+        "description": (
+            "AntiGem Google Flow bridge: turn continuity_plan.json (or audio + worlds) into ready-to-dispatch "
+            "anchor_job and multi-part scene_job payloads for AntiGem's built-in extension_deepx-google-flow (deepx_generate)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "plan_path": {"type": "string", "description": "Path to continuity_plan.json (optional if audio_path given)."},
+                "audio_path": {"type": "string", "description": "Voiceover audio path (used if plan_path is omitted)."},
+                "worlds": {"type": "array", "items": {"type": "string"}, "description": "Up to 3 locked World Bibles."},
+                "anchors": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "handle": {"type": "string"},
+                            "description": {"type": "string"},
+                            "kind": {"type": "string", "enum": ["character", "prop"]},
+                        },
+                        "required": ["handle", "description"],
+                    },
+                    "description": "Character/prop anchor definitions to generate first.",
+                },
+                "project_id": {"type": "string", "description": "Optional Google Flow project ID."},
+                "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 2.1)."},
+                "output_job_path": {"type": "string", "description": "Optional path to save flow_jobs.json."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_sync_flow_media",
+        "description": (
+            "AntiGem Google Flow bridge: validate, reorder, copy ~/flow-media downloads into sequential "
+            "scenes/scene_NNN.png files, and safely clear ~/flow-media so subsequent batches never collide."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenes_dir": {"type": "string", "description": "Target directory for scene_001.png ... scene_NNN.png."},
+                "flow_dir": {"type": "string", "description": "Source Flow download directory (default ~/flow-media)."},
+                "start_index": {"type": "integer", "description": "Starting scene number (default 1)."},
+                "order_indices": {"type": "array", "items": {"type": "integer"}, "description": "Optional 0-based permutation order."},
+                "archive_dir": {"type": "string", "description": "Optional backup directory to move processed Flow downloads."},
+                "clear_flow_dir": {"type": "boolean", "description": "Remove processed files from flow_dir after syncing (default true)."},
+            },
+            "required": ["scenes_dir"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -190,6 +243,37 @@ def handle_tool_call(name: str, args: dict) -> dict:
             Path(args["config_path"]).resolve(),
             Path(args["output_path"]).resolve(),
             args.get("max_duration"),
+        )
+
+    if name == "shortvideo_prepare_flow_job":
+        if args.get("plan_path"):
+            plan = load_plan_dict(Path(args["plan_path"]))
+        elif args.get("audio_path"):
+            ana = detect_speech_segments(args["audio_path"])
+            plan = build_continuity_plan(ana["speech_segments"], worlds=args.get("worlds"))
+        else:
+            raise ValueError("Either plan_path or audio_path is required")
+        job = prepare_flow_job(
+            plan,
+            anchors=args.get("anchors"),
+            project_id=args.get("project_id"),
+            image_model=args.get("image_model", "Nano Banana 2.1"),
+        )
+        out_job = args.get("output_job_path")
+        if out_job:
+            p = Path(out_job).resolve()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return job
+
+    if name == "shortvideo_sync_flow_media":
+        return sync_flow_media(
+            Path(args["scenes_dir"]),
+            flow_dir=Path(args["flow_dir"]) if args.get("flow_dir") else None,
+            start_index=int(args.get("start_index", 1)),
+            order_indices=args.get("order_indices"),
+            archive_dir=Path(args["archive_dir"]) if args.get("archive_dir") else None,
+            clear_flow_dir=bool(args.get("clear_flow_dir", True)),
         )
 
     raise ValueError(f"Unknown tool: {name}")

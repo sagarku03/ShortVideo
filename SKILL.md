@@ -18,7 +18,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical video
 
 ---
 
-## 2. Available Tools (7 MCP Tools & CLI Commands)
+## 2. Available Tools (9 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -28,6 +28,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress dead pauses (>0.20s) for tight pacing | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
+| Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
+| Sync & validate `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
 | Scaffold clean `0.4s-0.85s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
 | Validate assets, pacing & clean schema | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
 | Render clean effect-free `1080x1920` `30fps` MP4 | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
@@ -75,8 +77,10 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 1. **Script & Expressive Voiceover (4-Act Structure):** Hook inside World 1 (`0–3s`), escalate with Action/Reaction/Cutaway alternation (`3–35s`), swap cleanly to Act 3 real-life human symbols (`35–55s`), close with high-contrast emotional payoff.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
-4. **Fast Image Generation (48–60 Unique Scenes -> 80–95 Cuts):**
-   - Run a pre-flight check (`deepx_doctor`): if Flow opened in Agent Side Panel (`settingsTrigger: false`), close the side panel & toggle `Flow Agent` off once before generating so submissions never stall.
-   - Create neutral `@character` anchors first, then dispatch all unique scene prompts in **one multi-part `deepx_generate` job** (`<=24` per part auto-pipelined with parallel background download) instead of 4 separate manual turns.
-   - Apply **Shot-Reverse-Shot Intercutting** (`Character A ↔ Reaction B ↔ Cutaway`) to hit `80–95` crisp `0.4s–0.85s` cuts from `48–60` generated renders (~50% faster generation!).
+4. **Fast AntiGem Google Flow Bridge (48–60 Unique Scenes -> 80–95 Cuts):**
+   - In AntiGem app, keep built-in `extension_deepx-google-flow` enabled; `ShortVideo` MCP handles all preparation and syncing via `shortvideo_prepare_flow_job` + `shortvideo_sync_flow_media`.
+   - Run pre-flight check (`deepx_doctor`): if Flow opened in Agent Side Panel (`settingsTrigger: false`), close side panel & toggle `Flow Agent` off once before generating.
+   - Generate neutral `@character` anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching `scene_job` in **one multi-part `deepx_generate` job** (`<=24` per part auto-pipelined).
+   - Run `shortvideo_sync_flow_media` again after download to validate dimensions, apply any `order_indices`, number `scenes/scene_001.png...`, and clear `~/flow-media/`.
+   - Apply **Shot-Reverse-Shot Intercutting** (`Character A ↔ Reaction B ↔ Cutaway`) to hit `80–95` crisp `0.4s–0.85s` cuts from `48–60` generated renders.
 5. **Fast Validate & Render (~60s Render):** Run `shortvideo_validate_project` (`warnings == []`, `max_scene_sec <= 0.9`), render via `shortvideo_render_video` (bounded state cache + cached BGM synth + `-preset veryfast`), and watch the final MP4 before delivering.
