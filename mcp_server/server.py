@@ -15,8 +15,9 @@ TOOLS = [
     {
         "name": "shortvideo_get_playbook",
         "description": (
-            "Return the ShortVideo clean sequential 2D comic playbook: 1080x1920 3-zone layout, "
-            "0.4s-0.8s frame timing rules, strict character reference consistency workflow, and master style_lock."
+            "Return the ShortVideo 360-degree dynamic 2D comic playbook: 1080x1920 3-zone layout, "
+            "0.4s-0.85s frame timing rules, anti-tripod rules (character/prop anchors + World Bibles only), "
+            "12-angle shot ladder, and master style_lock."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
@@ -57,8 +58,8 @@ TOOLS = [
     {
         "name": "shortvideo_plan_continuity",
         "description": (
-            "Generate a locked-world (2-3 worlds), frame-to-frame chained storyboard blueprint from voiceover "
-            "with shot progression, prev-frame anchors, and in-art cue slots for 0.4s-0.85s keyframes."
+            "Generate a locked-world (2-3 World Bibles), 360-degree rotating-angle storyboard blueprint from voiceover "
+            "assigning distinct camera positions, shot sizes, and in-art cue slots per 0.4s-0.85s frame (anti-tripod)."
         ),
         "inputSchema": {
             "type": "object",

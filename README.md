@@ -8,8 +8,8 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 
 ## Core Style Philosophy
 - **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
-- **True Frame-to-Frame Keyframe Consistency:** Lock the video to **2–3 visual worlds** max, anchor Character + World sheets first, and chain every keyframe `Frame N` directly from `Frame N-1` across camera angles (`Wide` → `OTS` → `Top-Down` → `POV` → `Close-Up` → `Eye Reflection` → `Thought Bubble` → `In-Art Action` → `Retreat`).
-- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` chained micro-action beats per 60s video so motion comes from the art itself (plus drawn arrows, `?`/`!!`, glow, and slash cues).
+- **360° Dynamic Camera Continuity (Zero Static Tripod):** Lock **2–3 World Bibles** (consistent geography, lighting, palette, props) and `@character`/`@prop` sheets on neutral backgrounds — NEVER anchor every frame to a single front-on room photo — and rotate the camera angle + shot size on **every single cut** (`Side Wide` → `OTS` → `90° Top-Down` → `180° Reverse` → `1st-Person POV` → `Macro Eye Reflection` → `Floor Worm's-Eye` → `90° Profile` → `Dutch Action` → `Rear Aftermath`).
+- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` multi-angle beats per 60s video so motion comes from camera cuts and drawn in-art cues (`?`/`!!`, white arrows, glow, slash streaks).
 
 ---
 
