@@ -1,6 +1,6 @@
 ---
 name: shortvideo
-version: 1.0.5
+version: 1.0.6
 description: Universal Faceless 2D Comic Storytelling Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI to produce clean, effect-free 1080x1920 9:16 sequential keyframe Reels & Shorts with 360-degree dynamic camera continuity.
 ---
 
