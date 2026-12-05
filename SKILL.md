@@ -13,7 +13,8 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical video
 ## 1. Non-Negotiable Visual Philosophy
 
 - **Zero Artificial Video Effects:** Never apply zoom-in, zoom-out, pan, shake, white flash, or synthetic video overlays. Every `1080x1080` square comic image must be shown **clean, crisp, full-frame, and still**.
-- **Think Like a Film Director First (`0.4s – 0.85s` beats):** A 55–65s video needs **65–100+ sequential frames**. Do NOT paste the same central story object (`hero_prop`) into every frame or repeat the same room angle. Plan **what the viewer needs to feel** beat by beat!
+- **100% Unique Sequential Frames (ZERO Image Repetition):** Every single `0.4s – 0.85s` cut MUST display a fresh, never-before-seen artwork (`1 cut = 1 unique scene_NNN.png`). Strictly NEVER reuse, loop, or ping-pong the same image twice anywhere in the timeline (`shortvideo_validate_project` rejects duplicate scenes).
+- **Think Like a Film Director First (`0.4s – 0.85s` beats):** A 55–65s video needs **65–100+ unique sequential frames**. Do NOT paste the same central story object (`hero_prop`) into every frame or repeat the same room angle. Plan **what the viewer needs to feel** beat by beat!
 - **Zero Hero-Prop Spam (`<= 35%` Cap):** Even if the topic is about a diamond, gadget, coin, or law, NEVER put that single prop in 70% of frames. Only show it when plot action explicitly requires it (`~20–35%` of frames).
 
 ---
@@ -77,10 +78,11 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 1. **Script & Expressive Voiceover (4-Act Structure):** Hook inside World 1 (`0–3s`), escalate with Action/Reaction/Cutaway alternation (`3–35s`), swap cleanly to Act 3 real-life human symbols (`35–55s`), close with high-contrast emotional payoff.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
-4. **Fast AntiGem Google Flow Bridge (48–60 Unique Scenes -> 80–95 Cuts):**
+4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**
+   - Pick crisp `0.65s–0.85s` pacing (`target_frame_sec = 0.70–0.80` -> ~`70–88` beats for a 60s Short) and generate **100% unique artwork for every single beat** (`len(generated_images) == len(scenes)`). **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**
    - In AntiGem app, keep built-in `extension_deepx-google-flow` enabled; `ShortVideo` MCP handles all preparation and syncing via `shortvideo_prepare_flow_job` + `shortvideo_sync_flow_media`.
    - Run pre-flight check (`deepx_doctor`): if Flow opened in Agent Side Panel (`settingsTrigger: false`), close side panel & toggle `Flow Agent` off once before generating.
-   - Generate neutral `@character` anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching `scene_job` in **one multi-part `deepx_generate` job** (`<=24` per part auto-pipelined).
+   - Generate neutral `@character` anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching ALL unique `scene_job` prompts in **one single multi-part `deepx_generate` job** (`<=24` per part auto-pipelined).
    - Run `shortvideo_sync_flow_media` again after download to validate dimensions, apply any `order_indices`, number `scenes/scene_001.png...`, and clear `~/flow-media/`.
-   - Apply **Shot-Reverse-Shot Intercutting** (`Character A ↔ Reaction B ↔ Cutaway`) to hit `80–95` crisp `0.4s–0.85s` cuts from `48–60` generated renders.
-5. **Fast Validate & Render (~60s Render):** Run `shortvideo_validate_project` (`warnings == []`, `max_scene_sec <= 0.9`), render via `shortvideo_render_video` (bounded state cache + cached BGM synth + `-preset veryfast`), and watch the final MP4 before delivering.
+   - Maintain strict **1-to-1 cut mapping** (`scene_001.png -> cut 1`, `scene_002.png -> cut 2`, ..., `scene_NNN.png -> cut N`) so zero scenes ever repeat later in the video.
+5. **Fast Validate & Render (~60s Render):** Run `shortvideo_validate_project` (`valid == true`, `duplicate_scene_count == 0`, `warnings == []`, `max_scene_sec <= 0.9`), render via `shortvideo_render_video` (bounded state cache + cached BGM synth + `-preset veryfast`), and watch the final MP4 before delivering.

@@ -101,7 +101,7 @@ TOOLS = [
     },
     {
         "name": "shortvideo_validate_project",
-        "description": "Validate a project.json file (schema, audio path, and every scene image file) before rendering.",
+        "description": "Validate project.json before rendering: checks schema, audio path, pacing stats, and strictly enforces unique non-repeated scene images per cut.",
         "inputSchema": {
             "type": "object",
             "properties": {

@@ -82,11 +82,13 @@ def prepare_flow_job(
             "1. Call deepx_doctor; if Flow opened in Agent Side Panel (settingsTrigger=false), close side panel and toggle Flow Agent off once.",
             "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
             "3. Ask user generation_mode ('agent' vs 'standard') before invoking deepx_generate.",
+            "4. Generate ALL unique scene prompts (1 cut = 1 unique image; never stretch fewer images by repeating scenes across cuts).",
         ],
         "anchor_job": anchor_job,
         "rename_handles": rename_handles,
         "scene_job": scene_job,
         "frame_count": len(scene_prompts),
+        "unique_images_required": len(scene_prompts),
         "estimated_flow_parts": (len(scene_prompts) + 23) // 24 if scene_prompts else 0,
         "frame_map": frame_map,
     }

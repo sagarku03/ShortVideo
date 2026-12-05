@@ -86,9 +86,35 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Pa
     assert not lines[6]["result"]["isError"], lines[6]
     val_data = json.loads(lines[6]["result"]["content"][0]["text"])
     assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
+    assert val_data["stats"]["duplicate_scene_count"] == 0
     assert not lines[7]["result"]["isError"], lines[7]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
-    print(f"[PASS] MCP stdio server verified ({len(tool_names)} tools, rendered {out_mp4.stat().st_size} bytes)")
+
+    # Regression check: repeated scene filenames and identical image bytes must fail validation
+    from shortvideo.renderer import build_video, validate_project
+    dup_cfg = json.loads(cfg_path.read_text())
+    dup_cfg["scenes"].append({"file": dup_cfg["scenes"][0]["file"], "start": 1.45, "end": 1.85})
+    dup_cfg_path = cfg_path.parent / "dup_project.json"
+    dup_cfg_path.write_text(json.dumps(dup_cfg, indent=2), encoding="utf-8")
+    dup_val = validate_project(dup_cfg_path)
+    assert not dup_val["valid"] and dup_val["stats"]["duplicate_scene_count"] == 1
+    assert any("Duplicate scene image" in e for e in dup_val["errors"]), dup_val
+
+    clone_path = cfg_path.parent / "scenes" / "scene_clone.png"
+    clone_path.write_bytes((cfg_path.parent / "scenes" / dup_cfg["scenes"][0]["file"]).read_bytes())
+    clone_cfg = json.loads(cfg_path.read_text())
+    clone_cfg["scenes"].append({"file": "scene_clone.png", "start": 1.45, "end": 1.85})
+    clone_cfg_path = cfg_path.parent / "clone_project.json"
+    clone_cfg_path.write_text(json.dumps(clone_cfg, indent=2), encoding="utf-8")
+    clone_val = validate_project(clone_cfg_path)
+    assert not clone_val["valid"] and any("Identical image content" in e for e in clone_val["errors"]), clone_val
+    try:
+        build_video(dup_cfg_path, cfg_path.parent / "dup_out.mp4")
+        raise AssertionError("build_video must reject duplicate scene references")
+    except ValueError:
+        pass
+
+    print(f"[PASS] MCP stdio server & zero-repeat validator verified ({len(tool_names)} tools, rendered {out_mp4.stat().st_size} bytes)")
 
 
 def main():

@@ -50,6 +50,7 @@ DIRECTOR_MODES = [
 ]
 
 HERO_PROP_DISCIPLINE_RULES = [
+    "1 CUT = 1 UNIQUE IMAGE (ZERO REPEATED SCENES): Generate fresh distinct artwork for every single cut (scene_001.png .. scene_NNN.png). Strictly NEVER reuse, loop, or ping-pong any scene image twice in a video.",
     "35% HERO-PROP CAP: Never place the central story object (diamond, gadget, cash, etc.) in more than ~35% of scenes. Omitting it on Reaction, Cutaway, Metaphor, and Contrast shots creates real cinema instead of repetitive product slides.",
     "ILLUSTRATE WHAT IS ACTUALLY SPOKEN: If voiceover mentions 'army security', 'crowded city', 'court battle', or 'sleepless nights', show soldiers/radars/gavel/sleepless eyes — do NOT force the hero object into every corner.",
     "ACT 3 REAL-LIFE SWAP: During universal life lessons ('Asli zindagi mein...'), replace the historical/fictional story prop with relatable everyday human symbols (trophies, luxury car, glowing phone screen, ticking watch, empty dinner chair, cracked mirror).",
@@ -145,6 +146,7 @@ SHOT_PROGRESSION_LADDER = [
 ]
 
 ANTI_TRIPOD_RULES = [
+    "STRICTLY ZERO IMAGE REUSE (1 CUT = 1 UNIQUE SCENE): Never repeat any scene_NNN.png across different cuts — no boomerang loops or Shot-Reverse-Shot recycling of already-shown images.",
     "NEVER pass a single-angle empty room photo as a persistent image reference across shots — it locks the virtual camera onto one static tripod!",
     "Anchor ONLY Character Sheets on plain neutral backdrops (and Hero Prop sheet used ONLY on the <=35% explicit prop-focus frames).",
     "EVERY consecutive cut MUST change camera direction/height AND rotate visual intent (Action -> Reaction -> Cutaway -> Metaphor -> Scale Contrast).",
@@ -178,10 +180,11 @@ PLAYBOOK = {
     },
     "continuity_architecture": [
         "1. Write a Film Director Beat Sheet FIRST: map every phrase into Literal Action, Kuleshov Reaction, Insert Cutaway, Metaphorical Symbol, or Scale Contrast — NEVER spam one hero object in every frame.",
-        "2. Enforce the <=35% Hero-Prop Cap and swap historical/fictional props for real-life human symbols in Act 3.",
-        "3. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
-        "4. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
-        "5. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
+        "2. Strictly generate 100% unique renders per cut (1 cut = 1 unique scene_NNN.png) — NEVER repeat or ping-pong any frame twice anywhere in the timeline.",
+        "3. Enforce the <=35% Hero-Prop Cap and swap historical/fictional props for real-life human symbols in Act 3.",
+        "4. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
+        "5. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
+        "6. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
     ],
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,

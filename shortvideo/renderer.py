@@ -1,13 +1,14 @@
 """Clean 9:16 @sochozaratv-style sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
 
 import array
+import hashlib
 import json
 import math
 import re
 import subprocess
 import tempfile
 import wave
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -416,19 +417,44 @@ def validate_project(config_path: Path) -> dict:
     legacy_keys = {"motion", "overlay", "focal_box", "punch", "sfx"}
     found_legacy = set()
     durations = []
+    file_uses: dict[str, list[int]] = defaultdict(list)
+    digest_files: dict[str, list[str]] = defaultdict(list)
+    hashed_paths: set[str] = set()
 
     if not scenes_dir.exists():
         errors.append(f"Scenes directory not found: {scenes_dir}")
+    elif not cfg["scenes"]:
+        errors.append("Scenes list cannot be empty.")
     else:
         for idx, sc in enumerate(cfg["scenes"]):
-            sp = scenes_dir / sc["file"]
+            fname = sc["file"]
+            file_uses[fname].append(idx + 1)
+            sp = scenes_dir / fname
             if not sp.exists():
                 errors.append(f"Scene {idx + 1} missing: {sp}")
+            elif fname not in hashed_paths:
+                hashed_paths.add(fname)
+                digest = hashlib.sha256(sp.read_bytes()).hexdigest()
+                digest_files[digest].append(fname)
             found_legacy.update(k for k in legacy_keys if k in sc)
             dur = float(sc["end"]) - float(sc["start"])
             if dur <= 0:
                 errors.append(f"Scene {idx + 1} has non-positive duration ({dur:.3f}s)")
             durations.append(dur)
+
+        for fname, cut_nums in file_uses.items():
+            if len(cut_nums) > 1:
+                errors.append(
+                    f"Duplicate scene image '{fname}' reused {len(cut_nums)} times (cuts {cut_nums}). "
+                    "Every cut MUST use a unique image — never repeat or ping-pong scene frames."
+                )
+
+        for files_with_hash in digest_files.values():
+            if len(files_with_hash) > 1:
+                errors.append(
+                    f"Identical image content shared by multiple scene files ({files_with_hash}). "
+                    "Every cut MUST have distinct artwork."
+                )
 
     if found_legacy:
         warnings.append(
@@ -450,6 +476,8 @@ def validate_project(config_path: Path) -> dict:
             "max_scene_sec": round(max(durations), 3),
             "avg_scene_sec": round(sum(durations) / len(durations), 3),
             "slow_scenes_over_1_2s": slow_count,
+            "unique_scene_count": len(file_uses),
+            "duplicate_scene_count": sum(1 for cuts in file_uses.values() if len(cuts) > 1),
         }
 
     return {
