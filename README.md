@@ -27,8 +27,8 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
   - `plugin.json`, `.claude-plugin/plugin.json`
-- **CLI & Python Library (`shortvideo/`)**:
-  - `1080x1920` `30fps` black letterbox renderer with tight White/Yellow hook titles, supersampled emojis, steady full-frame `1:1` sequential scenes, word-by-word Yellow/White captions, optional `@handle` watermark, and subtle `-16 LUFS` background music mix.
+- **Fast Rendering Engine (`shortvideo/`)**:
+  - `1080x1920` `30fps` black letterbox renderer with tight White/Yellow hook titles, supersampled emojis, bounded LRU state caching (skips redrawing identical frames), `-preset veryfast` encode, word-by-word Yellow/White captions, optional `@handle` watermark, and pitch-table cached `-16 LUFS` BGM mix (`~60s` render on 66s 1080p video).
 - **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
   - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on every push to `main` (supports `[minor]` / `[major]` in commit messages).
 

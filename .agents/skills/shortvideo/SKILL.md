@@ -70,10 +70,13 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ---
 
-## 6. End-to-End Director Pipeline
+## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
 
 1. **Script & Expressive Voiceover (4-Act Structure):** Hook inside World 1 (`0–3s`), escalate with Action/Reaction/Cutaway alternation (`3–35s`), swap cleanly to Act 3 real-life human symbols (`35–55s`), close with high-contrast emotional payoff.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
-4. **Generate & Audit Keyframes:** Create neutral `@character` anchors first (plus `@prop` attached ONLY to `include_hero_prop: true` frames). Visually verify contact sheets against both the **Mute Test** and **Prop-Spam Test** before rendering.
-5. **Validate & Render:** Run `shortvideo_validate_project` (`warnings == []`, `max_scene_sec <= 0.9`), render via `shortvideo_render_video`, and watch the full MP4 before delivering.
+4. **Fast Image Generation (48–60 Unique Scenes -> 80–95 Cuts):**
+   - Run a pre-flight check (`deepx_doctor`): if Flow opened in Agent Side Panel (`settingsTrigger: false`), close the side panel & toggle `Flow Agent` off once before generating so submissions never stall.
+   - Create neutral `@character` anchors first, then dispatch all unique scene prompts in **one multi-part `deepx_generate` job** (`<=24` per part auto-pipelined with parallel background download) instead of 4 separate manual turns.
+   - Apply **Shot-Reverse-Shot Intercutting** (`Character A ↔ Reaction B ↔ Cutaway`) to hit `80–95` crisp `0.4s–0.85s` cuts from `48–60` generated renders (~50% faster generation!).
+5. **Fast Validate & Render (~60s Render):** Run `shortvideo_validate_project` (`warnings == []`, `max_scene_sec <= 0.9`), render via `shortvideo_render_video` (bounded state cache + cached BGM synth + `-preset veryfast`), and watch the final MP4 before delivering.

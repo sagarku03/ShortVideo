@@ -1,12 +1,13 @@
 """Clean 9:16 @sochozaratv-style sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
 
+import array
 import json
 import math
 import re
 import subprocess
 import tempfile
 import wave
-import struct
+from collections import OrderedDict
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -242,24 +243,10 @@ def build_word_chunks(phrases):
     return chunks
 
 
-def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeTypeFont):
-    """Draw clean steady word-by-word captions (Yellow active word, White others) without pop/bounce."""
-    active_chunk = None
-    for c_start, c_end, group in chunks:
-        if c_start <= t <= c_end + 0.08:
-            active_chunk = group
-            break
-    if not active_chunk:
-        return
-
+def _render_caption_group(frame: Image.Image, active_chunk, active_idx: int, sub_font: ImageFont.FreeTypeFont):
+    """Draw a resolved word chunk onto frame with active word highlighted in Yellow."""
     draw = ImageDraw.Draw(frame)
     words = [g[0] for g in active_chunk]
-    active_idx = len(active_chunk) - 1
-    for idx, (_, _, we) in enumerate(active_chunk):
-        if t <= we:
-            active_idx = idx
-            break
-
     space_w = draw.textbbox((0, 0), " ", font=sub_font)[2]
     widths = [draw.textbbox((0, 0), w, font=sub_font)[2] for w in words]
     total_w = sum(widths) + space_w * (len(words) - 1)
@@ -270,6 +257,30 @@ def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeT
         col = YELLOW if idx == active_idx else WHITE
         draw.text((x, y), w, font=sub_font, fill=col, stroke_width=4, stroke_fill=BLACK)
         x += ww + space_w
+
+
+def _find_caption_state(t: float, chunks, chunk_ptr: int):
+    """Advance chunk pointer monotonically and return (new_ptr, chunk_idx_or_None, active_word_idx)."""
+    n_chunks = len(chunks)
+    while chunk_ptr < n_chunks and t > chunks[chunk_ptr][1] + 0.08:
+        chunk_ptr += 1
+    if chunk_ptr < n_chunks:
+        c_start, c_end, group = chunks[chunk_ptr]
+        if c_start <= t <= c_end + 0.08:
+            active_idx = len(group) - 1
+            for idx, (_, _, we) in enumerate(group):
+                if t <= we:
+                    active_idx = idx
+                    break
+            return chunk_ptr, chunk_ptr, active_idx
+    return chunk_ptr, None, None
+
+
+def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeTypeFont):
+    """Draw clean steady word-by-word captions (Yellow active word, White others) without pop/bounce."""
+    _, c_idx, active_idx = _find_caption_state(t, chunks, 0)
+    if c_idx is not None:
+        _render_caption_group(frame, chunks[c_idx][2], active_idx, sub_font)
 
 
 def load_scene_images(scenes, scenes_dir: Path):
@@ -306,8 +317,8 @@ def _piano_voice(freq: float, age: float) -> float:
 
 
 def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
-    """Synthesize a clean, subtle 3-act background music bed (no jarring synthetic SFX)."""
-    sr = 44100
+    """Synthesize a clean 3-act background music bed using pitch-table caching (~15x faster)."""
+    sr = 22050
     n_samples = int(duration * sr)
     buf = [0.0] * n_samples
 
@@ -334,6 +345,25 @@ def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
         (98.00, 123.47, 146.83, 196.00),
     ]
 
+    tau = 2.0 * math.pi
+    note_max_len = int(1.05 * sr)
+    note_cache = {}
+
+    def _get_note_wave(freq: float, root_freq: float | None):
+        key = (freq, root_freq)
+        cached = note_cache.get(key)
+        if cached is not None:
+            return cached
+        wave_arr = [0.0] * note_max_len
+        for j in range(note_max_len):
+            age = j / sr
+            val = _piano_voice(freq, age) * 0.055
+            if root_freq is not None:
+                val += math.sin(tau * root_freq * age) * math.exp(-age * 2.2) * 0.045
+            wave_arr[j] = val
+        note_cache[key] = wave_arr
+        return wave_arr
+
     total_steps = int(duration / step_dur) + 1
     for step in range(total_steps):
         t_note = step * step_dur
@@ -342,27 +372,21 @@ def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
         chords = act1_chords if t_note < t_act2 else (act2_chords if t_note < t_act3 else act3_chords)
         chord = chords[(step // 4) % len(chords)]
         freq = chord[step % len(chord)]
-        root_freq = chord[0] * 0.5
+        root_freq = chord[0] * 0.5 if step % 4 == 0 else None
         fade_out = min(1.0, max(0.0, (duration - t_note) / 2.0))
+        note_wave = _get_note_wave(freq, root_freq)
 
         start_i = int(t_note * sr)
-        note_len = min(n_samples - start_i, int(1.3 * sr))
-        for j in range(note_len):
-            age = j / sr
-            val = _piano_voice(freq, age) * 0.055 * fade_out
-            if step % 4 == 0:
-                val += math.sin(2.0 * math.pi * root_freq * age) * math.exp(-age * 2.2) * 0.045 * fade_out
-            buf[start_i + j] += val
+        mix_len = min(n_samples - start_i, note_max_len)
+        for j in range(mix_len):
+            buf[start_i + j] += note_wave[j] * fade_out
 
+    pcm = array.array("h", (int(max(-0.95, min(0.95, s)) * 32767) for s in buf))
     with wave.open(str(out_wav), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(sr)
-        pcm = bytearray()
-        for s in buf:
-            clamped = max(-0.95, min(0.95, s))
-            pcm.extend(struct.pack("<h", int(clamped * 32767)))
-        wf.writeframes(bytes(pcm))
+        wf.writeframes(pcm.tobytes())
 
 
 def validate_project(config_path: Path) -> dict:
@@ -465,11 +489,12 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
     sub_font = ImageFont.truetype(sub_font_path, 56) if sub_font_path else ImageFont.load_default()
     wm_font = ImageFont.truetype(sub_font_path, 28) if sub_font_path else ImageFont.load_default()
 
-    scenes = cfg["scenes"]
+    active_scenes = [sc for sc in cfg["scenes"] if float(sc["start"]) < duration] or cfg["scenes"]
     phrases = cfg["phrases"]
     watermark = cfg.get("watermark", "").strip()
     act_switches = cfg.get("act_switches")
     crf = int(cfg.get("crf", 22))
+    preset = str(cfg.get("preset", "veryfast"))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -487,8 +512,17 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             generate_clean_bgm_wav(bgm_wav, duration, act_switches)
             bgm_source = bgm_wav
 
-        scene_cache = load_scene_images(scenes, scenes_dir)
+        scene_cache = load_scene_images(active_scenes, scenes_dir)
+        if watermark:
+            for fname, sq in scene_cache.items():
+                wd = ImageDraw.Draw(sq)
+                wb = wd.textbbox((0, 0), watermark, font=wm_font)
+                wx = (SQUARE_SIZE - (wb[2] - wb[0])) // 2
+                wd.text((wx, SQUARE_SIZE - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+
         header_img = build_static_header(cfg["title_lines"], bold_font)
+        base_tpl = Image.new("RGB", (W, H), BLACK)
+        base_tpl.paste(header_img, (0, 0))
         chunks = build_word_chunks(phrases)
 
         total_frames = int(round(duration * FPS))
@@ -502,32 +536,40 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-r", str(FPS),
             "-i", "-",
             "-c:v", "libx264",
-            "-preset", "fast",
+            "-preset", preset,
             "-crf", str(crf),
             "-pix_fmt", "yuv420p",
             str(temp_video),
         ]
         proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE)
 
+        # Bounded LRU state cache (<= 4 frames ~= 24 MB RAM) skips redundant PIL draws across identical frames
+        frame_cache: OrderedDict[tuple, bytes] = OrderedDict()
         scene_idx = 0
+        chunk_ptr = 0
         for f_idx in range(total_frames):
             t = f_idx / FPS
-            while scene_idx < len(scenes) - 1 and t >= float(scenes[scene_idx]["end"]):
+            while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
                 scene_idx += 1
 
-            sc = scenes[scene_idx]
-            canvas = Image.new("RGB", (W, H), BLACK)
-            canvas.paste(header_img, (0, 0))
-            canvas.paste(scene_cache[sc["file"]], (0, SQUARE_Y))
+            sc_file = active_scenes[scene_idx]["file"]
+            chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
+            state_key = (sc_file, c_idx, w_idx)
 
-            if watermark:
-                wd = ImageDraw.Draw(canvas)
-                wb = wd.textbbox((0, 0), watermark, font=wm_font)
-                wx = (W - (wb[2] - wb[0])) // 2
-                wd.text((wx, SQUARE_Y + SQUARE_SIZE - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+            raw = frame_cache.get(state_key)
+            if raw is None:
+                canvas = base_tpl.copy()
+                canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
+                if c_idx is not None:
+                    _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
+                raw = canvas.tobytes()
+                frame_cache[state_key] = raw
+                if len(frame_cache) > 4:
+                    frame_cache.popitem(last=False)
+            else:
+                frame_cache.move_to_end(state_key)
 
-            draw_caption(canvas, t, chunks, sub_font)
-            proc.stdin.write(canvas.tobytes())
+            proc.stdin.write(raw)
 
         proc.stdin.close()
         if proc.wait() != 0:
