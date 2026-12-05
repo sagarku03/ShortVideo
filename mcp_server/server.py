@@ -6,7 +6,7 @@ from pathlib import Path
 
 from shortvideo.audio import detect_speech_segments, tighten_pauses
 from shortvideo.renderer import build_video, validate_project
-from shortvideo.templates import PLAYBOOK, build_project_scaffold
+from shortvideo.templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -51,6 +51,28 @@ TOOLS = [
                 "max_pause": {"type": "number", "description": "Max silence pause in seconds (default 0.20)."},
             },
             "required": ["audio_path", "output_wav"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_plan_continuity",
+        "description": (
+            "Generate a locked-world (2-3 worlds), frame-to-frame chained storyboard blueprint from voiceover "
+            "with shot progression, prev-frame anchors, and in-art cue slots for 0.4s-0.85s keyframes."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "audio_path": {"type": "string", "description": "Path to voiceover audio file."},
+                "worlds": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Up to 3 locked visual world descriptions for the video.",
+                },
+                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.85, default 0.65)."},
+                "output_plan_path": {"type": "string", "description": "Optional path to save continuity_plan.json."},
+            },
+            "required": ["audio_path"],
             "additionalProperties": False,
         },
     },
@@ -126,6 +148,20 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["output_wav"],
             float(args.get("max_pause", 0.20)),
         )
+
+    if name == "shortvideo_plan_continuity":
+        ana = detect_speech_segments(args["audio_path"])
+        plan = build_continuity_plan(
+            ana["speech_segments"],
+            worlds=args.get("worlds"),
+            target_frame_sec=float(args.get("target_frame_sec", 0.65)),
+        )
+        out_plan = args.get("output_plan_path")
+        if out_plan:
+            p = Path(out_plan).resolve()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return plan
 
     if name == "shortvideo_scaffold_project":
         ana = detect_speech_segments(args["audio_path"])

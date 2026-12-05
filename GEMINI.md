@@ -2,6 +2,6 @@
 
 Read `SKILL.md` before producing any Short or Reel.
 
-- **One-step setup:** Run `./install.sh` or `python3 install.py`.
-- **MCP Tools:** Connect `python3 -m mcp_server` (cwd set to repo root or installed via `pip install -e .`) to expose `shortvideo_get_playbook`, `shortvideo_analyze_audio`, `shortvideo_scaffold_project`, `shortvideo_validate_project`, and `shortvideo_render_video`.
-- **Image Generation:** When DeepX Flow MCP or any image tool is available, generate 20–25+ `1:1` 2D bold-outline comic scenes using `master_style_lock` from `shortvideo_get_playbook`, then pass the mapped scenes + audio to `shortvideo_render_video`.
+- **One-step setup:** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp` on Termux/system Python).
+- **MCP Tools:** Connect `python3 -m mcp_server` (`cwd` set to repo root) to expose `shortvideo_get_playbook`, `shortvideo_analyze_audio`, `shortvideo_tighten_audio`, `shortvideo_plan_continuity`, `shortvideo_scaffold_project`, `shortvideo_validate_project`, and `shortvideo_render_video`.
+- **Frame-to-Frame Continuous Image Generation:** Lock **max 2–3 visual worlds** across the video, create Character + World Anchor Sheets first, plan `65–100+` chained `0.4s–0.85s` keyframes with `shortvideo_plan_continuity`, and pass both character/world refs and the previous keyframe (`Frame N-1`) into every generation call using `master_style_lock` + `continuity_prompt_suffix` (zero video zoom/pan/overlays).

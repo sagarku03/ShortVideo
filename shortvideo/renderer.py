@@ -366,17 +366,18 @@ def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
 
 
 def validate_project(config_path: Path) -> dict:
-    """Validate project.json schema, audio file, and scene images before rendering."""
+    """Validate project.json schema, audio file, scene images, and clean sequential pacing."""
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
     cfg_dir = config_path.parent
     errors = []
+    warnings = []
 
     for req in ("title_lines", "audio_path", "scenes_dir", "scenes", "phrases"):
         if req not in cfg:
             errors.append(f"Missing required field: {req}")
 
     if errors:
-        return {"valid": False, "errors": errors}
+        return {"valid": False, "errors": errors, "warnings": warnings}
 
     audio_path = Path(cfg["audio_path"])
     if not audio_path.is_absolute():
@@ -387,6 +388,11 @@ def validate_project(config_path: Path) -> dict:
     scenes_dir = Path(cfg["scenes_dir"])
     if not scenes_dir.is_absolute():
         scenes_dir = (cfg_dir / scenes_dir).resolve()
+
+    legacy_keys = {"motion", "overlay", "focal_box", "punch", "sfx"}
+    found_legacy = set()
+    durations = []
+
     if not scenes_dir.exists():
         errors.append(f"Scenes directory not found: {scenes_dir}")
     else:
@@ -394,13 +400,42 @@ def validate_project(config_path: Path) -> dict:
             sp = scenes_dir / sc["file"]
             if not sp.exists():
                 errors.append(f"Scene {idx + 1} missing: {sp}")
+            found_legacy.update(k for k in legacy_keys if k in sc)
+            dur = float(sc["end"]) - float(sc["start"])
+            if dur <= 0:
+                errors.append(f"Scene {idx + 1} has non-positive duration ({dur:.3f}s)")
+            durations.append(dur)
+
+    if found_legacy:
+        warnings.append(
+            f"Deprecated effect keys ignored by clean renderer: {sorted(found_legacy)}. "
+            "Use sequential in-art keyframes instead of video motion/overlays."
+        )
+
+    slow_count = sum(1 for d in durations if d > 1.2)
+    if slow_count:
+        warnings.append(
+            f"{slow_count} scene(s) hold longer than 1.2s (max {max(durations):.2f}s). "
+            "Split long holds into 0.4s-0.85s continuous keyframes for smooth pacing."
+        )
+
+    stats = {}
+    if durations:
+        stats = {
+            "min_scene_sec": round(min(durations), 3),
+            "max_scene_sec": round(max(durations), 3),
+            "avg_scene_sec": round(sum(durations) / len(durations), 3),
+            "slow_scenes_over_1_2s": slow_count,
+        }
 
     return {
         "valid": len(errors) == 0,
         "errors": errors,
+        "warnings": warnings,
         "scene_count": len(cfg.get("scenes", [])),
         "phrase_count": len(cfg.get("phrases", [])),
         "audio_path": str(audio_path),
+        "stats": stats,
     }
 
 

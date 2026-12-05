@@ -1,12 +1,14 @@
 # AGENTS.md — Universal Agent Instructions (Codex / Antigravity / Universal)
 
-This repository provides a complete **Skill + Plugin + MCP Server + CLI** for producing 9:16 2D comic-style vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
+This repository provides a complete **Skill + Plugin + MCP Server + CLI** for producing clean, effect-free 9:16 continuous 2D comic vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
 
-1. **Read `SKILL.md` first** for the exact 4-act script formula, 2025–2026 monetization rules, 1080x1920 3-zone visual spec, and `style_lock` prompt.
+1. **Read `SKILL.md` first** for the 5-pillar frame-to-frame consistency pipeline (max 2–3 locked visual worlds, Character + World anchors, `Frame N-1` keyframe chaining, camera shot progression, and in-art comic cues).
 2. **Use the MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting rendering logic from scratch:
    - `shortvideo_get_playbook` / `shortvideo playbook`
    - `shortvideo_analyze_audio` / `shortvideo analyze`
+   - `shortvideo_tighten_audio` / `shortvideo tighten`
+   - `shortvideo_plan_continuity` / `shortvideo plan`
    - `shortvideo_scaffold_project` / `shortvideo scaffold`
    - `shortvideo_validate_project` / `shortvideo validate`
    - `shortvideo_render_video` / `shortvideo render`
-3. **Installing in one step:** Run `./install.sh` (or `python3 install.py`).
+3. **Installing in one step:** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp`).

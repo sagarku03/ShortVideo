@@ -7,17 +7,18 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## Core Style Philosophy
-- **Zero Artificial Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
-- **Rapid Sequential Storytelling (`0.4s – 0.8s` per frame):** Voiceover lines are broken into short micro-action beats (~60–100+ frames per 60s video) so visual progression feels naturally animated.
-- **Strict Character & Topic Consistency:** Character Reference Sheets are generated first and attached as references across every sequential scene frame.
+- **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
+- **True Frame-to-Frame Keyframe Consistency:** Lock the video to **2–3 visual worlds** max, anchor Character + World sheets first, and chain every keyframe `Frame N` directly from `Frame N-1` across camera angles (`Wide` → `OTS` → `Top-Down` → `POV` → `Close-Up` → `Eye Reflection` → `Thought Bubble` → `In-Art Action` → `Retreat`).
+- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` chained micro-action beats per 60s video so motion comes from the art itself (plus drawn arrows, `?`/`!!`, glow, and slash cues).
 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 6 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 7 tools:
   - `shortvideo_get_playbook`
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
+  - `shortvideo_plan_continuity`
   - `shortvideo_scaffold_project`
   - `shortvideo_validate_project`
   - `shortvideo_render_video`
@@ -60,19 +61,27 @@ shortvideo playbook
 # 2. Tighten dead voiceover pauses & inspect timestamps
 shortvideo tighten --audio voiceover.wav --out voiceover_tight.wav
 
-# 3. Scaffold a 0.4s-0.8s sequential project.json aligned to voiceover
+# 3. Plan 2-3 locked visual worlds & frame-to-frame chained keyframes
+shortvideo plan \
+  --audio voiceover_tight.wav \
+  --world "World 1: Jungle Clearing Arena" \
+  --world "World 2: Modern Office Chess Parallel" \
+  --frame-sec 0.65 \
+  --out continuity_plan.json
+
+# 4. Scaffold a 0.4s-0.85s sequential project.json aligned to voiceover
 shortvideo scaffold \
   --audio voiceover_tight.wav \
   --scenes-dir ./scenes \
   --line1 "Hook Line One" \
   --line2 "Hook Line Two" \
-  --frame-sec 0.6 \
+  --frame-sec 0.65 \
   --out project.json
 
-# 4. Validate project.json & all scene images
+# 5. Validate project.json, scene pacing stats & all scene images
 shortvideo validate --config project.json
 
-# 5. Render clean effect-free 9:16 MP4
+# 6. Render clean effect-free 9:16 MP4
 shortvideo render --config project.json --output output/final.mp4
 ```
 

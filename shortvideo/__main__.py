@@ -7,7 +7,7 @@ from pathlib import Path
 from . import __version__
 from .audio import detect_speech_segments, tighten_pauses
 from .renderer import build_video, validate_project
-from .templates import PLAYBOOK, build_project_scaffold
+from .templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 
 
 def main():
@@ -29,6 +29,12 @@ def main():
     p_tig.add_argument("--max-pause", type=float, default=0.20)
     p_tig.add_argument("--noise-db", default="-35dB")
     p_tig.add_argument("--min-silence", type=float, default=0.22)
+
+    p_plan = sub.add_parser("plan", help="Generate a locked-world, frame-to-frame chained keyframe storyboard plan")
+    p_plan.add_argument("--audio", required=True)
+    p_plan.add_argument("--world", action="append", dest="worlds", help="Locked world description (pass 2-3 times)")
+    p_plan.add_argument("--frame-sec", type=float, default=0.65, help="Target seconds per frame (0.4-0.85)")
+    p_plan.add_argument("--out")
 
     p_scaf = sub.add_parser("scaffold", help="Generate a 0.4s-0.8s sequential project.json aligned to voiceover audio")
     p_scaf.add_argument("--audio", required=True)
@@ -60,6 +66,19 @@ def main():
     elif args.cmd == "tighten":
         res = tighten_pauses(args.audio, args.out, args.max_pause, args.noise_db, args.min_silence)
         print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "plan":
+        ana = detect_speech_segments(args.audio)
+        plan = build_continuity_plan(
+            ana["speech_segments"],
+            worlds=args.worlds,
+            target_frame_sec=args.frame_sec,
+        )
+        txt = json.dumps(plan, indent=2, ensure_ascii=False)
+        if args.out:
+            out_p = Path(args.out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(txt + "\n", encoding="utf-8")
+        print(txt)
     elif args.cmd == "scaffold":
         ana = detect_speech_segments(args.audio)
         cfg = build_project_scaffold(

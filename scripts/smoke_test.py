@@ -42,14 +42,15 @@ def make_test_assets(tmp: Path):
     return scenes_dir, wav_path
 
 
-def test_mcp_stdio(cfg_path: Path, out_mp4: Path):
-    """Verify MCP JSON-RPC initialize, tools/list, playbook, validate, and clean render."""
+def test_mcp_stdio(cfg_path: Path, wav_path: Path, out_mp4: Path):
+    """Verify MCP JSON-RPC initialize, tools/list, playbook, plan, validate, and clean render."""
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_get_playbook", "arguments": {}}},
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -61,11 +62,17 @@ def test_mcp_stdio(cfg_path: Path, out_mp4: Path):
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 5, f"Expected 5 MCP responses, got {len(lines)}"
+    assert len(lines) == 6, f"Expected 6 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
+    assert "shortvideo_plan_continuity" in tool_names
     assert "shortvideo_render_video" in tool_names
     assert not lines[3]["result"]["isError"], lines[3]
+    plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
+    assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
     assert not lines[4]["result"]["isError"], lines[4]
+    val_data = json.loads(lines[4]["result"]["content"][0]["text"])
+    assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
+    assert not lines[5]["result"]["isError"], lines[5]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
     print(f"[PASS] MCP stdio server verified ({len(tool_names)} tools, rendered {out_mp4.stat().st_size} bytes)")
 
@@ -103,7 +110,34 @@ def main():
         assert all("motion" not in s and "overlay" not in s for s in cfg["scenes"])
         assert len(cfg["scenes"]) >= 2
         print(f"[PASS] CLI scaffold verified ({len(cfg['scenes'])} clean 0.4-0.8s frames)")
-        test_mcp_stdio(cfg_path, out_mp4)
+
+        plan_path = tmp / "plan.json"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "shortvideo",
+                "plan",
+                "--audio",
+                str(wav_path),
+                "--world",
+                "World 1: Locked Arena",
+                "--world",
+                "World 2: Lesson Room",
+                "--frame-sec",
+                "0.5",
+                "--out",
+                str(plan_path),
+            ],
+            cwd=str(ROOT),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        plan = json.loads(plan_path.read_text())
+        assert plan["world_count"] == 2 and plan["frame_count"] >= 2
+        print(f"[PASS] CLI continuity planner verified ({plan['frame_count']} chained keyframes)")
+        test_mcp_stdio(cfg_path, wav_path, out_mp4)
 
 
 if __name__ == "__main__":
