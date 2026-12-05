@@ -69,7 +69,8 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, out_mp4: Path):
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
-    assert "anti_tripod_rules" in plan_data
+    assert "anti_tripod_rules" in plan_data and "director_summary" in plan_data
+    assert plan_data["director_summary"]["hero_prop_ratio"] <= 0.45
     shots = [k["shot_type"] for k in plan_data["keyframes"]]
     assert all(shots[i] != shots[i - 1] for i in range(1, len(shots))), f"Repeated adjacent shot_type: {shots}"
     assert not lines[4]["result"]["isError"], lines[4]
@@ -139,10 +140,11 @@ def main():
         )
         plan = json.loads(plan_path.read_text())
         assert plan["world_count"] == 2 and plan["frame_count"] >= 2
+        assert "director_summary" in plan and "hero_prop_discipline_rules" in plan
         k_shots = [k["shot_type"] for k in plan["keyframes"]]
         assert all(k_shots[i] != k_shots[i - 1] for i in range(1, len(k_shots)))
-        assert all("camera_position" in k and "shot_size" in k for k in plan["keyframes"])
-        print(f"[PASS] CLI 360-angle continuity planner verified ({plan['frame_count']} non-repeating camera shots)")
+        assert all("director_intent" in k and "include_hero_prop" in k for k in plan["keyframes"])
+        print(f"[PASS] CLI director & 360-angle planner verified ({plan['frame_count']} frames, prop_ratio={plan['director_summary']['hero_prop_ratio']})")
         test_mcp_stdio(cfg_path, wav_path, out_mp4)
 
 

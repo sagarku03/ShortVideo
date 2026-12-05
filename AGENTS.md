@@ -2,7 +2,7 @@
 
 This repository provides a complete **Skill + Plugin + MCP Server + CLI** for producing clean, effect-free 9:16 continuous 2D comic vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
 
-1. **Read `SKILL.md` first** for the 5-pillar 360° dynamic consistency pipeline (2–3 World Bibles, neutral `@character`/`@prop` anchors only, non-repeating 360° camera rotation every 0.4s–0.85s, anti-tripod rules, and in-art comic cues).
+1. **Read `SKILL.md` first** for the **Film-Director Visual Planning Framework** (`LITERAL_ACTION`, `REACTION_SHOT`, `INSERT_CUTAWAY`, `METAPHORICAL_SYMBOL`, `CONTRAST_SCALE`), the **<=35% Hero-Prop Discipline + Act 3 Real-Life Swap Rules**, anti-tripod neutral `@character` anchors, and 360° camera rotation every `0.4s–0.85s`.
 2. **Use the MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting rendering logic from scratch:
    - `shortvideo_get_playbook` / `shortvideo playbook`
    - `shortvideo_analyze_audio` / `shortvideo analyze`

@@ -8,8 +8,9 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 
 ## Core Style Philosophy
 - **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
-- **360° Dynamic Camera Continuity (Zero Static Tripod):** Lock **2–3 World Bibles** (consistent geography, lighting, palette, props) and `@character`/`@prop` sheets on neutral backgrounds — NEVER anchor every frame to a single front-on room photo — and rotate the camera angle + shot size on **every single cut** (`Side Wide` → `OTS` → `90° Top-Down` → `180° Reverse` → `1st-Person POV` → `Macro Eye Reflection` → `Floor Worm's-Eye` → `90° Profile` → `Dutch Action` → `Rear Aftermath`).
-- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` multi-angle beats per 60s video so motion comes from camera cuts and drawn in-art cues (`?`/`!!`, white arrows, glow, slash streaks).
+- **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — instead of showing the same story object in every frame. Act 3 swaps historical/fictional props for relatable real-life symbols.
+- **360° Dynamic Camera Continuity (Zero Static Tripod):** Lock **2–3 World Bibles** and neutral-backdrop `@character` anchors ONLY (never attach a single-angle front room photo across shots) while rotating camera angle + shot size on **every single cut** (`Side Wide` → `OTS` → `90° Top-Down` → `180° Reverse` → `POV` → `Macro` → `Worm's-Eye` → `Profile` → `Dutch Action` → `Rear Aftermath`).
+- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` directed beats per 60s video using drawn in-art cues (`?`/`!!`, white arrows, shadow bars, slash streaks).
 
 ---
 

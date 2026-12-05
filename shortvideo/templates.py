@@ -1,4 +1,4 @@
-"""Playbook constants, 360-degree multi-angle keyframe planner, and clean sequential project.json scaffolding."""
+"""Playbook constants, film-director visual planner, 360-degree camera grammar, and project scaffolding."""
 
 MASTER_STYLE_LOCK = (
     "Clean 2D flat cartoon comic illustration style, bold uniform black ink outlines, "
@@ -9,104 +9,145 @@ MASTER_STYLE_LOCK = (
 )
 
 CONTINUITY_PROMPT_SUFFIX = (
-    "Keep the EXACT same character designs, outfits, hero props, color palette, lighting, "
-    "and 360-degree environment geography, while moving the virtual camera cleanly to the "
-    "specified new angle and shot size (NEVER lock the camera to a repetitive front-on tripod view)."
+    "Keep the EXACT same character designs, outfits, color palette, lighting, and 360-degree "
+    "world geography while executing the specified Director Visual Mode and camera angle "
+    "(NEVER show the central hero prop unless the beat explicitly calls for it, and NEVER "
+    "lock the camera to a repetitive front-on tripod view)."
 )
 
-# 12 distinct 360-degree camera positions modeled on high-retention animated comic Reels:
-# Every consecutive cut changes BOTH camera angle/direction AND shot framing size.
+# 5 Film-Director Visual Modes (grounded in Kuleshov effect, contrast, cutaway rhythm, and show-don't-tell):
+DIRECTOR_MODES = [
+    {
+        "mode": "LITERAL_ACTION",
+        "purpose": "Show the exact physical event happening right now to advance the plot.",
+        "subject_focus": "active_characters_and_stakes",
+        "rule": "Show action cleanly without forcing unnecessary props into frame.",
+    },
+    {
+        "mode": "REACTION_SHOT",
+        "purpose": "Kuleshov emotional impact: show character's micro-expression, eyes, or clenched empty hands WITHOUT the trigger object.",
+        "subject_focus": "character_emotion_no_prop",
+        "rule": "Omit the hero prop completely so the viewer feels shock, fear, greed, or loneliness through the character.",
+    },
+    {
+        "mode": "INSERT_CUTAWAY",
+        "purpose": "Cinematographic punctuation: cut to an environmental detail, citizen reaction, clock, gavel, padlock, or weapon — zero protagonist/hero-prop repetition.",
+        "subject_focus": "world_detail_cutaway",
+        "rule": "Focus purely on the telling detail or secondary crowd/stakes spoken in the voiceover.",
+    },
+    {
+        "mode": "METAPHORICAL_SYMBOL",
+        "purpose": "Show internal subtext or theme visually (shadow bars across face, cracked mirror, golden handcuffs, balance scale, chess trap).",
+        "subject_focus": "visual_metaphor_no_literal_prop",
+        "rule": "Translate abstract lines (betrayal, greed, isolation) into fresh visual symbolism instead of literal prop repetition.",
+    },
+    {
+        "mode": "CONTRAST_SCALE",
+        "purpose": "Visual tension via scale, lighting, or composition contrast (tiny lonely figure in huge room, warm window vs cold dark interior).",
+        "subject_focus": "environmental_contrast",
+        "rule": "Contrast scale, warmth vs cold, or chaos vs stillness to match narrative turning points.",
+    },
+]
+
+HERO_PROP_DISCIPLINE_RULES = [
+    "35% HERO-PROP CAP: Never place the central story object (diamond, gadget, cash, etc.) in more than ~35% of scenes. Omitting it on Reaction, Cutaway, Metaphor, and Contrast shots creates real cinema instead of repetitive product slides.",
+    "ILLUSTRATE WHAT IS ACTUALLY SPOKEN: If voiceover mentions 'army security', 'crowded city', 'court battle', or 'sleepless nights', show soldiers/radars/gavel/sleepless eyes — do NOT force the hero object into every corner.",
+    "ACT 3 REAL-LIFE SWAP: During universal life lessons ('Asli zindagi mein...'), replace the historical/fictional story prop with relatable everyday human symbols (trophies, luxury car, glowing phone screen, ticking watch, empty dinner chair, cracked mirror).",
+    "MUTE-TEST CLARITY: Every sequential cut must communicate a new plot beat, emotional shift, or visual metaphor even when watched with sound muted.",
+]
+
+# 12 distinct 360-degree camera positions: consecutive cuts change BOTH camera angle AND shot framing size.
 SHOT_PROGRESSION_LADDER = [
     {
         "shot": "low_side_wide",
         "shot_size": "wide",
         "camera_position": "Low-angle wide 3/4 shot from the left side facing across the scene",
         "in_art_cue": "none",
-        "camera": "Low side-angle wide shot establishing left-to-right spatial positions inside the locked world.",
+        "camera": "Low side-angle wide shot establishing left-to-right spatial positions and power scale.",
     },
     {
         "shot": "ots_behind_hero",
         "shot_size": "medium",
-        "camera_position": "Over-the-shoulder right behind hero's back/shoulder looking forward",
+        "camera_position": "Over-the-shoulder right behind character's back/shoulder looking forward",
         "in_art_cue": "tension_lines",
-        "camera": "Over-the-shoulder camera placed right behind hero's back framing the opposing subject dead ahead.",
+        "camera": "Over-the-shoulder framing behind protagonist facing opposing tension dead ahead.",
     },
     {
         "shot": "top_down_90",
         "shot_size": "wide",
         "camera_position": "90-degree ceiling bird's-eye top-down looking straight down at the floor",
         "in_art_cue": "spatial_arrows_or_ring",
-        "camera": "Direct 90-degree overhead bird's-eye shot looking straight down at exact ground layout.",
+        "camera": "Direct 90-degree overhead shot revealing full spatial layout and isolation/entrapment.",
     },
     {
         "shot": "reverse_180_medium",
         "shot_size": "medium",
-        "camera_position": "180-degree opposite reverse angle looking back from the far wall toward entrance",
+        "camera_position": "180-degree opposite reverse angle looking back toward entrance",
         "in_art_cue": "none",
-        "camera": "Reverse 180-degree camera from behind the opposition looking back toward hero and entry doorway.",
+        "camera": "Reverse 180-degree reaction/counter-angle from opposite side of the room.",
     },
     {
         "shot": "first_person_pov_hands",
         "shot_size": "pov",
-        "camera_position": "First-person POV framed closely between character's own raised foreground hands",
+        "camera_position": "First-person POV framed closely between character's raised foreground hands",
         "in_art_cue": "question_mark_or_alert",
-        "camera": "1st-person POV shot looking straight between character's foreground hands/sleeves toward target.",
+        "camera": "1st-person POV shot looking straight between character's foreground hands.",
     },
     {
         "shot": "macro_eye_reflection",
         "shot_size": "macro",
-        "camera_position": "Extreme tight macro close-up filling the square with one eyeball & reflection",
+        "camera_position": "Extreme tight macro close-up filling square with eyes or telling detail",
         "in_art_cue": "reflection_in_eye",
-        "camera": "Extreme macro crop on character's eye showing the rival/object clearly reflected inside the pupil.",
+        "camera": "Extreme macro crop capturing pupil reflection, trembling fingers, or critical detail.",
     },
     {
         "shot": "worms_eye_low_up",
         "shot_size": "medium",
         "camera_position": "Floor-level worm's-eye angle tilting steeply upward toward ceiling",
         "in_art_cue": "glow_outline_or_speed",
-        "camera": "Ground-level worm's-eye camera looking steeply upward past foreground hands/props at towering figure.",
+        "camera": "Ground-level worm's-eye angle empowering towering threats or looming architecture.",
     },
     {
         "shot": "profile_90_closeup",
         "shot_size": "closeup",
-        "camera_position": "Tight 90-degree side profile close-up capturing sharp facial emotion",
+        "camera_position": "Tight 90-degree side profile close-up capturing sharp inner emotion",
         "in_art_cue": "sweat_or_exclamation",
-        "camera": "90-degree side profile close-up highlighting intense expression against blurred same-world backdrop.",
+        "camera": "90-degree side profile close-up emphasizing quiet dread, grief, or realization.",
     },
     {
         "shot": "thought_bubble_cutaway",
         "shot_size": "medium",
         "camera_position": "3/4 low waist-up angle leaving upper canvas open for glowing thought cloud",
         "in_art_cue": "thought_bubble_white_arrow",
-        "camera": "Character in lower 3/4 frame inside same world while a crisp thought bubble with white arrows floats above.",
+        "camera": "Subject in lower 3/4 frame while a clear visual thought cutaway floats above.",
     },
     {
         "shot": "dutch_tilt_action",
         "shot_size": "wide",
         "camera_position": "Dynamic 15-degree Dutch-tilt diagonal action angle from low right corner",
         "in_art_cue": "ink_slash_impact_lines",
-        "camera": "Tilted dynamic action shot capturing mid-motion strike/climax with bold drawn white/yellow ink streaks.",
+        "camera": "Tilted diagonal action shot capturing decisive collision, fracture, or turning point.",
     },
     {
         "shot": "foreground_peek_depth",
         "shot_size": "medium",
-        "camera_position": "Deep-focus peek past extreme foreground object/frame edge toward center",
+        "camera_position": "Deep-focus peek past extreme foreground object/bars/doorframe",
         "in_art_cue": "subtle_rim_glow",
-        "camera": "Foreground-occluded depth shot peeking past table corner, bars, or doorway edge into the room.",
+        "camera": "Foreground-framed depth shot peeking past vertical blinds, iron bars, or crowd shoulder.",
     },
     {
         "shot": "reverse_wide_aftermath",
         "shot_size": "wide",
-        "camera_position": "Low wide rear angle behind hero watching aftermath unfold in far distance",
+        "camera_position": "Low wide rear angle watching aftermath unfold into far background",
         "in_art_cue": "dust_or_shadow_carryover",
-        "camera": "Wide rear-facing shot from behind foreground character looking deep into the room as aftermath settles.",
+        "camera": "Wide rear-facing pullback emphasizing quiet emotional aftermath and empty space.",
     },
 ]
 
 ANTI_TRIPOD_RULES = [
-    "NEVER pass a single-angle empty room image as a persistent image reference across 10-30 shots — doing so locks the virtual camera onto one static tripod!",
-    "Instead, lock ONLY Character + Prop Anchor Sheets (on neutral cream backdrops) and describe a consistent 360-degree World Bible (fixed floor, 4 walls/compass features, lighting & palette) in text.",
-    "EVERY consecutive cut (Frame N vs Frame N-1) MUST rotate camera direction/height (e.g., Side Wide -> OTS Behind Hero -> 90° Top-Down -> 180° Reverse -> 1st-Person POV -> Extreme Eye Macro -> Floor Worm's-Eye -> Side Profile).",
+    "NEVER pass a single-angle empty room photo as a persistent image reference across shots — it locks the virtual camera onto one static tripod!",
+    "Anchor ONLY Character Sheets on plain neutral backdrops (and Hero Prop sheet used ONLY on the <=35% explicit prop-focus frames).",
+    "EVERY consecutive cut MUST change camera direction/height AND rotate visual intent (Action -> Reaction -> Cutaway -> Metaphor -> Scale Contrast).",
     "Never keep the same shot size (Wide / Medium / Close-up / Macro) for more than 2 frames in a row.",
 ]
 
@@ -131,24 +172,27 @@ PLAYBOOK = {
             "inactive_color": "WHITE",
         },
     },
+    "director_planning_framework": {
+        "modes": DIRECTOR_MODES,
+        "hero_prop_discipline": HERO_PROP_DISCIPLINE_RULES,
+    },
     "continuity_architecture": [
-        "1. Lock at most 2-3 World Bibles (fixed room props, architecture compass North/East/South/West, palette, lighting) across the whole video.",
-        "2. Generate Character & Hero Prop Anchor Sheets ONLY on plain neutral backgrounds (NEVER pass a static single-angle room photo as an image reference across shots, or AI will lock one tripod angle!).",
-        "3. Rotate a 360-degree virtual camera around the SAME ongoing action on every 0.4s-0.85s cut (Low Side -> OTS Behind Subject -> 90° Top-Down -> 180° Reverse -> 1st-Person POV -> Eye Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
-        "4. Maintain strict spatial consistency from all angles: same floor texture, same outfit details, same prop positions relative to compass directions.",
-        "5. Draw motion and comprehension cues INSIDE the artwork (white arrows, ?, !!, glow outlines, ink slash streaks, thought bubbles) — zero post-processing video FX.",
-        "6. Carry World 1 motifs (wall shadows, reflections, window views, or narrator standing in front of live action) when bridging to Act 3 real-life lessons.",
+        "1. Write a Film Director Beat Sheet FIRST: map every phrase into Literal Action, Kuleshov Reaction, Insert Cutaway, Metaphorical Symbol, or Scale Contrast — NEVER spam one hero object in every frame.",
+        "2. Enforce the <=35% Hero-Prop Cap and swap historical/fictional props for real-life human symbols in Act 3.",
+        "3. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
+        "4. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
+        "5. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
     ],
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "Act 1 (0-3s): Instant hook inside World 1 with rapid wide -> OTS -> close-up angle shifts. Never start with 'Hello'.",
-        "Act 2 (3-35s): Continuous action-by-action micro beats advancing every 0.4s-0.85s around 360 degrees inside World 1.",
-        "Act 3 (35-55s): Multi-angle Narrator + World 2 parallel lesson carrying World 1 shadow/window motifs to drive Saves & Shares.",
-        "Act 4 (End): Sharp reflective closing beat looping cleanly back to Scene 1.",
+        "Act 1 (0-3s): Instant visual hook inside World 1 (wide -> reaction -> detail). Never start with 'Hello'.",
+        "Act 2 (3-35s): Escalating literal actions interwoven with reactions, world cutaways, and visual metaphors every 0.4s-0.85s.",
+        "Act 3 (35-55s): Relatable modern real-life takeaway symbols (cars, trophies, phone, ticking clock, isolation) carrying Act 1 color/shadow motifs.",
+        "Act 4 (End): High-contrast emotional payoff looping seamlessly back to Scene 1.",
     ],
     "monetization_safety_rules": [
-        "Use 65-100+ chained 360-degree sequential keyframes (0.4s-0.85s per beat) with rotating camera angles.",
+        "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity.",
         "Use expressive human or neural voiceover (never flat robotic TTS).",
         "Keep subtle clean background music under clear voiceover (normalized to -16 LUFS).",
         "Enable platform AI disclosure labels (YouTube Altered Content / Meta AI Info) when publishing.",
@@ -202,18 +246,42 @@ def _subdivide_speech_spans(
     return round(total_duration, 3), slots, phrases
 
 
+# Director intent rhythm per world stage: avoids consecutive hero-prop spam
+_STORY_INTENT_CYCLE = [
+    ("LITERAL_ACTION", True),
+    ("REACTION_SHOT", False),
+    ("INSERT_CUTAWAY", False),
+    ("LITERAL_ACTION", False),
+    ("METAPHORICAL_SYMBOL", False),
+    ("CONTRAST_SCALE", False),
+    ("REACTION_SHOT", False),
+    ("LITERAL_ACTION", True),
+    ("INSERT_CUTAWAY", False),
+    ("METAPHORICAL_SYMBOL", False),
+]
+
+_ACT3_INTENT_CYCLE = [
+    ("LITERAL_ACTION", False),       # Real-life modern scene (no historical hero prop!)
+    ("REACTION_SHOT", False),
+    ("METAPHORICAL_SYMBOL", False),
+    ("INSERT_CUTAWAY", False),
+    ("CONTRAST_SCALE", False),
+]
+
+
 def build_continuity_plan(
     speech_segments: list[dict],
     worlds: list[str] | None = None,
     target_frame_sec: float = 0.65,
 ) -> dict:
-    """Create a 360-degree multi-angle, anti-tripod keyframe storyboard plan for 0.4s-0.85s beats."""
+    """Create a film-director visual shot list combining 5 narrative modes, <=35% hero-prop cap, and 360° camera rotation."""
     total_duration, slots, phrases = _subdivide_speech_spans(speech_segments, target_frame_sec)
     world_names = [w.strip() for w in (worlds or []) if w and w.strip()]
     if not world_names:
         world_names = [
-            "World 1 Bible: Primary Story Arena (locked palette, fixed floor/walls/props described from 360 angles)",
-            "World 2 Bible: Real-Life Lesson Parallel (carries World 1 wall shadow/window motif from rotating angles)",
+            "World 1 Bible: Opening Story Arena (locked palette, fixed 360-degree geography & lighting)",
+            "World 2 Bible: Escalation / Stakes World (cutaways, reactions & institutional tension)",
+            "World 3 Bible: Modern Real-Life Parallel (relatable everyday symbols replacing story prop, shadow carryover)",
         ]
     world_names = world_names[:3]
 
@@ -221,31 +289,55 @@ def build_continuity_plan(
     n_worlds = len(world_names)
     prev_world = None
     ladder_idx = 0
+    mode_lookup = {m["mode"]: m for m in DIRECTOR_MODES}
 
     for pos, slot in enumerate(slots):
         frac = slot["start"] / max(0.001, total_duration)
         if n_worlds == 1:
             w_idx = 0
         elif n_worlds == 2:
-            w_idx = 0 if frac < 0.70 else 1
+            w_idx = 0 if frac < 0.68 else 1
         else:
-            w_idx = 0 if frac < 0.68 else (1 if frac < 0.86 else 2)
+            w_idx = 0 if frac < 0.35 else (1 if frac < 0.68 else 2)
 
         world_label = world_names[w_idx]
         is_world_entry = pos == 0 or prev_world != world_label
+        is_final_act = (n_worlds == 1 and frac >= 0.68) or (n_worlds >= 2 and w_idx == n_worlds - 1)
+
         if is_world_entry:
             ladder = SHOT_PROGRESSION_LADDER[0]
             ladder_idx = 1
         else:
-            # Ensure next shot never matches previous shot_type or camera_position
             ladder = SHOT_PROGRESSION_LADDER[ladder_idx % len(SHOT_PROGRESSION_LADDER)]
             if ladder["shot"] == keyframes[-1]["shot_type"]:
                 ladder_idx += 1
                 ladder = SHOT_PROGRESSION_LADDER[ladder_idx % len(SHOT_PROGRESSION_LADDER)]
             ladder_idx += 1
 
+        if is_final_act:
+            intent_name, include_prop = _ACT3_INTENT_CYCLE[pos % len(_ACT3_INTENT_CYCLE)]
+            if pos == len(slots) - 1:
+                intent_name, include_prop = "CONTRAST_SCALE", False
+        else:
+            intent_name, include_prop = _STORY_INTENT_CYCLE[pos % len(_STORY_INTENT_CYCLE)]
+            if keyframes and keyframes[-1]["include_hero_prop"]:
+                include_prop = False
+            if is_world_entry:
+                intent_name = "CONTRAST_SCALE" if pos > 0 else "LITERAL_ACTION"
+
+        mode_meta = mode_lookup[intent_name]
+        prop_directive = (
+            "Hero story object is active focal point here."
+            if include_prop
+            else (
+                "STRICTLY OMIT the main story prop — show real-life modern human equivalents (lifestyle, trophies, phone, empty space, shadow metaphor)."
+                if is_final_act
+                else "STRICTLY OMIT the main hero prop — depict character reaction, spoken cutaway detail, or visual metaphor instead."
+            )
+        )
+
         carryover = (
-            f"Carry motif from {slots[pos - 1]['file']} into background wall shadow or window view."
+            f"Carry motif from {slots[pos - 1]['file']} via lighting contrast or wall shadow (no literal prop clone)."
             if pos > 0 and is_world_entry
             else None
         )
@@ -256,19 +348,31 @@ def build_continuity_plan(
             "end": slot["end"],
             "phrase_index": slot["phrase_index"],
             "world": world_label,
+            "director_intent": intent_name,
+            "subject_focus": mode_meta["subject_focus"],
+            "include_hero_prop": include_prop,
+            "prop_rule": prop_directive,
             "shot_type": ladder["shot"],
             "shot_size": ladder["shot_size"],
             "camera_position": ladder["camera_position"],
             "in_art_cue": "none" if is_world_entry else ladder["in_art_cue"],
             "camera_direction": ladder["camera"],
-            "visual_refs_rule": "Attach @character and @prop anchor sheets ONLY (never a static room photo that locks camera angle).",
+            "visual_refs_rule": (
+                "Attach @character anchor sheets ONLY (include @prop ONLY when include_hero_prop is true; NEVER pass a static room photo)."
+            ),
             "carryover_motif": carryover,
             "prompt_guidance": (
-                f"[{ladder['shot'].upper()} | {ladder['camera_position']}] "
-                f"Inside {world_label}: {ladder['camera']} {CONTINUITY_PROMPT_SUFFIX}"
+                f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}] "
+                f"World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
+                f"{CONTINUITY_PROMPT_SUFFIX}"
             ),
         })
         prev_world = world_label
+
+    prop_count = sum(1 for k in keyframes if k["include_hero_prop"])
+    intent_counts = {}
+    for k in keyframes:
+        intent_counts[k["director_intent"]] = intent_counts.get(k["director_intent"], 0) + 1
 
     return {
         "duration": total_duration,
@@ -276,6 +380,12 @@ def build_continuity_plan(
         "worlds": world_names,
         "frame_count": len(keyframes),
         "phrase_count": len(phrases),
+        "director_summary": {
+            "hero_prop_frames": prop_count,
+            "hero_prop_ratio": round(prop_count / max(1, len(keyframes)), 3),
+            "intent_breakdown": intent_counts,
+        },
+        "hero_prop_discipline_rules": HERO_PROP_DISCIPLINE_RULES,
         "anti_tripod_rules": ANTI_TRIPOD_RULES,
         "style_lock": MASTER_STYLE_LOCK,
         "continuity_suffix": CONTINUITY_PROMPT_SUFFIX,

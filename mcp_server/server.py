@@ -15,9 +15,8 @@ TOOLS = [
     {
         "name": "shortvideo_get_playbook",
         "description": (
-            "Return the ShortVideo 360-degree dynamic 2D comic playbook: 1080x1920 3-zone layout, "
-            "0.4s-0.85s frame timing rules, anti-tripod rules (character/prop anchors + World Bibles only), "
-            "12-angle shot ladder, and master style_lock."
+            "Return the ShortVideo Film-Director 2D comic playbook: 5 narrative visual modes, "
+            "<=35% hero-prop discipline rules, 360-degree anti-tripod camera ladder, 1080x1920 layout, and master style_lock."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
@@ -58,8 +57,9 @@ TOOLS = [
     {
         "name": "shortvideo_plan_continuity",
         "description": (
-            "Generate a locked-world (2-3 World Bibles), 360-degree rotating-angle storyboard blueprint from voiceover "
-            "assigning distinct camera positions, shot sizes, and in-art cue slots per 0.4s-0.85s frame (anti-tripod)."
+            "Generate a Film-Director Beat Sheet + 360-degree rotating-angle storyboard from voiceover: "
+            "assigns Literal Action, Reaction, Cutaway, Metaphor, and Contrast intents, enforces <=35% hero-prop cap "
+            "and Act 3 real-life swap, and prevents repeated camera positions per 0.4s-0.85s frame."
         ),
         "inputSchema": {
             "type": "object",
