@@ -1,6 +1,6 @@
 # ShortVideo
 
-Universal **Skill + Plugin + MCP Server + Clean Rendering Engine** for creating faceless, high-retention **9:16 2D comic-style vertical videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels**.
+Universal **Skill + Plugin + MCP Server + Clean Rendering Engine** dedicated strictly to **"What If Scenarios"** faceless, high-retention **9:16 2D comic vertical videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels**.
 
 Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, and Cursor**.
 
@@ -8,7 +8,8 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 
 ## Core Style Philosophy
 - **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
-- **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — instead of showing the same story object in every frame. Act 3 swaps historical/fictional props for relatable real-life symbols.
+- **Strict Niche Lock (`"What If Scenarios"` ONLY):** Focused 100% on speculative cause-and-effect `"What If"` scenarios (alternate history, Earth/space physics, economy, society) — strictly NO psychology lectures, NO self-help moralizing, and NO unrelated tutorials.
+- **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap + 100% Unique Cuts):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — with 1 unique artwork per cut (zero repeated frames) and Act 3 scaling into 2nd/3rd-order scenario fallout.
 - **360° Dynamic Camera Continuity (Zero Static Tripod):** Lock **2–3 World Bibles** and neutral-backdrop `@character` anchors ONLY (never attach a single-angle front room photo across shots) while rotating camera angle + shot size on **every single cut** (`Side Wide` → `OTS` → `90° Top-Down` → `180° Reverse` → `POV` → `Macro` → `Worm's-Eye` → `Profile` → `Dutch Action` → `Rear Aftermath`).
 - **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` directed beats per 60s video using drawn in-art cues (`?`/`!!`, white arrows, shadow bars, slash streaks).
 
@@ -71,8 +72,8 @@ shortvideo tighten --audio voiceover.wav --out voiceover_tight.wav
 # 3. Plan 2-3 locked visual worlds & frame-to-frame chained keyframes
 shortvideo plan \
   --audio voiceover_tight.wav \
-  --world "World 1: Jungle Clearing Arena" \
-  --world "World 2: Modern Office Chess Parallel" \
+  --world "World 1: Trigger Baseline Arena" \
+  --world "World 2: Macro Domino Fallout World" \
   --frame-sec 0.65 \
   --out continuity_plan.json
 

@@ -1,12 +1,19 @@
 ---
 name: shortvideo
 version: 1.0.13
-description: Universal Faceless 2D Comic Storytelling Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and clean 1080x1920 9:16 sequential keyframe rendering.
+description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and clean 1080x1920 9:16 sequential keyframe rendering.
 ---
 
-# ShortVideo Studio — Film-Director 2D Comic Reel Producer
+# ShortVideo Studio — "What If Scenarios" 2D Comic Reel Producer
 
-Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical videos** designed for simultaneous cross-posting across **YouTube Shorts, Instagram Reels, and Facebook Reels** using genuine **film directing craft** instead of repetitive slideshows or post-processing camera effects.
+Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"What If Scenarios"` videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels** using genuine **film directing craft** instead of repetitive slideshows or post-processing camera effects.
+
+---
+
+## 0. Strict Niche Lock: "What If Scenarios" ONLY
+
+- **100% Counterfactual / Speculative Scenarios:** Every Short & Reel explores a pure **"What If..."** question (alternate history, Earth/space physics what-ifs, technology/society what-ifs, economy/geopolitics what-ifs) step-by-step from trigger to domino fallout.
+- **ZERO Psychology, Mindset Gyan, or Life Lessons:** Never inject psychology theories, self-help advice, lifestyle preaching, motivational endings, or `"Asli zindagi mein bhi..."` moral twists. Stay **100% inside the "What If" scenario** from Scene 1 to the final frame!
 
 ---
 
@@ -14,8 +21,8 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical video
 
 - **Zero Artificial Video Effects:** Never apply zoom-in, zoom-out, pan, shake, white flash, or synthetic video overlays. Every `1080x1080` square comic image must be shown **clean, crisp, full-frame, and still**.
 - **100% Unique Sequential Frames (ZERO Image Repetition):** Every single `0.4s – 0.85s` cut MUST display a fresh, never-before-seen artwork (`1 cut = 1 unique scene_NNN.png`). Strictly NEVER reuse, loop, or ping-pong the same image twice anywhere in the timeline (`shortvideo_validate_project` rejects duplicate scenes).
-- **Think Like a Film Director First (`0.4s – 0.85s` beats):** A 55–65s video needs **65–100+ unique sequential frames**. Do NOT paste the same central story object (`hero_prop`) into every frame or repeat the same room angle. Plan **what the viewer needs to feel** beat by beat!
-- **Zero Hero-Prop Spam (`<= 35%` Cap):** Even if the topic is about a diamond, gadget, coin, or law, NEVER put that single prop in 70% of frames. Only show it when plot action explicitly requires it (`~20–35%` of frames).
+- **Think Like a Film Director First (`0.4s – 0.85s` beats):** A 55–65s video needs **65–100+ unique sequential frames**. Do NOT paste the same central trigger object (`hero_prop`) into every frame or repeat the same room angle. Plan **every domino beat** cleanly!
+- **Zero Hero-Prop Spam (`<= 35%` Cap):** Even if the scenario starts around one object or event, NEVER put that single prop in 70% of frames. Only show it when plot action explicitly requires it (`~20–35%` of frames).
 
 ---
 
@@ -51,9 +58,9 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 4. **`METAPHORICAL_SYMBOL` (Show, Don't Tell — Zero Literal Prop):** Translate inner feelings into cinema symbols: window-blind shadows forming prison bars across a face, a cracked mirror, a glowing red heart trapped in a cage, or a tipped balance scale.
 5. **`CONTRAST_SCALE` (Scale & Lighting Tension):** Contrast a tiny lonely figure against a vast dark room, or a cold blue interior against a warm golden family window outside.
 
-### Mandatory Hero-Prop & Act-3 Swap Rules
-- **Illustrate Exact Spoken Concepts:** If a line talks about *cities arguing*, *24-hour army security*, or *sleepless nights*, illustrate the judges/soldiers/sleepless bedroom — NOT the hero gem/gadget sitting on a table again.
-- **Act 3 Real-Life Swap Rule:** When transitioning to the universal life lesson (*"Asli zindagi mein bhi..."*), **STOP showing the historical/fictional hero prop**. Swap cleanly to relatable modern human symbols (luxury car, trophy shelf, glowing phone notifications, empty table, wristwatch, golden chains of ambition) while carrying only the color mood/wall shadow of Act 1.
+### Mandatory Hero-Prop & Scenario Escalation Rules
+- **Illustrate Exact Spoken Domino Beats:** If a line talks about *courts arguing*, *24-hour army security*, *flooding cities*, or *power grid failure*, illustrate the judges/soldiers/rising water/dark skyline — NOT the same hero object sitting on a table again.
+- **Act 3 Escalated Fallout (Stay Inside the Scenario — Zero Psychology):** When moving into Act 3, **scale out to broader 2nd/3rd-order consequences** inside the exact same `"What If"` timeline (national maps, global supply chains, alternate future skylines, treaty outcomes) while carrying color mood/shadow continuity from Act 1. **Never break character into psychology or preachy life advice.**
 
 ---
 
@@ -79,7 +86,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
 
-1. **Hook Lab + Script & Voiceover (4-Act Structure):** Generate 5 opening hook options off the 21 bilingual EN/Hinglish Hook Formulas, score them with `shortvideo_score_hooks` (`verdict >= 72` target), and lint your upload Title + Top Header via `shortvideo_lint_packaging` (`<=40` chars mobile fit, zero duplicate phrasing) before generating TTS.
+1. **What-If Hook Lab + 4-Act Domino Script & Voiceover:** Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish Hook Formulas, score them with `shortvideo_score_hooks` (`verdict >= 72` target), and lint Title + Top Header via `shortvideo_lint_packaging` before generating TTS. Structure voiceover cleanly as: Trigger Flip (`0–5s`) -> 1st-Order Domino Fallout (`5–30s`) -> Macro 2nd/3rd-Order Fallout (`30–52s`) -> Alternate Timeline Payoff & Loop (`52–60s`) — strictly ZERO psychology/moralizing.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**

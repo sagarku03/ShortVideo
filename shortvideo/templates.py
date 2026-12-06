@@ -37,7 +37,7 @@ DIRECTOR_MODES = [
     },
     {
         "mode": "METAPHORICAL_SYMBOL",
-        "purpose": "Show internal subtext or theme visually (shadow bars across face, cracked mirror, golden handcuffs, balance scale, chess trap).",
+        "purpose": "Show scenario subtext or consequence visually (shadow bars across face, cracked map/globe, domino chain, tipped balance scale).",
         "subject_focus": "visual_metaphor_no_literal_prop",
         "rule": "Translate abstract lines (betrayal, greed, isolation) into fresh visual symbolism instead of literal prop repetition.",
     },
@@ -49,12 +49,24 @@ DIRECTOR_MODES = [
     },
 ]
 
+NICHE_LOCK = {
+    "niche": "What If Scenarios",
+    "scope": "Strictly speculative & counterfactual 'What If' scenarios (history, science/space, earth/nature, technology, geopolitics, economy).",
+    "forbidden": [
+        "ZERO psychology lectures, mindset gyan, or emotional self-help advice.",
+        "ZERO preachy Act-3 moral twists ('Asli zindagi mein bhi...' / lifestyle or happiness preaching).",
+        "ZERO unrelated creator tutorials, vlogs, or promotional filler.",
+        "Stay 100% inside the 'What If' cause-and-effect timeline from Frame 1 to the final frame.",
+    ],
+}
+
 HERO_PROP_DISCIPLINE_RULES = [
     "1 CUT = 1 UNIQUE IMAGE (ZERO REPEATED SCENES): Generate fresh distinct artwork for every single cut (scene_001.png .. scene_NNN.png). Strictly NEVER reuse, loop, or ping-pong any scene image twice in a video.",
-    "35% HERO-PROP CAP: Never place the central story object (diamond, gadget, cash, etc.) in more than ~35% of scenes. Omitting it on Reaction, Cutaway, Metaphor, and Contrast shots creates real cinema instead of repetitive product slides.",
-    "ILLUSTRATE WHAT IS ACTUALLY SPOKEN: If voiceover mentions 'army security', 'crowded city', 'court battle', or 'sleepless nights', show soldiers/radars/gavel/sleepless eyes — do NOT force the hero object into every corner.",
-    "ACT 3 REAL-LIFE SWAP: During universal life lessons ('Asli zindagi mein...'), replace the historical/fictional story prop with relatable everyday human symbols (trophies, luxury car, glowing phone screen, ticking watch, empty dinner chair, cracked mirror).",
-    "MUTE-TEST CLARITY: Every sequential cut must communicate a new plot beat, emotional shift, or visual metaphor even when watched with sound muted.",
+    "STRICT 'WHAT IF SCENARIOS' NICHE LOCK: Every beat must explore speculative cause-and-effect inside the 'What If' scenario ONLY — ZERO psychology, ZERO life-advice, ZERO moralizing.",
+    "35% HERO-PROP CAP: Never place the central story trigger object in more than ~35% of scenes. Omitting it on Reaction, Cutaway, Metaphor, and Contrast shots creates real cinema instead of repetitive prop slides.",
+    "ILLUSTRATE WHAT IS ACTUALLY SPOKEN: If voiceover mentions 'army security', 'ocean draining', 'power grid collapse', or 'court battle', show soldiers/coastlines/dark cities/judges — do NOT force the hero object into every corner.",
+    "STAGE-3 SCENARIO ESCALATION: In Act 3, widen to 2nd/3rd-order fallout within the SAME 'What If' premise (macro maps, systems, crowds, alternate future) — never break character into preachy self-help.",
+    "MUTE-TEST CLARITY: Every sequential cut must communicate a new domino step, reaction, or scale shift even when watched with sound muted.",
 ]
 
 # 12 distinct 360-degree camera positions: consecutive cuts change BOTH camera angle AND shot framing size.
@@ -174,25 +186,27 @@ PLAYBOOK = {
             "inactive_color": "WHITE",
         },
     },
+    "niche_lock": NICHE_LOCK,
     "director_planning_framework": {
         "modes": DIRECTOR_MODES,
         "hero_prop_discipline": HERO_PROP_DISCIPLINE_RULES,
     },
     "continuity_architecture": [
-        "1. Write a Film Director Beat Sheet FIRST: map every phrase into Literal Action, Kuleshov Reaction, Insert Cutaway, Metaphorical Symbol, or Scale Contrast — NEVER spam one hero object in every frame.",
-        "2. Strictly generate 100% unique renders per cut (1 cut = 1 unique scene_NNN.png) — NEVER repeat or ping-pong any frame twice anywhere in the timeline.",
-        "3. Enforce the <=35% Hero-Prop Cap and swap historical/fictional props for real-life human symbols in Act 3.",
-        "4. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
-        "5. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
-        "6. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
+        "1. Lock strictly to 'What If Scenarios' (NO psychology, NO self-help moralizing, NO unrelated side topics).",
+        "2. Write a Film Director Beat Sheet FIRST: map every phrase into Literal Action, Kuleshov Reaction, Insert Cutaway, Metaphorical Symbol, or Scale Contrast — NEVER spam one trigger prop in every frame.",
+        "3. Strictly generate 100% unique renders per cut (1 cut = 1 unique scene_NNN.png) — NEVER repeat or ping-pong any frame twice anywhere in the timeline.",
+        "4. Enforce the <=35% Hero-Prop Cap and escalate Act 3 strictly within the scenario's 2nd/3rd-order chain reaction.",
+        "5. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
+        "6. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
+        "7. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
     ],
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "Act 1 (0-3s): Instant visual hook inside World 1 (wide -> reaction -> detail). Never start with 'Hello'.",
-        "Act 2 (3-35s): Escalating literal actions interwoven with reactions, world cutaways, and visual metaphors every 0.4s-0.85s.",
-        "Act 3 (35-55s): Relatable modern real-life takeaway symbols (cars, trophies, phone, ticking clock, isolation) carrying Act 1 color/shadow motifs.",
-        "Act 4 (End): High-contrast emotional payoff looping seamlessly back to Scene 1.",
+        "Act 1 (0-5s): Real baseline moment + sharp 'What If' flip premise inside World 1. Never open with greetings or psychology setup.",
+        "Act 2 (5-30s): Immediate 1st-order consequences (what breaks first, who reacts, direct chain reaction) every 0.4s-0.85s.",
+        "Act 3 (30-52s): Escalated 2nd/3rd-order global or systemic fallout inside the SAME 'What If' world (NO psychology or life-lesson swap).",
+        "Act 4 (End): Real timeline vs alternate timeline payoff looping cleanly back to Scene 1.",
     ],
     "monetization_safety_rules": [
         "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity.",
@@ -270,12 +284,12 @@ _STORY_INTENT_CYCLE = [
     ("METAPHORICAL_SYMBOL", False),
 ]
 
-_ACT3_INTENT_CYCLE = [
-    ("LITERAL_ACTION", False),       # Real-life modern scene (no historical hero prop!)
-    ("REACTION_SHOT", False),
-    ("METAPHORICAL_SYMBOL", False),
+_FALLOUT_ACT3_CYCLE = [
+    ("CONTRAST_SCALE", False),       # Macro What-If chain reaction (zero preachy moralizing!)
     ("INSERT_CUTAWAY", False),
-    ("CONTRAST_SCALE", False),
+    ("REACTION_SHOT", False),
+    ("LITERAL_ACTION", False),
+    ("METAPHORICAL_SYMBOL", False),
 ]
 
 
@@ -284,14 +298,14 @@ def build_continuity_plan(
     worlds: list[str] | None = None,
     target_frame_sec: float = 0.65,
 ) -> dict:
-    """Create a film-director visual shot list combining 5 narrative modes, <=35% hero-prop cap, and 360° camera rotation."""
+    """Create a film-director 'What If Scenarios' shot list combining 5 modes, <=35% hero-prop cap, and 360° camera rotation."""
     total_duration, slots, phrases = _subdivide_speech_spans(speech_segments, target_frame_sec)
     world_names = [w.strip() for w in (worlds or []) if w and w.strip()]
     if not world_names:
         world_names = [
-            "World 1 Bible: Opening Story Arena (locked palette, fixed 360-degree geography & lighting)",
-            "World 2 Bible: Escalation / Stakes World (cutaways, reactions & institutional tension)",
-            "World 3 Bible: Modern Real-Life Parallel (relatable everyday symbols replacing story prop, shadow carryover)",
+            "World 1 Bible: Baseline Reality & What-If Trigger Point (locked palette, fixed 360-degree geography)",
+            "World 2 Bible: Immediate 1st-Order Domino Fallout (first shockwaves, reactions & direct consequences)",
+            "World 3 Bible: Macro 2nd/3rd-Order Alternate Timeline (wider systemic consequences & timeline contrast)",
         ]
     world_names = world_names[:3]
 
@@ -325,7 +339,7 @@ def build_continuity_plan(
             ladder_idx += 1
 
         if is_final_act:
-            intent_name, include_prop = _ACT3_INTENT_CYCLE[pos % len(_ACT3_INTENT_CYCLE)]
+            intent_name, include_prop = _FALLOUT_ACT3_CYCLE[pos % len(_FALLOUT_ACT3_CYCLE)]
             if pos == len(slots) - 1:
                 intent_name, include_prop = "CONTRAST_SCALE", False
         else:
@@ -337,12 +351,12 @@ def build_continuity_plan(
 
         mode_meta = mode_lookup[intent_name]
         prop_directive = (
-            "Hero story object is active focal point here."
+            "Hero scenario object is active focal point here."
             if include_prop
             else (
-                "STRICTLY OMIT the main story prop — show real-life modern human equivalents (lifestyle, trophies, phone, empty space, shadow metaphor)."
+                "STRICTLY OMIT the initial trigger prop as scale widens — show 2nd/3rd-order What-If fallout (crowds, maps, systems, alternate-timeline consequence; ZERO psychology or moralizing)."
                 if is_final_act
-                else "STRICTLY OMIT the main hero prop — depict character reaction, spoken cutaway detail, or visual metaphor instead."
+                else "STRICTLY OMIT the main hero prop — depict character reaction, spoken cutaway detail, or domino consequence instead."
             )
         )
 

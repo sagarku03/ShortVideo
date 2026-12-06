@@ -17,7 +17,7 @@ TOOLS = [
     {
         "name": "shortvideo_get_playbook",
         "description": (
-            "Return the ShortVideo Film-Director 2D comic playbook: 5 narrative visual modes, "
+            "Return the ShortVideo 'What If Scenarios' 2D comic playbook: strict What-If niche lock, 5 narrative visual modes, "
             "<=35% hero-prop discipline rules, 360-degree anti-tripod camera ladder, 1080x1920 layout, and master style_lock."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -59,9 +59,9 @@ TOOLS = [
     {
         "name": "shortvideo_plan_continuity",
         "description": (
-            "Generate a Film-Director Beat Sheet + 360-degree rotating-angle storyboard from voiceover: "
-            "assigns Literal Action, Reaction, Cutaway, Metaphor, and Contrast intents, enforces <=35% hero-prop cap "
-            "and Act 3 real-life swap, and prevents repeated camera positions per 0.4s-0.85s frame."
+            "Generate a Film-Director 'What If Scenarios' Beat Sheet + 360-degree rotating-angle storyboard from voiceover: "
+            "assigns Literal Action, Reaction, Cutaway, Metaphor, and Contrast intents, enforces <=35% hero-prop cap, "
+            "Scenario Escalation (zero psychology/moralizing), and prevents repeated camera positions per 0.4s-0.85s frame."
         ),
         "inputSchema": {
             "type": "object",

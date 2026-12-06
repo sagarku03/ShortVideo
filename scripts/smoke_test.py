@@ -93,6 +93,8 @@ def test_mcp_stdio(
     ):
         assert req_name in tool_names, f"Missing tool: {req_name}"
 
+    pb_data = json.loads(lines[2]["result"]["content"][0]["text"])
+    assert pb_data["niche_lock"]["niche"] == "What If Scenarios"
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
@@ -204,9 +206,9 @@ def main():
                 "--audio",
                 str(wav_path),
                 "--world",
-                "World 1: Locked Arena",
+                "World 1: Trigger Baseline",
                 "--world",
-                "World 2: Lesson Room",
+                "World 2: Macro Fallout World",
                 "--frame-sec",
                 "0.5",
                 "--out",

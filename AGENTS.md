@@ -1,8 +1,8 @@
 # AGENTS.md — Universal Agent Instructions (Codex / Antigravity / Universal)
 
-This repository provides a complete **Skill + Plugin + MCP Server + CLI** for producing clean, effect-free 9:16 continuous 2D comic vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
+This repository provides a complete **Skill + Plugin + MCP Server + CLI** strictly for **"What If Scenarios"** 9:16 2D comic vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
 
-1. **Read `SKILL.md` first** for the **Film-Director Visual Planning Framework** (`LITERAL_ACTION`, `REACTION_SHOT`, `INSERT_CUTAWAY`, `METAPHORICAL_SYMBOL`, `CONTRAST_SCALE`), the **<=35% Hero-Prop Discipline + Act 3 Real-Life Swap Rules**, anti-tripod neutral `@character` anchors, 360° camera rotation every `0.4s–0.85s`, and the AntiGem Flow Bridge.
+1. **Read `SKILL.md` first** for the **Strict `"What If Scenarios"` Niche Lock** (zero psychology/self-help moralizing), the **Film-Director Visual Planning Framework** (`LITERAL_ACTION`, `REACTION_SHOT`, `INSERT_CUTAWAY`, `METAPHORICAL_SYMBOL`, `CONTRAST_SCALE`), **<=35% Hero-Prop Cap**, 100% unique cuts, anti-tripod neutral `@character` anchors, 360° camera rotation every `0.4s–0.85s`, and the AntiGem Flow Bridge.
 2. **Use the MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch:
    - `shortvideo_get_playbook` / `shortvideo playbook`
    - `shortvideo_score_hooks` / `shortvideo hooks`
