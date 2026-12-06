@@ -72,6 +72,7 @@ def main():
     p_hooks.add_argument("--hook", action="append", dest="hooks", help="Hook line to score (pass multiple times)")
     p_hooks.add_argument("--file", default=None, help="Text file with one hook per line")
     p_hooks.add_argument("--mode", choices=["shorts", "long"], default="shorts")
+    p_hooks.add_argument("--closing", default=None, help="Optional final line to verify seamless loop handoff back into hook")
     p_hooks.add_argument("--list-formulas", action="store_true")
 
     p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
@@ -160,7 +161,7 @@ def main():
         if args.list_formulas and not lines:
             print(json.dumps({"count": len(HOOK_FORMULAS), "formulas": HOOK_FORMULAS}, indent=2, ensure_ascii=False))
         else:
-            print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas), indent=2, ensure_ascii=False))
+            print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas, closing_line=args.closing), indent=2, ensure_ascii=False))
     elif args.cmd == "package":
         print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
     elif args.cmd == "retention":

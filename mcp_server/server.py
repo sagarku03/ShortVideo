@@ -185,8 +185,8 @@ TOOLS = [
     {
         "name": "shortvideo_score_hooks",
         "description": (
-            "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 proven formulas and 5 retention properties "
-            "(Specificity, Address, Stakes, Curiosity, Brevity) before generating voiceover."
+            "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 What-If formulas and 5 retention properties "
+            "(Specificity, Address, Stakes, Curiosity, Brevity), plus optional seamless loop_bridge evaluation against closing_line."
         ),
         "inputSchema": {
             "type": "object",
@@ -194,6 +194,7 @@ TOOLS = [
                 "hooks": {"type": "array", "items": {"type": "string"}, "description": "List of 1-10 opening hook lines to score and rank."},
                 "mode": {"type": "string", "enum": ["shorts", "long"], "description": "Hook length band: 'shorts' (6-22 words) or 'long' (9-24 words)."},
                 "include_formulas": {"type": "boolean", "description": "Include all 21 hook formula definitions in response."},
+                "closing_line": {"type": "string", "description": "Optional final voiceover line to test grammatical seamless-loop handoff back into the top hook."},
             },
             "required": ["hooks"],
             "additionalProperties": False,
@@ -353,6 +354,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["hooks"],
             mode=args.get("mode", "shorts"),
             include_formulas=bool(args.get("include_formulas", False)),
+            closing_line=args.get("closing_line"),
         )
 
     if name == "shortvideo_lint_packaging":

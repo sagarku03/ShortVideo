@@ -60,7 +60,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5}}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}]}}},
         {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1}}},
-        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"]}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Aur isliye aaj bhi sab poochhte hain ki"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_lint_packaging", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
         {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
         {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outliers", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
@@ -114,6 +114,7 @@ def test_mcp_stdio(
     assert not lines[6]["result"]["isError"], lines[6]
     hooks_data = json.loads(lines[6]["result"]["content"][0]["text"])
     assert hooks_data["count"] == 2 and hooks_data["winner"]["verdict"] > hooks_data["ranked"][1]["verdict"]
+    assert hooks_data["loop_bridge"]["seamless"] is True
 
     assert not lines[7]["result"]["isError"], lines[7]
     pkg_data = json.loads(lines[7]["result"]["content"][0]["text"])

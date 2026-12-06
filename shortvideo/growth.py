@@ -377,7 +377,54 @@ def score_single_hook(text: str, mode: str = "shorts") -> dict:
     }
 
 
-def score_hooks(hooks: list[str], mode: str = "shorts", include_formulas: bool = False) -> dict:
+def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
+    """Evaluate whether a closing sentence seamlessly bridges grammatically back into the opening hook."""
+    h_clean = hook_line.strip()
+    c_clean = closing_line.strip()
+    outro_killers = re.findall(
+        r"\b(?:subscribe|like karo|comment below|share|follow|thanks for watching|dhanyawad|bye|milte hain)\b",
+        c_clean,
+        re.I,
+    )
+    bridge_endings = re.search(
+        r"(?:aur isliye|isi wajah se|isliye|toh sawal ye hai|socho phir|matlab|ki|"
+        r"leaving .* wondering|which means|which is why|and that is why|because|so|and|but|or|,|\.\.\.)\s*$",
+        c_clean,
+        re.I,
+    )
+    combined = f"{c_clean.rstrip('.!?')} {h_clean}".strip()
+    issues = []
+    score = 60
+    if outro_killers:
+        score -= 45
+        issues.append(f"Outro killer breaks loop illusion: {outro_killers}. Remove CTA words so viewers don't swipe.")
+    if bridge_endings:
+        score += 35
+    else:
+        score -= 15
+        issues.append("Closing line ends with a full stop/conclusion; end on a dangling connector like 'Aur isliye...' or 'leaving you wondering...'")
+    if len(_extract_tokens(c_clean)) <= 16:
+        score += 5
+    else:
+        issues.append("Keep the closing bridge line concise (<= 16 words) so the voiceover transitions cleanly back to Frame 1.")
+
+    score = max(0, min(100, score))
+    return {
+        "hook": h_clean,
+        "closing_line": c_clean,
+        "loop_preview": combined,
+        "score": score,
+        "seamless": score >= 80 and not outro_killers,
+        "issues": issues,
+    }
+
+
+def score_hooks(
+    hooks: list[str],
+    mode: str = "shorts",
+    include_formulas: bool = False,
+    closing_line: str | None = None,
+) -> dict:
     """Rank multiple hook options and return weakest-link diagnostics plus optional 21-formula catalog."""
     cleaned = [h.strip() for h in hooks if h and h.strip()]
     results = [score_single_hook(h, mode=mode) for h in cleaned]
@@ -388,6 +435,8 @@ def score_hooks(hooks: list[str], mode: str = "shorts", include_formulas: bool =
         "winner": results[0] if results else None,
         "ranked": results,
     }
+    if closing_line and results:
+        out["loop_bridge"] = check_loop_bridge(results[0]["hook"], closing_line)
     if include_formulas:
         out["formulas"] = [{"id": f["id"], "name": f["name"], "shape": f["shape"], "example": f["example"]} for f in HOOK_FORMULAS]
     return out

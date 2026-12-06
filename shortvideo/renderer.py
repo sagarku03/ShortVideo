@@ -317,7 +317,12 @@ def _piano_voice(freq: float, age: float) -> float:
     )
 
 
-def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
+def generate_clean_bgm_wav(
+    out_wav: Path,
+    duration: float,
+    act_switches=None,
+    seamless_loop: bool = True,
+):
     """Synthesize a clean 3-act background music bed using pitch-table caching (~15x faster)."""
     sr = 22050
     n_samples = int(duration * sr)
@@ -374,13 +379,17 @@ def generate_clean_bgm_wav(out_wav: Path, duration: float, act_switches=None):
         chord = chords[(step // 4) % len(chords)]
         freq = chord[step % len(chord)]
         root_freq = chord[0] * 0.5 if step % 4 == 0 else None
-        fade_out = min(1.0, max(0.0, (duration - t_note) / 2.0))
+        fade_out = 1.0 if seamless_loop else min(1.0, max(0.0, (duration - t_note) / 2.0))
         note_wave = _get_note_wave(freq, root_freq)
 
         start_i = int(t_note * sr)
-        mix_len = min(n_samples - start_i, note_max_len)
-        for j in range(mix_len):
-            buf[start_i + j] += note_wave[j] * fade_out
+        if seamless_loop and n_samples > 0:
+            for j in range(note_max_len):
+                buf[(start_i + j) % n_samples] += note_wave[j]
+        else:
+            mix_len = min(n_samples - start_i, note_max_len)
+            for j in range(mix_len):
+                buf[start_i + j] += note_wave[j] * fade_out
 
     pcm = array.array("h", (int(max(-0.95, min(0.95, s)) * 32767) for s in buf))
     with wave.open(str(out_wav), "wb") as wf:
@@ -521,6 +530,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
     phrases = cfg["phrases"]
     watermark = cfg.get("watermark", "").strip()
     act_switches = cfg.get("act_switches")
+    seamless_loop = bool(cfg.get("seamless_loop", True))
     crf = int(cfg.get("crf", 22))
     preset = str(cfg.get("preset", "veryfast"))
 
@@ -537,7 +547,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             if not bgm_source.is_absolute():
                 bgm_source = (cfg_dir / bgm_source).resolve()
         else:
-            generate_clean_bgm_wav(bgm_wav, duration, act_switches)
+            generate_clean_bgm_wav(bgm_wav, duration, act_switches, seamless_loop=seamless_loop)
             bgm_source = bgm_wav
 
         scene_cache = load_scene_images(active_scenes, scenes_dir)

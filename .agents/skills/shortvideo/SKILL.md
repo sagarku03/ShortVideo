@@ -86,7 +86,14 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
 
-1. **What-If Hook Lab + 4-Act Domino Script & Voiceover:** Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish Hook Formulas, score them with `shortvideo_score_hooks` (`verdict >= 72` target), and lint Title + Top Header via `shortvideo_lint_packaging` before generating TTS. Structure voiceover cleanly as: Trigger Flip (`0–5s`) -> 1st-Order Domino Fallout (`5–30s`) -> Macro 2nd/3rd-Order Fallout (`30–52s`) -> Alternate Timeline Payoff & Loop (`52–60s`) — strictly ZERO psychology/moralizing.
+1. **What-If Hook Lab + 5-Stage Seamless-Loop Script & Voiceover:**
+   - Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish formulas, write your **closing bridge sentence FIRST** (`"Aur isliye..."`, `"isi wajah se..."`, `"leaving you wondering..."`), and validate both with `shortvideo_score_hooks(..., closing_line="...")` (`verdict >= 72` + `loop_bridge.seamless == true`) plus `shortvideo_lint_packaging` (`<=40` chars mobile fit).
+   - **5-Stage Retention Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
+     1. **`0–3s` In Media Res Hook:** Jump straight into the impossible/counterfactual flip (`0` greetings, fastest visual cuts `~0.4–0.6s`).
+     2. **`3–12s` Minute-1 Fallout + Open Loop:** Break the obvious assumption (*"Lagta hai sirf X hoga, par pehle 10 second mein hi..."*).
+     3. **`12–34s` Causal Domino Chain + Mid Re-Hook (`~15s`):** Chain concrete consequences sentence-by-sentence (`isliye` / `as a result`), hitting a mid-point twist/re-hook (*"Par asli tabahi tab shuru hoti hai jab..."*).
+     4. **`34–48s` Macro Systemic Fallout:** Scale out to global/national/timeline consequences inside the SAME What-If world.
+     5. **`48–58s` Syntactic Sandwich Loop Bridge:** Never close with a hard full stop or "Subscribe/Like". End on a dangling bridge connector that merges directly with **Word 1 of your Hook** while `seamless_loop: true` wraps BGM seamlessly into Scene 1's matching palette/pose.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**

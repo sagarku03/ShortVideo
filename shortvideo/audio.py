@@ -118,8 +118,10 @@ def tighten_pauses(
     fade_len = int(0.015 * sr)
 
     for idx, seg in enumerate(segs):
-        s_idx = max(0, int(seg["start"] * sr) - pad_samples)
-        e_idx = min(len(samples), int(seg["end"] * sr) + pad_samples)
+        left_pad = int(0.015 * sr) if idx == 0 else pad_samples
+        right_pad = int(0.015 * sr) if idx == len(segs) - 1 else pad_samples
+        s_idx = max(0, int(seg["start"] * sr) - left_pad)
+        e_idx = min(len(samples), int(seg["end"] * sr) + right_pad)
         chunk = list(samples[s_idx:e_idx])
 
         # Gentle micro-fade at edges to prevent clicks

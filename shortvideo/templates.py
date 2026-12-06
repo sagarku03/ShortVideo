@@ -203,11 +203,23 @@ PLAYBOOK = {
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "Act 1 (0-5s): Real baseline moment + sharp 'What If' flip premise inside World 1. Never open with greetings or psychology setup.",
-        "Act 2 (5-30s): Immediate 1st-order consequences (what breaks first, who reacts, direct chain reaction) every 0.4s-0.85s.",
-        "Act 3 (30-52s): Escalated 2nd/3rd-order global or systemic fallout inside the SAME 'What If' world (NO psychology or life-lesson swap).",
-        "Act 4 (End): Real timeline vs alternate timeline payoff looping cleanly back to Scene 1.",
+        "Stage 1 (0-3s — In Media Res Hook): Drop straight into the 'What If' flip or shocking physical fact (0 greetings, concrete scale/stakes in first 6 words).",
+        "Stage 2 (3-12s — Minute-1 Fallout + Open Loop): Shatter the obvious assumption ('Lagta hai sirf X hoga, par pehle 10 second mein hi...') while holding back the full outcome.",
+        "Stage 3 (12-34s — Causal Domino Chain + Mid Re-Hook at ~15s): Every sentence is 'because of this -> next domino'. Trigger a sharp Re-Hook mid-way ('Par asli tabahi tab shuru hoti hai jab...').",
+        "Stage 4 (34-48s — Macro Systemic Fallout): Expand camera & stakes to global/national/timeline consequences inside the SAME What-If world (NO psychology or moralizing).",
+        "Stage 5 (48-58s — Syntactic Sandwich Loop Bridge): NEVER say Subscribe/Like/Thanks. Write the closing phrase so it ends on a forward bridge ('Aur isliye...', 'Par asli sawal yahi hai ki...', 'leaving you wondering...') flowing with zero pause straight back into Word 1 of Stage 1.",
     ],
+    "seamless_loop_rules": [
+        "Write the closing bridge sentence FIRST so its ending connector ('Aur isliye...', 'isi wajah se...', 'leaving us asking...') grammatically completes straight into the opening Hook phrase.",
+        "Zero trailing breath/silence (audio_tighten leaves ~15ms edge padding) and cyclic BGM loop (seamless_loop: true disables fade-out dips at video end).",
+        "Visual Loop Continuity: the final keyframe's lighting palette and anchor figure posture should harmonize with Scene 1 so the reset at 00:00 feels invisible.",
+    ],
+    "retention_targets": {
+        "viewed_vs_swiped_away": ">= 70% viewed (viral territory)",
+        "average_percentage_viewed": ">= 100% via seamless loop (50-65%+ baseline on 45-60s faceless Shorts)",
+        "visual_cut_cadence_sec": "0.4s-0.85s (fastest ~0.4-0.6s in first 3s)",
+        "max_dead_air_sec": 0.20,
+    },
     "monetization_safety_rules": [
         "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity.",
         "Use expressive human or neural voiceover (never flat robotic TTS).",
@@ -441,6 +453,7 @@ def build_project_scaffold(
         "duration": total_duration,
         "act_switches": [round(total_duration * 0.45, 2), round(total_duration * 0.73, 2)],
         "bgm_volume": 0.65,
+        "seamless_loop": True,
         "scenes": scenes,
         "phrases": phrases,
     }
