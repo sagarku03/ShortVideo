@@ -118,6 +118,8 @@ TOOLS = [
                 "auto_sfx": {"type": "boolean", "description": "Auto-place subtle procedural micro-SFX on '?'/'!'/act switches (default false)."},
                 "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
+                "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default false)."},
+                "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -202,7 +204,10 @@ TOOLS = [
                 "archive_dir": {"type": "string", "description": "Optional backup directory to move processed Flow downloads."},
                 "clear_flow_dir": {"type": "boolean", "description": "Remove processed files from flow_dir after syncing (default true)."},
                 "expected_count": {"type": "integer", "description": "Optional strict count guard aborting sync if any download was skipped/missing."},
-                "clean_corner_badge": {"type": "boolean", "description": "Detect & cleanly blend faint pale bottom-right AI corner sparkle badge (default false)."},
+                "plan_path": {"type": "string", "description": "Optional continuity_plan.json path to verify filename indices and slugs match expected beats."},
+                "expected_names": {"type": "array", "items": {"type": "string"}, "description": "Optional ordered expected filenames/slugs to verify downloaded order."},
+                "strict_conflicts": {"type": "boolean", "description": "Abort sync with an error if any duplicate suffix or manifest naming conflict is detected (default false)."},
+                "clean_corner_badge": {"type": "boolean", "description": "Detect & cleanly remove bottom-right AI corner sparkle badge via NCC + reverse alpha (default false)."},
             },
             "required": ["scenes_dir"],
             "additionalProperties": False,
@@ -341,6 +346,16 @@ def handle_tool_call(name: str, args: dict) -> dict:
         ana = detect_speech_segments(args["audio_path"])
         timed_phrases = _resolve_timed_phrases(args["audio_path"], args)
         plan_path = args.get("plan_path")
+        scaf_common = dict(
+            watermark=args.get("watermark", DEFAULT_WATERMARK),
+            target_frame_sec=float(args.get("target_frame_sec", 0.6)),
+            voice_fx=args.get("voice_fx", "clarity"),
+            auto_sfx=bool(args.get("auto_sfx", False)),
+            duck_bgm=bool(args.get("duck_bgm", True)),
+            encoder=str(args.get("encoder", "auto")),
+            clean_ai_corner_badge=bool(args.get("clean_ai_corner_badge", False)),
+            bgm_path=args.get("bgm_path"),
+        )
         if plan_path:
             plan_obj = load_plan_dict(Path(plan_path))
             kfs = plan_obj.get("keyframes", [])
@@ -351,14 +366,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 args["audio_path"],
                 args["scenes_dir"],
                 ana["speech_segments"],
-                watermark=args.get("watermark", DEFAULT_WATERMARK),
-                target_frame_sec=float(args.get("target_frame_sec", 0.6)),
                 phrases=resolved_phrases,
                 total_duration=float(plan_obj.get("duration") or ana["duration"]),
-                voice_fx=args.get("voice_fx", "clarity"),
-                auto_sfx=bool(args.get("auto_sfx", False)),
-                duck_bgm=bool(args.get("duck_bgm", True)),
-                encoder=str(args.get("encoder", "auto")),
+                **scaf_common,
             )
             if kfs and not timed_phrases:
                 cfg["scenes"] = [
@@ -372,14 +382,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 args["audio_path"],
                 args["scenes_dir"],
                 ana["speech_segments"],
-                watermark=args.get("watermark", DEFAULT_WATERMARK),
-                target_frame_sec=float(args.get("target_frame_sec", 0.6)),
                 phrases=timed_phrases,
                 total_duration=ana["duration"],
-                voice_fx=args.get("voice_fx", "clarity"),
-                auto_sfx=bool(args.get("auto_sfx", False)),
-                duck_bgm=bool(args.get("duck_bgm", True)),
-                encoder=str(args.get("encoder", "auto")),
+                **scaf_common,
             )
         out_cfg = args.get("output_config_path")
         if out_cfg:
@@ -429,6 +434,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             clear_flow_dir=bool(args.get("clear_flow_dir", True)),
             expected_count=int(args["expected_count"]) if args.get("expected_count") is not None else None,
             clean_corner_badge=bool(args.get("clean_corner_badge", False)),
+            plan_path=Path(args["plan_path"]) if args.get("plan_path") else None,
+            expected_names=args.get("expected_names"),
+            strict_conflicts=bool(args.get("strict_conflicts", False)),
         )
 
     if name == "shortvideo_score_hooks":

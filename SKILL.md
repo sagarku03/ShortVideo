@@ -82,7 +82,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 - **Top Header (`y = 212..390`):** 2-line bold condensed sans-serif hook title (`74px`, White `#FFFFFF` + Yellow `#FFD400` + supersampled emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, `👊`, `🧠`, `✅`, `❌`).
 - **Center `1:1` Comic Frame (`1080x1080` at `y = 430..1510`):** Shared `master_style_lock` (`1:1` full-bleed still images, bold ink outlines, cozy flat cel-shading).
 - **Bottom Caption Zone (`y = 1554`):** Clean 1–3 word chunks (`56px` Bold, `4px` black stroke): active word `#FFD400`, others `#FFFFFF`, spoken-digit weighted.
-- **Audio Mix & Polish:** Expressive voiceover (`voice_fx`: `"clarity"`/`"compress"`/`"bass"`/`"radio"`), sidechain voice-over-BGM ducking (`duck_bgm: true`), optional procedural micro-SFX (`auto_sfx` / `sfx` presets `boom`/`whoosh`/`shutter`/`click`/`correct`/`subtle`), and `-16 LUFS` (`aac 192k`) normalization. Supports `MM-SS.mmm.png` timestamped scene filenames & auto H.264 GPU probe with `libx264` fallback.
+- **Render & Audio Mix:** Fast unique-state `-f concat` I/O + `-movflags +faststart` + `-progress pipe:1`, auto H.264 GPU probe (`h264_mediacodec`/`h264_nvenc`/`h264_qsv`/`h264_amf`) with `libx264` fallback, `voice_fx` EQ (`clarity`/`compress`/`bass`/`radio`), sidechain BGM ducking (`duck_bgm: true`), procedural micro-SFX (`auto_sfx` / `boom`/`whoosh`/`shutter`/`click`/`correct`/`subtle`), `-16 LUFS` (`aac 192k`) normalization, `MM-SS.mmm` timestamp filenames, and manifest/conflict guards on `flow-sync`.
 
 ---
 

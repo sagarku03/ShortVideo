@@ -148,8 +148,15 @@ def test_mcp_stdio(
 
     # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + corner badge
     from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
-    from shortvideo.renderer import _find_caption_state, build_video, detect_h264_encoder, validate_project
+    from shortvideo.renderer import (
+        _find_caption_state,
+        _parse_ffmpeg_progress_line,
+        build_video,
+        detect_h264_encoder,
+        validate_project,
+    )
     from shortvideo.sfx import build_voice_fx_filter
+    from shortvideo.templates import build_project_scaffold
     from shortvideo.watermark import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
 
     assert parse_timestamp_filename("00-02.500.png") == 2.5
@@ -164,6 +171,19 @@ def test_mcp_stdio(
         Image.new("RGB", (512, 512), (90, 140, 190)).save(ts_dir / ts_name)
     ts_scenes = discover_timestamped_scenes(ts_dir, 1.5)
     assert len(ts_scenes) == 3 and ts_scenes[1]["start"] == 0.55 and ts_scenes[2]["end"] == 1.5
+
+    # build_project_scaffold preserves MM-SS.mmm timestamped scenes even when script/phrases are supplied
+    ts_scaf = build_project_scaffold(
+        "Hook One",
+        "Hook Two",
+        str(cfg_path.parent / "voice.wav"),
+        str(ts_dir),
+        [{"start": 0.0, "end": 1.5}],
+        phrases=[{"start": 0.0, "end": 1.5, "text": "Spoken line"}],
+        clean_ai_corner_badge=True,
+    )
+    assert [s["file"] for s in ts_scaf["scenes"]] == ["00-00.000.png", "00-00.550.png", "00-01.100.png"]
+    assert ts_scaf["clean_ai_corner_badge"] is True
 
     # Corner watermark remover test: translucent bottom-right astroid sparkle unblend + clean gradient false-positive rejection
     badge_im = Image.new("RGB", (256, 256), (35, 50, 70))
@@ -215,7 +235,35 @@ def test_mcp_stdio(
     gap_res = sync_flow_media(cfg_path.parent / "gap_dst", flow_dir=gap_dir)
     assert any("numbering gap" in w for w in gap_res["warnings"]), gap_res
 
-    # Test auto_sfx + voice_fx + duck_bgm full render path
+    # Duplicate suffix (1) + duplicate index + manifest mismatch conflict checks
+    conf_dir = cfg_path.parent / "conflict_flow"
+    conf_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (512, 512), (20, 40, 80)).save(conf_dir / "001_rocket_launch.png")
+    Image.new("RGB", (512, 512), (30, 50, 90)).save(conf_dir / "001_rocket_launch (1).png")
+    try:
+        sync_flow_media(
+            cfg_path.parent / "conf_dst",
+            flow_dir=conf_dir,
+            expected_names=["001_rocket_launch.png", "002_lunar_landing.png"],
+            strict_conflicts=True,
+        )
+        raise AssertionError("sync_flow_media must abort on strict_conflicts=True")
+    except ValueError:
+        pass
+    conf_res = sync_flow_media(
+        cfg_path.parent / "conf_dst",
+        flow_dir=conf_dir,
+        expected_names=["001_rocket_launch.png", "002_lunar_landing.png"],
+        strict_conflicts=False,
+    )
+    ctypes = {c["type"] for c in conf_res["conflicts"]}
+    assert {"DUPLICATE_SUFFIX", "DUPLICATE_INDEX", "MANIFEST_INDEX_MISMATCH"} <= ctypes, conf_res
+
+    # FFmpeg progress parser check + fast concat render + movflags faststart
+    assert _parse_ffmpeg_progress_line("out_time_us=1250000", 5.0) == 1.25
+    assert _parse_ffmpeg_progress_line("out_time=00:00:02.50", 5.0) == 2.5
+
+    # Test auto_sfx + voice_fx + duck_bgm + concat fast-I/O full render path
     fx_cfg = json.loads(cfg_path.read_text())
     fx_cfg["voice_fx"] = "clarity"
     fx_cfg["auto_sfx"] = True
@@ -227,6 +275,7 @@ def test_mcp_stdio(
     fx_cfg_path.write_text(json.dumps(fx_cfg, indent=2), encoding="utf-8")
     fx_res = build_video(fx_cfg_path, cfg_path.parent / "fx_out.mp4")
     assert fx_res["voice_fx"] == "clarity" and fx_res["duck_bgm"] is True and fx_res["sfx_count"] >= 1
+    assert fx_res["render_mode"] == "concat" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
 
     tight_chunks = [

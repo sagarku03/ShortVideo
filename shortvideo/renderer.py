@@ -6,6 +6,7 @@ import json
 import math
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -693,19 +694,44 @@ def _pipe_silent_video(
         raise RuntimeError(f"ffmpeg silent video render ({encoder}) failed: {err_txt[-300:]}")
 
 
-def _run_ffmpeg_with_progress(cmd: list[str], total_sec: float) -> float:
-    """Execute FFmpeg command with -progress pipe:1 parsing and return final elapsed out_time."""
+def _parse_ffmpeg_progress_line(line: str, total_sec: float) -> float | None:
+    """Parse FFmpeg -progress line (out_time_us or out_time=HH:MM:SS.xx) into seconds."""
+    if total_sec <= 0:
+        return None
+    if line.startswith("out_time_us="):
+        try:
+            us = float(line.split("=", 1)[1].strip())
+            return min(total_sec, max(0.0, us / 1e6))
+        except ValueError:
+            return None
+    m = re.match(r"^out_time=(\d+):(\d+):(\d+(?:\.\d+)?)", line.strip())
+    if m:
+        sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        return min(total_sec, max(0.0, sec))
+    return None
+
+
+def _run_ffmpeg_with_progress(
+    cmd: list[str],
+    total_sec: float,
+    stage: str = "ffmpeg",
+    emit_stderr: bool = True,
+) -> float:
+    """Execute FFmpeg with -progress pipe:1 parsing and return final elapsed seconds."""
     prog_cmd = [cmd[0], "-progress", "pipe:1", "-nostats", *cmd[1:]]
     proc = subprocess.Popen(prog_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     last_sec = 0.0
+    next_pct = 25
     if proc.stdout:
         for line in proc.stdout:
-            if line.startswith("out_time_us="):
-                try:
-                    us = float(line.split("=", 1)[1].strip())
-                    last_sec = min(total_sec, max(last_sec, us / 1e6))
-                except ValueError:
-                    pass
+            sec = _parse_ffmpeg_progress_line(line, total_sec)
+            if sec is not None and sec > last_sec:
+                last_sec = sec
+                if emit_stderr and total_sec >= 5.0:
+                    pct = int((last_sec / total_sec) * 100)
+                    if pct >= next_pct:
+                        print(f"[shortvideo:{stage}] {min(100, pct)}% ({last_sec:.1f}s/{total_sec:.1f}s)", file=sys.stderr, flush=True)
+                        next_pct = ((pct // 25) + 1) * 25
     err_txt = proc.stderr.read() if proc.stderr else ""
     rc = proc.wait()
     if rc != 0:
@@ -713,8 +739,94 @@ def _run_ffmpeg_with_progress(cmd: list[str], total_sec: float) -> float:
     return round(last_sec, 3)
 
 
-def build_video(config_path: Path, output_path: Path, max_duration: float | None = None) -> dict:
-    """Render a clean, effect-free sequential 9:16 MP4 with Voice EQ, ducking, and optional timed SFX."""
+def _concat_silent_video(
+    encoder: str,
+    preset: str,
+    crf: int,
+    tmp_dir: Path,
+    temp_video: Path,
+    total_frames: int,
+    active_scenes,
+    base_tpl: Image.Image,
+    scene_cache: dict,
+    chunks,
+    sub_font: ImageFont.FreeTypeFont,
+) -> int:
+    """Render each unique scene+word state once and assemble via FFmpeg -f concat demuxer (fast I/O)."""
+    seg_dir = tmp_dir / "concat_segs"
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    state_paths: dict[tuple, Path] = {}
+    runs: list[tuple[Path, int]] = []
+
+    scene_idx = 0
+    chunk_ptr = 0
+    prev_key = None
+    run_len = 0
+
+    for f_idx in range(total_frames):
+        t = f_idx / FPS
+        while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
+            scene_idx += 1
+        sc_file = active_scenes[scene_idx]["file"]
+        chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
+        state_key = (sc_file, c_idx, w_idx)
+
+        if state_key not in state_paths:
+            canvas = base_tpl.copy()
+            canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
+            if c_idx is not None:
+                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
+            seg_path = seg_dir / f"seg_{len(state_paths):05d}.png"
+            canvas.save(seg_path, format="PNG", compress_level=1)
+            state_paths[state_key] = seg_path
+
+        if state_key == prev_key:
+            run_len += 1
+        else:
+            if prev_key is not None:
+                runs.append((state_paths[prev_key], run_len))
+            prev_key = state_key
+            run_len = 1
+
+    if prev_key is not None and run_len > 0:
+        runs.append((state_paths[prev_key], run_len))
+
+    concat_txt = tmp_dir / "concat.txt"
+    lines = ["ffconcat version 1.0"]
+    for seg_path, n_frames in runs:
+        lines.append(f"file '{seg_path.as_posix()}'")
+        lines.append(f"duration {n_frames / FPS:.6f}")
+    if runs:
+        # FFmpeg concat demuxer requires trailing file entry without duration so final segment holds cleanly
+        lines.append(f"file '{runs[-1][0].as_posix()}'")
+    concat_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    dur_sec = total_frames / FPS
+    concat_cmd = [
+        "ffmpeg",
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", str(concat_txt),
+        "-vf", f"fps={FPS}",
+        "-t", f"{dur_sec:.6f}",
+        *_encoder_args(encoder, preset, crf),
+        str(temp_video),
+    ]
+    try:
+        _run_ffmpeg_with_progress(concat_cmd, dur_sec, stage="video")
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"ffmpeg concat video render ({encoder}) failed: {(exc.stderr or '')[-300:]}") from exc
+    return len(state_paths)
+
+
+def build_video(
+    config_path: Path,
+    output_path: Path,
+    max_duration: float | None = None,
+    clean_badge_override: bool | None = None,
+) -> dict:
+    """Render a clean, effect-free sequential 9:16 MP4 with concat fast-I/O, Voice EQ, ducking, and optional SFX."""
     t_start = time.monotonic()
     check = validate_project(config_path)
     if not check["valid"]:
@@ -750,7 +862,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
     watermark = cfg.get("watermark", "").strip()
     act_switches = cfg.get("act_switches")
     seamless_loop = bool(cfg.get("seamless_loop", True))
-    clean_corner = bool(cfg.get("clean_ai_corner_badge", False))
+    clean_corner = bool(cfg.get("clean_ai_corner_badge", False)) if clean_badge_override is None else bool(clean_badge_override)
     duck_bgm = bool(cfg.get("duck_bgm", True))
     voice_fx_spec = cfg.get("voice_fx", "none")
     voice_fx_filter = build_voice_fx_filter(voice_fx_spec)
@@ -789,17 +901,29 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
         chunks = build_word_chunks(phrases)
 
         total_frames = int(round(duration * FPS))
+        render_mode = "concat"
+        unique_segments = 0
         try:
-            _pipe_silent_video(
-                encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+            unique_segments = _concat_silent_video(
+                encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
             )
         except RuntimeError:
-            if encoder_used == "libx264":
-                raise
-            encoder_used = "libx264"
-            _pipe_silent_video(
-                encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
-            )
+            if encoder_used != "libx264":
+                encoder_used = "libx264"
+                try:
+                    unique_segments = _concat_silent_video(
+                        encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                    )
+                except RuntimeError:
+                    render_mode = "pipe"
+                    _pipe_silent_video(
+                        encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                    )
+            else:
+                render_mode = "pipe"
+                _pipe_silent_video(
+                    encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
         sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
@@ -858,10 +982,11 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-c:v", "copy",
             "-c:a", "aac",
             "-b:a", "192k",
+            "-movflags", "+faststart",
             "-t", f"{total_frames / FPS:.3f}",
             str(output_path),
         ]
-        _run_ffmpeg_with_progress(mix_cmd, duration)
+        _run_ffmpeg_with_progress(mix_cmd, duration, stage="mix")
 
     return {
         "output_path": str(output_path),
@@ -869,6 +994,9 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
         "resolution": f"{W}x{H}",
         "fps": FPS,
         "frames": total_frames,
+        "render_mode": render_mode,
+        "unique_segments": unique_segments,
+        "faststart": True,
         "encoder_used": encoder_used,
         "voice_fx": voice_fx_spec if voice_fx_filter else "none",
         "duck_bgm": duck_bgm,

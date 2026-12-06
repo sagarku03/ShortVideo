@@ -62,6 +62,8 @@ def main():
     p_scaf.add_argument("--auto-sfx", action="store_true", help="Enable restrained procedural micro-SFX on '?'/'!'/act switches")
     p_scaf.add_argument("--no-duck", action="store_true", help="Disable sidechain BGM ducking during voiceover")
     p_scaf.add_argument("--encoder", default="auto", help="H.264 encoder ('auto' or 'libx264')")
+    p_scaf.add_argument("--clean-badge", action="store_true", help="Clean bottom-right corner AI sparkle badge during render")
+    p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
     p_scaf.add_argument("--out", required=True)
 
     p_val = sub.add_parser("validate", help="Validate project.json before rendering")
@@ -71,6 +73,7 @@ def main():
     p_ren.add_argument("--config", required=True)
     p_ren.add_argument("--output", required=True)
     p_ren.add_argument("--max-duration", type=float, default=None)
+    p_ren.add_argument("--clean-badge", action="store_true", help="Remove corner AI sparkle watermarks on render")
 
     p_fprep = sub.add_parser("flow-prep", help="Prepare ready-to-dispatch Google Flow job payloads from continuity_plan.json")
     p_fprep.add_argument("--plan", required=True)
@@ -83,6 +86,8 @@ def main():
     p_fsync.add_argument("--start-index", type=int, default=1)
     p_fsync.add_argument("--archive-dir", default=None)
     p_fsync.add_argument("--expected-count", type=int, default=None)
+    p_fsync.add_argument("--plan", default=None, help="Optional continuity_plan.json to verify prompt/slug filename ordering")
+    p_fsync.add_argument("--strict-conflicts", action="store_true", help="Abort sync if any duplicate suffix or manifest conflict is found")
     p_fsync.add_argument("--clean-badge", action="store_true", help="Clean faint corner AI sparkle badge during sync")
     p_fsync.add_argument("--keep-source", action="store_true")
 
@@ -160,6 +165,16 @@ def main():
             texts = split_script_into_phrases(raw_txt)
             if texts:
                 timed_phrases = align_phrases_to_audio(args.audio, texts)["phrases"]
+        scaf_common = dict(
+            watermark=args.watermark,
+            target_frame_sec=args.frame_sec,
+            voice_fx=args.voice_fx,
+            auto_sfx=args.auto_sfx,
+            duck_bgm=not args.no_duck,
+            encoder=args.encoder,
+            clean_ai_corner_badge=args.clean_badge,
+            bgm_path=args.bgm,
+        )
         if args.plan:
             plan_obj = load_plan_dict(Path(args.plan))
             cfg = build_project_scaffold(
@@ -168,14 +183,9 @@ def main():
                 args.audio,
                 args.scenes_dir,
                 ana["speech_segments"],
-                watermark=args.watermark,
-                target_frame_sec=args.frame_sec,
                 phrases=timed_phrases or plan_obj.get("aligned_phrases"),
                 total_duration=float(plan_obj.get("duration") or ana["duration"]),
-                voice_fx=args.voice_fx,
-                auto_sfx=args.auto_sfx,
-                duck_bgm=not args.no_duck,
-                encoder=args.encoder,
+                **scaf_common,
             )
             if plan_obj.get("keyframes") and not timed_phrases:
                 cfg["scenes"] = [
@@ -189,14 +199,9 @@ def main():
                 args.audio,
                 args.scenes_dir,
                 ana["speech_segments"],
-                watermark=args.watermark,
-                target_frame_sec=args.frame_sec,
                 phrases=timed_phrases,
                 total_duration=ana["duration"],
-                voice_fx=args.voice_fx,
-                auto_sfx=args.auto_sfx,
-                duck_bgm=not args.no_duck,
-                encoder=args.encoder,
+                **scaf_common,
             )
         out_p = Path(args.out)
         out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -205,7 +210,12 @@ def main():
     elif args.cmd == "validate":
         print(json.dumps(validate_project(Path(args.config).resolve()), indent=2))
     elif args.cmd == "render":
-        res = build_video(Path(args.config).resolve(), Path(args.output).resolve(), args.max_duration)
+        res = build_video(
+            Path(args.config).resolve(),
+            Path(args.output).resolve(),
+            args.max_duration,
+            clean_badge_override=True if args.clean_badge else None,
+        )
         print(json.dumps(res, indent=2))
     elif args.cmd == "flow-prep":
         job = prepare_flow_job(load_plan_dict(Path(args.plan)), project_id=args.project_id)
@@ -224,6 +234,8 @@ def main():
             clear_flow_dir=not args.keep_source,
             expected_count=args.expected_count,
             clean_corner_badge=args.clean_badge,
+            plan_path=Path(args.plan) if args.plan else None,
+            strict_conflicts=args.strict_conflicts,
         )
         print(json.dumps(res, indent=2))
     elif args.cmd == "hooks":

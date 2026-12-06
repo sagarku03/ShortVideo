@@ -13,6 +13,12 @@ _TS_HMS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]
 _TS_MS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]+)?$")
 _TS_SEC_RE = re.compile(r"^(\d+)[-_](\d{1,2})(?:\.[^.]+)?$")
 _LEAD_NUM_RE = re.compile(r"^(\d+)[_-]")
+_COPY_SUFFIX_RE = re.compile(r"\s*\(\d+\)(\.[^.]+)$")
+
+
+def _slug_tokens(text: str) -> set[str]:
+    """Extract lowercase alphanumeric words >=3 chars for loose filename-vs-manifest checks."""
+    return {tok for tok in re.findall(r"[a-z0-9]+", str(text).lower()) if len(tok) >= 3 and not tok.isdigit()}
 
 
 def parse_timestamp_filename(name: str) -> float | None:
@@ -195,8 +201,11 @@ def sync_flow_media(
     min_dim: int = 512,
     expected_count: int | None = None,
     clean_corner_badge: bool = False,
+    plan_path: Path | None = None,
+    expected_names: list[str] | None = None,
+    strict_conflicts: bool = False,
 ) -> dict:
-    """Validate numbering order, clean optional corner AI badges, and sync downloads into sequential scene_NNN.png."""
+    """Validate numbering order, naming/manifest integrity, clean corner AI badges, and sync sequential scene_NNN.png."""
     src_dir = (flow_dir or (Path.home() / "flow-media")).expanduser().resolve()
     dst_dir = scenes_dir.resolve()
     dst_dir.mkdir(parents=True, exist_ok=True)
@@ -221,19 +230,83 @@ def sync_flow_media(
         candidates = [candidates[i] for i in order_indices]
 
     warnings = []
-    # Check numbered prefix sequence continuity (e.g. 025_, 026_, 028_ missing 027_)
-    lead_nums = []
+    conflicts = []
+
+    # 1. Chrome/Android duplicate copy suffix check (e.g. '003_scene (1).png') + duplicate index collisions
+    by_lead: dict[int, list[str]] = {}
+    lead_nums: list[tuple[int, str]] = []
     for p in candidates:
+        if _COPY_SUFFIX_RE.search(p.name):
+            msg = f"NAMING_CONFLICT duplicate download copy suffix detected: '{p.name}'"
+            warnings.append(msg)
+            conflicts.append({"type": "DUPLICATE_SUFFIX", "file": p.name})
         m = _LEAD_NUM_RE.match(p.name)
         if m:
-            lead_nums.append((int(m.group(1)), p.name))
+            num = int(m.group(1))
+            lead_nums.append((num, p.name))
+            by_lead.setdefault(num, []).append(p.name)
+
+    for num, fnames in sorted(by_lead.items()):
+        if len(fnames) > 1:
+            msg = f"NAMING_CONFLICT multiple downloads share leading index {num}: {fnames}"
+            warnings.append(msg)
+            conflicts.append({"type": "DUPLICATE_INDEX", "index": num, "files": fnames})
+
+    # 2. Sequential gap check over distinct leading indices (e.g. 025, 026, 028 -> missing 027)
     if len(lead_nums) == len(candidates) and len(lead_nums) >= 2:
-        for i in range(1, len(lead_nums)):
-            if lead_nums[i][0] != lead_nums[i - 1][0] + 1:
+        distinct_nums = sorted((n, names[0]) for n, names in by_lead.items())
+        for i in range(1, len(distinct_nums)):
+            if distinct_nums[i][0] != distinct_nums[i - 1][0] + 1:
                 warnings.append(
-                    f"Download numbering gap before '{lead_nums[i][1]}' "
-                    f"({lead_nums[i - 1][0]} -> {lead_nums[i][0]}): check if a scene failed in Flow."
+                    f"Download numbering gap before '{distinct_nums[i][1]}' "
+                    f"({distinct_nums[i - 1][0]} -> {distinct_nums[i][0]}): check if a scene failed in Flow."
                 )
+
+    # 3. Manifest / prompt-title match check against continuity_plan.json or expected_names
+    manifest_specs: list[tuple[int | None, set[str], str]] = []
+    if expected_names:
+        for i, ename in enumerate(expected_names):
+            m = _LEAD_NUM_RE.match(Path(str(ename)).name)
+            exp_idx = int(m.group(1)) if m else (int(start_index) + i)
+            manifest_specs.append((exp_idx, _slug_tokens(Path(str(ename)).stem), str(ename)))
+    elif plan_path is not None and Path(plan_path).exists():
+        plan_obj = load_plan_dict(Path(plan_path))
+        kfs = plan_obj.get("keyframes") or []
+        slice_kfs = kfs[max(0, int(start_index) - 1) :]
+        for i, kf in enumerate(slice_kfs):
+            exp_idx = int(kf.get("scene") or (int(start_index) + i))
+            label = str(kf.get("spoken_text") or kf.get("beat_title") or kf.get("file") or f"scene_{exp_idx:03d}")
+            # Ignore generic placeholder tokens like scene/png so only meaningful words constrain matching
+            toks = _slug_tokens(label) - {"scene", "frame", "shot", "png", "jpg"}
+            manifest_specs.append((exp_idx, toks, label))
+
+    if manifest_specs and candidates:
+        for i, src in enumerate(candidates):
+            if i >= len(manifest_specs):
+                break
+            exp_idx, exp_toks, exp_label = manifest_specs[i]
+            m = _LEAD_NUM_RE.match(src.name)
+            got_num = int(m.group(1)) if m else None
+            if got_num is not None and exp_idx is not None and got_num != exp_idx:
+                msg = (
+                    f"NAMING_CONFLICT at slot {i + 1}: expected index {exp_idx} ('{exp_label}'), "
+                    f"got '{src.name}' (index {got_num})."
+                )
+                warnings.append(msg)
+                conflicts.append({"type": "MANIFEST_INDEX_MISMATCH", "slot": i + 1, "expected_index": exp_idx, "got": src.name})
+            elif exp_toks:
+                got_toks = _slug_tokens(src.stem) - {"scene", "frame", "shot", "image", "flow"}
+                # If filename includes descriptive prompt words (not just '001_scene.png'), verify overlap
+                if got_toks and not (got_toks & exp_toks):
+                    msg = (
+                        f"NAMING_CONFLICT at slot {i + 1}: filename '{src.name}' does not match "
+                        f"expected beat '{exp_label}'."
+                    )
+                    warnings.append(msg)
+                    conflicts.append({"type": "MANIFEST_SLUG_MISMATCH", "slot": i + 1, "expected": exp_label, "got": src.name})
+
+    if strict_conflicts and conflicts:
+        raise ValueError(f"Flow download naming/manifest conflicts aborted sync: {conflicts[:5]}")
 
     synced = []
     cleaned_badges = 0
@@ -286,6 +359,7 @@ def sync_flow_media(
         "start_index": int(start_index),
         "end_index": cur_idx - 1 if synced else int(start_index) - 1,
         "files": synced,
+        "conflicts": conflicts,
         "warnings": warnings,
         "flow_dir_clean": len(remaining) == 0,
     }

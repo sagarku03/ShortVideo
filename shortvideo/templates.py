@@ -570,8 +570,10 @@ def build_project_scaffold(
     auto_sfx: bool = False,
     duck_bgm: bool = True,
     encoder: str = "auto",
+    clean_ai_corner_badge: bool = False,
+    bgm_path: str | None = None,
 ) -> dict:
-    """Create a phrase-locked project.json supporting MM-SS.mmm filename timestamps, Voice EQ, ducking, and auto SFX."""
+    """Create a phrase-locked project.json supporting MM-SS.mmm filename timestamps, Voice EQ, ducking, badge clean, and auto SFX."""
     resolved_duration, slots, out_phrases = _subdivide_speech_spans(
         speech_segments,
         target_frame_sec=target_frame_sec,
@@ -582,7 +584,7 @@ def build_project_scaffold(
     from .flow_bridge import discover_timestamped_scenes
 
     stamped_scenes = discover_timestamped_scenes(Path(scenes_dir), resolved_duration)
-    if stamped_scenes and not phrases:
+    if stamped_scenes:
         scenes = stamped_scenes
     else:
         scenes = [{"file": s["file"], "start": s["start"], "end": s["end"]} for s in slots]
@@ -602,8 +604,11 @@ def build_project_scaffold(
         "voice_fx": voice_fx or "none",
         "auto_sfx": bool(auto_sfx),
         "encoder": str(encoder or "auto"),
+        "clean_ai_corner_badge": bool(clean_ai_corner_badge),
         "seamless_loop": True,
         "scenes": scenes,
         "phrases": out_phrases,
     }
+    if bgm_path:
+        cfg["bgm_path"] = bgm_path
     return cfg
