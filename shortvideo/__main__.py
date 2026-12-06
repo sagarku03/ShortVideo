@@ -6,7 +6,13 @@ import shutil
 from pathlib import Path
 
 from . import __version__
-from .audio import detect_speech_segments, tighten_pauses
+from .audio import (
+    align_phrases_to_audio,
+    detect_speech_segments,
+    load_caption_phrases,
+    split_script_into_phrases,
+    tighten_pauses,
+)
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
 from .renderer import build_video, validate_project
@@ -37,6 +43,8 @@ def main():
     p_plan.add_argument("--audio", required=True)
     p_plan.add_argument("--world", action="append", dest="worlds", help="Locked world description (pass 2-3 times)")
     p_plan.add_argument("--frame-sec", type=float, default=0.65, help="Target seconds per frame (0.4-0.85)")
+    p_plan.add_argument("--script", default=None, help="Optional script text file to lock beats strictly to spoken sentences")
+    p_plan.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript for exact phrase timestamps")
     p_plan.add_argument("--out")
 
     p_scaf = sub.add_parser("scaffold", help="Generate a 0.4s-0.8s sequential project.json aligned to voiceover audio")
@@ -46,6 +54,9 @@ def main():
     p_scaf.add_argument("--line2", default="Hook Line Two")
     p_scaf.add_argument("--watermark", default=DEFAULT_WATERMARK)
     p_scaf.add_argument("--frame-sec", type=float, default=0.6, help="Target seconds per frame (0.4-0.8)")
+    p_scaf.add_argument("--plan", default=None, help="Optional continuity_plan.json to lock exact scenes and aligned_phrases")
+    p_scaf.add_argument("--script", default=None, help="Optional script text file to align captions and scene cuts")
+    p_scaf.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript file")
     p_scaf.add_argument("--out", required=True)
 
     p_val = sub.add_parser("validate", help="Validate project.json before rendering")
@@ -106,10 +117,20 @@ def main():
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "plan":
         ana = detect_speech_segments(args.audio)
+        timed_phrases = None
+        if args.captions:
+            timed_phrases = load_caption_phrases(args.captions)
+        elif args.script:
+            raw_txt = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+            texts = split_script_into_phrases(raw_txt)
+            if texts:
+                timed_phrases = align_phrases_to_audio(args.audio, texts)["phrases"]
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.worlds,
             target_frame_sec=args.frame_sec,
+            phrases=timed_phrases,
+            total_duration=ana["duration"],
         )
         txt = json.dumps(plan, indent=2, ensure_ascii=False)
         if args.out:
@@ -119,15 +140,44 @@ def main():
         print(txt)
     elif args.cmd == "scaffold":
         ana = detect_speech_segments(args.audio)
-        cfg = build_project_scaffold(
-            args.line1,
-            args.line2,
-            args.audio,
-            args.scenes_dir,
-            ana["speech_segments"],
-            watermark=args.watermark,
-            target_frame_sec=args.frame_sec,
-        )
+        timed_phrases = None
+        if args.captions:
+            timed_phrases = load_caption_phrases(args.captions)
+        elif args.script:
+            raw_txt = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+            texts = split_script_into_phrases(raw_txt)
+            if texts:
+                timed_phrases = align_phrases_to_audio(args.audio, texts)["phrases"]
+        if args.plan:
+            plan_obj = load_plan_dict(Path(args.plan))
+            cfg = build_project_scaffold(
+                args.line1,
+                args.line2,
+                args.audio,
+                args.scenes_dir,
+                ana["speech_segments"],
+                watermark=args.watermark,
+                target_frame_sec=args.frame_sec,
+                phrases=timed_phrases or plan_obj.get("aligned_phrases"),
+                total_duration=float(plan_obj.get("duration") or ana["duration"]),
+            )
+            if plan_obj.get("keyframes") and not timed_phrases:
+                cfg["scenes"] = [
+                    {"file": k["file"], "start": k["start"], "end": k["end"]}
+                    for k in plan_obj["keyframes"]
+                ]
+        else:
+            cfg = build_project_scaffold(
+                args.line1,
+                args.line2,
+                args.audio,
+                args.scenes_dir,
+                ana["speech_segments"],
+                watermark=args.watermark,
+                target_frame_sec=args.frame_sec,
+                phrases=timed_phrases,
+                total_duration=ana["duration"],
+            )
         out_p = Path(args.out)
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

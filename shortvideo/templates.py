@@ -244,24 +244,96 @@ PLAYBOOK = {
 }
 
 
+def _slice_phrase_for_frame(text: str, frame_idx: int, total_frames: int) -> str:
+    """Return the approximate spoken sub-clause slice for a frame inside a multi-cut phrase."""
+    words = text.split()
+    if total_frames <= 1 or len(words) <= 2:
+        return text
+    start_w = int((frame_idx * len(words)) / total_frames)
+    end_w = int(((frame_idx + 1) * len(words)) / total_frames)
+    if end_w <= start_w:
+        end_w = min(len(words), start_w + 1)
+    # Include 1 word context on edges for semantic clarity
+    ctx_start = max(0, start_w - (1 if start_w > 0 else 0))
+    ctx_end = min(len(words), end_w + (1 if end_w < len(words) else 0))
+    return " ".join(words[ctx_start:ctx_end])
+
+
 def _subdivide_speech_spans(
     speech_segments: list[dict],
     target_frame_sec: float = 0.65,
+    phrases: list[dict] | None = None,
+    total_duration: float | None = None,
 ) -> tuple[float, list[dict], list[dict]]:
-    """Subdivide speech segments into contiguous 0.35s-0.85s scene slots and phrase windows."""
-    segments = speech_segments or [{"start": 0.0, "end": 1.8}]
-    total_duration = max(float(seg["end"]) for seg in segments)
+    """Subdivide strictly within each phrase/speech span into 0.35s-0.85s scene slots (zero cross-phrase bleed)."""
     frame_step = max(0.35, min(0.85, float(target_frame_sec)))
 
+    if phrases:
+        sorted_phrases = sorted(
+            [
+                {
+                    "start": round(float(p["start"]), 3),
+                    "end": round(max(float(p["start"]) + 0.05, float(p["end"])), 3),
+                    "text": str(p.get("text", "")).strip() or "Spoken line",
+                }
+                for p in phrases
+            ],
+            key=lambda p: p["start"],
+        )
+        # Ensure consecutive phrases never overlap so scenes stay cleanly inside their own phrase
+        for i in range(1, len(sorted_phrases)):
+            prev_end = sorted_phrases[i - 1]["end"]
+            if sorted_phrases[i]["start"] < prev_end:
+                sorted_phrases[i]["start"] = round(prev_end, 3)
+            if sorted_phrases[i]["end"] <= sorted_phrases[i]["start"]:
+                sorted_phrases[i]["end"] = round(sorted_phrases[i]["start"] + 0.12, 3)
+
+        max_phrase_end = max(float(p["end"]) for p in sorted_phrases)
+        resolved_dur = max(float(total_duration or 0.0), max_phrase_end)
+
+        slots = []
+        scene_num = 1
+        for idx, ph in enumerate(sorted_phrases):
+            p_start = float(ph["start"])
+            span_start = 0.0 if idx == 0 else p_start
+            span_end = (
+                float(sorted_phrases[idx + 1]["start"])
+                if idx < len(sorted_phrases) - 1
+                else resolved_dur
+            )
+            span_dur = max(0.35, span_end - span_start)
+            n_frames = max(1, int(round(span_dur / frame_step)))
+            # Cap single frame below 0.90s if span_dur allows
+            while span_dur / n_frames > 0.88 and n_frames < 60:
+                n_frames += 1
+            step = span_dur / n_frames
+            for k in range(n_frames):
+                f_start = span_start + k * step
+                f_end = span_end if k == n_frames - 1 else span_start + (k + 1) * step
+                slots.append({
+                    "index": scene_num,
+                    "file": f"scene_{scene_num:03d}.png",
+                    "start": round(f_start, 3),
+                    "end": round(f_end, 3),
+                    "phrase_index": idx + 1,
+                    "spoken_phrase": ph["text"],
+                    "spoken_text": _slice_phrase_for_frame(ph["text"], k, n_frames),
+                })
+                scene_num += 1
+        return round(resolved_dur, 3), slots, sorted_phrases
+
+    segments = speech_segments or [{"start": 0.0, "end": 1.8}]
+    resolved_dur = max(float(total_duration or 0.0), max(float(seg["end"]) for seg in segments))
+
     slots = []
-    phrases = []
+    out_phrases = []
     scene_num = 1
 
     for idx, seg in enumerate(segments):
         p_start = float(seg["start"])
         p_end = float(seg["end"])
         span_start = 0.0 if idx == 0 else p_start
-        span_end = float(segments[idx + 1]["start"]) if idx < len(segments) - 1 else total_duration
+        span_end = float(segments[idx + 1]["start"]) if idx < len(segments) - 1 else resolved_dur
         span_dur = max(0.35, span_end - span_start)
 
         n_frames = max(1, int(round(span_dur / frame_step)))
@@ -275,16 +347,18 @@ def _subdivide_speech_spans(
                 "start": round(f_start, 3),
                 "end": round(f_end, 3),
                 "phrase_index": idx + 1,
+                "spoken_phrase": f"Phrase {idx + 1} text here",
+                "spoken_text": f"Phrase {idx + 1} text here",
             })
             scene_num += 1
 
-        phrases.append({
+        out_phrases.append({
             "start": round(p_start, 3),
             "end": round(p_end, 3),
             "text": f"Phrase {idx + 1} text here",
         })
 
-    return round(total_duration, 3), slots, phrases
+    return round(resolved_dur, 3), slots, out_phrases
 
 
 # Director intent rhythm per world stage: avoids consecutive hero-prop spam
@@ -314,9 +388,16 @@ def build_continuity_plan(
     speech_segments: list[dict],
     worlds: list[str] | None = None,
     target_frame_sec: float = 0.65,
+    phrases: list[dict] | None = None,
+    total_duration: float | None = None,
 ) -> dict:
-    """Create a film-director 'What If Scenarios' shot list combining 5 modes, <=35% hero-prop cap, and 360° camera rotation."""
-    total_duration, slots, phrases = _subdivide_speech_spans(speech_segments, target_frame_sec)
+    """Create a phrase-locked film-director 'What If Scenarios' shot list combining 5 modes, <=35% hero-prop cap, and 360° camera rotation."""
+    resolved_duration, slots, aligned_phrases = _subdivide_speech_spans(
+        speech_segments,
+        target_frame_sec=target_frame_sec,
+        phrases=phrases,
+        total_duration=total_duration,
+    )
     world_names = [w.strip() for w in (worlds or []) if w and w.strip()]
     if not world_names:
         world_names = [
@@ -333,7 +414,7 @@ def build_continuity_plan(
     mode_lookup = {m["mode"]: m for m in DIRECTOR_MODES}
 
     for pos, slot in enumerate(slots):
-        frac = slot["start"] / max(0.001, total_duration)
+        frac = slot["start"] / max(0.001, resolved_duration)
         if n_worlds == 1:
             w_idx = 0
         elif n_worlds == 2:
@@ -388,6 +469,8 @@ def build_continuity_plan(
             "start": slot["start"],
             "end": slot["end"],
             "phrase_index": slot["phrase_index"],
+            "spoken_phrase": slot["spoken_phrase"],
+            "spoken_text": slot["spoken_text"],
             "world": world_label,
             "director_intent": intent_name,
             "subject_focus": mode_meta["subject_focus"],
@@ -403,7 +486,11 @@ def build_continuity_plan(
             ),
             "carryover_motif": carryover,
             "prompt_guidance": (
+                f"[SPOKEN NOW ({slot['start']:.2f}s-{slot['end']:.2f}s): \"{slot['spoken_text']}\" | "
+                f"FULL PHRASE: \"{slot['spoken_phrase']}\"] "
                 f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}] "
+                f"AUDIO-VISUAL SYNC LOCK: Illustrate ONLY the exact physical action/concept spoken right now in SPOKEN NOW "
+                f"(never introduce vehicles, locations, or props from earlier or future phrases). "
                 f"World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
                 f"{CONTINUITY_PROMPT_SUFFIX}"
             ),
@@ -416,11 +503,12 @@ def build_continuity_plan(
         intent_counts[k["director_intent"]] = intent_counts.get(k["director_intent"], 0) + 1
 
     return {
-        "duration": total_duration,
+        "duration": resolved_duration,
         "world_count": len(world_names),
         "worlds": world_names,
         "frame_count": len(keyframes),
-        "phrase_count": len(phrases),
+        "phrase_count": len(aligned_phrases),
+        "phrase_sync_mode": "script_aligned" if phrases else "silence_detected",
         "director_summary": {
             "hero_prop_frames": prop_count,
             "hero_prop_ratio": round(prop_count / max(1, len(keyframes)), 3),
@@ -430,6 +518,7 @@ def build_continuity_plan(
         "anti_tripod_rules": ANTI_TRIPOD_RULES,
         "style_lock": MASTER_STYLE_LOCK,
         "continuity_suffix": CONTINUITY_PROMPT_SUFFIX,
+        "aligned_phrases": aligned_phrases,
         "keyframes": keyframes,
     }
 
@@ -442,9 +531,16 @@ def build_project_scaffold(
     speech_segments: list[dict],
     watermark: str = DEFAULT_WATERMARK,
     target_frame_sec: float = 0.6,
+    phrases: list[dict] | None = None,
+    total_duration: float | None = None,
 ) -> dict:
-    """Create a generic project.json subdividing speech into 0.4s-0.8s clean sequential frames."""
-    total_duration, slots, phrases = _subdivide_speech_spans(speech_segments, target_frame_sec)
+    """Create a phrase-locked project.json subdividing speech into 0.4s-0.8s clean sequential frames."""
+    resolved_duration, slots, out_phrases = _subdivide_speech_spans(
+        speech_segments,
+        target_frame_sec=target_frame_sec,
+        phrases=phrases,
+        total_duration=total_duration,
+    )
     scenes = [{"file": s["file"], "start": s["start"], "end": s["end"]} for s in slots]
 
     return {
@@ -455,10 +551,10 @@ def build_project_scaffold(
         "watermark": watermark,
         "audio_path": audio_path,
         "scenes_dir": scenes_dir,
-        "duration": total_duration,
-        "act_switches": [round(total_duration * 0.45, 2), round(total_duration * 0.73, 2)],
+        "duration": resolved_duration,
+        "act_switches": [round(resolved_duration * 0.45, 2), round(resolved_duration * 0.73, 2)],
         "bgm_volume": 0.65,
         "seamless_loop": True,
         "scenes": scenes,
-        "phrases": phrases,
+        "phrases": out_phrases,
     }

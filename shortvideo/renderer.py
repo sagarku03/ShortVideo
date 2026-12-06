@@ -261,13 +261,21 @@ def _render_caption_group(frame: Image.Image, active_chunk, active_idx: int, sub
 
 
 def _find_caption_state(t: float, chunks, chunk_ptr: int):
-    """Advance chunk pointer monotonically and return (new_ptr, chunk_idx_or_None, active_word_idx)."""
+    """Advance chunk pointer monotonically and clamp hangover before next chunk starts."""
     n_chunks = len(chunks)
-    while chunk_ptr < n_chunks and t > chunks[chunk_ptr][1] + 0.08:
-        chunk_ptr += 1
+    while chunk_ptr < n_chunks:
+        c_end = chunks[chunk_ptr][1]
+        next_start = chunks[chunk_ptr + 1][0] if (chunk_ptr + 1) < n_chunks else float("inf")
+        eff_end = min(c_end + 0.08, next_start - 1e-4)
+        if t > eff_end:
+            chunk_ptr += 1
+        else:
+            break
     if chunk_ptr < n_chunks:
         c_start, c_end, group = chunks[chunk_ptr]
-        if c_start <= t <= c_end + 0.08:
+        next_start = chunks[chunk_ptr + 1][0] if (chunk_ptr + 1) < n_chunks else float("inf")
+        eff_end = min(c_end + 0.08, next_start - 1e-4)
+        if c_start <= t <= eff_end:
             active_idx = len(group) - 1
             for idx, (_, _, we) in enumerate(group):
                 if t <= we:
@@ -416,8 +424,14 @@ def validate_project(config_path: Path) -> dict:
     audio_path = Path(cfg["audio_path"])
     if not audio_path.is_absolute():
         audio_path = (cfg_dir / audio_path).resolve()
+    audio_dur = None
     if not audio_path.exists():
         errors.append(f"Audio file not found: {audio_path}")
+    else:
+        try:
+            audio_dur = get_duration(audio_path)
+        except Exception:
+            audio_dur = None
 
     scenes_dir = Path(cfg["scenes_dir"])
     if not scenes_dir.is_absolute():
@@ -478,6 +492,55 @@ def validate_project(config_path: Path) -> dict:
             "Split long holds into 0.4s-0.85s continuous keyframes for smooth pacing."
         )
 
+    # Audio-visual and caption sync audit
+    scenes = cfg.get("scenes", [])
+    phrases = cfg.get("phrases", [])
+    overlap_scenes = 0
+    gap_scenes = 0
+    for idx in range(1, len(scenes)):
+        prev_end = float(scenes[idx - 1]["end"])
+        cur_start = float(scenes[idx]["start"])
+        if cur_start < prev_end - 0.02:
+            overlap_scenes += 1
+        elif cur_start - prev_end > 0.05:
+            gap_scenes += 1
+    if overlap_scenes:
+        errors.append(f"{overlap_scenes} overlapping scene timestamp transition(s) detected (next start < prev end).")
+    if gap_scenes:
+        warnings.append(f"{gap_scenes} visual timeline gap(s) > 0.05s between adjacent scenes.")
+
+    for idx, ph in enumerate(phrases):
+        ps, pe = float(ph["start"]), float(ph["end"])
+        if pe <= ps:
+            errors.append(f"Phrase {idx + 1} has non-positive duration ({ps:.3f}s..{pe:.3f}s).")
+        if idx > 0 and ps < float(phrases[idx - 1]["end"]) - 0.02:
+            warnings.append(f"Phrase {idx + 1} overlaps Phrase {idx} ({ps:.3f}s < {float(phrases[idx - 1]['end']):.3f}s).")
+
+    cross_phrase_bleed_cuts = 0
+    for sc in scenes:
+        ss, se = float(sc["start"]), float(sc["end"])
+        for ph in phrases[1:]:
+            ps = float(ph["start"])
+            if ss + 0.12 < ps < se - 0.12:
+                cross_phrase_bleed_cuts += 1
+                break
+    if cross_phrase_bleed_cuts:
+        warnings.append(
+            f"{cross_phrase_bleed_cuts} scene cut(s) bleed across a spoken phrase boundary (>0.12s). "
+            "Re-align scenes with script-aware plan_continuity/scaffold so visuals switch cleanly on spoken boundaries."
+        )
+
+    cfg_dur = cfg.get("duration")
+    if audio_dur is not None:
+        if cfg_dur is not None and float(cfg_dur) < audio_dur - 0.25:
+            warnings.append(
+                f"Configured duration ({float(cfg_dur):.3f}s) is shorter than voiceover audio ({audio_dur:.3f}s), which can clip final words."
+            )
+        if scenes and float(scenes[-1]["end"]) < audio_dur - 0.35:
+            warnings.append(
+                f"Last scene ends at {float(scenes[-1]['end']):.3f}s before voiceover finishes ({audio_dur:.3f}s)."
+            )
+
     stats = {}
     if durations:
         stats = {
@@ -487,6 +550,8 @@ def validate_project(config_path: Path) -> dict:
             "slow_scenes_over_1_2s": slow_count,
             "unique_scene_count": len(file_uses),
             "duplicate_scene_count": sum(1 for cuts in file_uses.values() if len(cuts) > 1),
+            "cross_phrase_bleed_cuts": cross_phrase_bleed_cuts,
+            "audio_duration_sec": audio_dur,
         }
 
     return {
@@ -517,7 +582,12 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
     if not scenes_dir.is_absolute():
         scenes_dir = (cfg_dir / scenes_dir).resolve()
 
-    duration = float(cfg.get("duration") or get_duration(audio_path))
+    audio_dur = get_duration(audio_path)
+    cfg_dur = cfg.get("duration")
+    if cfg_dur is None:
+        duration = audio_dur
+    else:
+        duration = max(float(cfg_dur), audio_dur) if abs(audio_dur - float(cfg_dur)) <= 0.25 else float(cfg_dur)
     if max_duration is not None:
         duration = min(duration, max_duration)
 
@@ -621,7 +691,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-i", str(audio_path),
             "-i", str(bgm_source),
             "-filter_complex",
-            f"[1:a]volume=1.20,aresample=44100[vo];"
+            f"[1:a]volume=1.20,aresample=44100:async=1[vo];"
             f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed];"
             f"[vo][bed]amix=inputs=2:duration=first:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=7[aout]",
             "-map", "0:v",
@@ -629,7 +699,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-c:v", "copy",
             "-c:a", "aac",
             "-b:a", "192k",
-            "-shortest",
+            "-t", f"{total_frames / FPS:.3f}",
             str(output_path),
         ]
         subprocess.run(mix_cmd, check=True)

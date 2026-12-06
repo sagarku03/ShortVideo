@@ -57,7 +57,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_get_playbook", "arguments": {}}},
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5, "script_text": "First spoken clause happens now. Second visual beat follows right after."}}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}]}}},
         {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1}}},
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Aur isliye aaj bhi sab poochhte hain ki"}}},
@@ -100,6 +100,8 @@ def test_mcp_stdio(
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
+    assert plan_data["phrase_sync_mode"] == "script_aligned" and len(plan_data["aligned_phrases"]) == 2
+    assert all(k.get("spoken_text") and "SPOKEN NOW" in k.get("prompt_guidance", "") for k in plan_data["keyframes"])
     assert "anti_tripod_rules" in plan_data and "director_summary" in plan_data
     assert plan_data["director_summary"]["hero_prop_ratio"] <= 0.45
     shots = [k["shot_type"] for k in plan_data["keyframes"]]
@@ -134,12 +136,20 @@ def test_mcp_stdio(
     val_data = json.loads(lines[10]["result"]["content"][0]["text"])
     assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
     assert val_data["stats"]["duplicate_scene_count"] == 0
+    assert val_data["stats"]["cross_phrase_bleed_cuts"] == 0
 
     assert not lines[11]["result"]["isError"], lines[11]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
 
-    # Regression check: repeated scene filenames and identical image bytes must fail validation
-    from shortvideo.renderer import build_video, validate_project
+    # Regression check: repeated scene filenames, identical image bytes, and audio-visual sync violations
+    from shortvideo.renderer import _find_caption_state, build_video, validate_project
+    tight_chunks = [
+        (0.00, 0.50, [("First", 0.00, 0.25), ("line", 0.25, 0.50)]),
+        (0.51, 1.00, [("Second", 0.51, 0.75), ("line", 0.75, 1.00)]),
+    ]
+    _, ci, _ = _find_caption_state(0.515, tight_chunks, 0)
+    assert ci == 1, f"Expected immediate transition to chunk 1 at 0.515s, got {ci}"
+
     dup_cfg = json.loads(cfg_path.read_text())
     dup_cfg["scenes"].append({"file": dup_cfg["scenes"][0]["file"], "start": 1.45, "end": 1.85})
     dup_cfg_path = cfg_path.parent / "dup_project.json"
@@ -156,6 +166,15 @@ def test_mcp_stdio(
     clone_cfg_path.write_text(json.dumps(clone_cfg, indent=2), encoding="utf-8")
     clone_val = validate_project(clone_cfg_path)
     assert not clone_val["valid"] and any("Identical image content" in e for e in clone_val["errors"]), clone_val
+
+    bleed_cfg = json.loads(cfg_path.read_text())
+    bleed_cfg["phrases"][1]["start"] = round((bleed_cfg["scenes"][0]["start"] + bleed_cfg["scenes"][0]["end"]) / 2.0, 3)
+    bleed_cfg_path = cfg_path.parent / "bleed_project.json"
+    bleed_cfg_path.write_text(json.dumps(bleed_cfg, indent=2), encoding="utf-8")
+    bleed_val = validate_project(bleed_cfg_path)
+    assert bleed_val["stats"]["cross_phrase_bleed_cuts"] >= 1
+    assert any("bleed across a spoken phrase boundary" in w for w in bleed_val["warnings"]), bleed_val
+
     try:
         build_video(dup_cfg_path, cfg_path.parent / "dup_out.mp4")
         raise AssertionError("build_video must reject duplicate scene references")

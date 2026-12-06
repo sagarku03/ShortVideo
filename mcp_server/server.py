@@ -4,7 +4,13 @@ import json
 import sys
 from pathlib import Path
 
-from shortvideo.audio import detect_speech_segments, tighten_pauses
+from shortvideo.audio import (
+    align_phrases_to_audio,
+    detect_speech_segments,
+    load_caption_phrases,
+    split_script_into_phrases,
+    tighten_pauses,
+)
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks
 from shortvideo.renderer import build_video, validate_project
@@ -73,6 +79,12 @@ TOOLS = [
                     "description": "Up to 3 locked visual world descriptions for the video.",
                 },
                 "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.85, default 0.65)."},
+                "script_text": {"type": "string", "description": "Optional raw voiceover script text to split and align strictly to spoken pauses."},
+                "phrases": {
+                    "type": "array",
+                    "description": "Optional list of ordered spoken strings or pre-timed {start, end, text} objects to lock cuts cleanly to spoken sentences.",
+                },
+                "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or Whisper/Cartesia .json transcript for exact phrase timestamps."},
                 "output_plan_path": {"type": "string", "description": "Optional path to save continuity_plan.json."},
             },
             "required": ["audio_path"],
@@ -94,6 +106,10 @@ TOOLS = [
                 "line2_text": {"type": "string", "description": "Header line 2 text."},
                 "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge (default @SochWhatIf)."},
                 "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.8, default 0.6)."},
+                "plan_path": {"type": "string", "description": "Optional continuity_plan.json path to lock exact synced scene cuts and aligned_phrases."},
+                "script_text": {"type": "string", "description": "Optional voiceover script text to align directly to audio captions and scene cuts."},
+                "phrases": {"type": "array", "description": "Optional ordered spoken strings or {start, end, text} phrase dicts."},
+                "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or transcript .json path for exact spoken timestamps."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -257,6 +273,23 @@ TOOLS = [
 ]
 
 
+def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
+    """Resolve explicit {start, end, text} phrases from captions_path, phrases, or script_text."""
+    if args.get("captions_path"):
+        return load_caption_phrases(args["captions_path"])
+    raw_phrases = args.get("phrases")
+    if raw_phrases:
+        if all(isinstance(it, dict) and "start" in it and "end" in it for it in raw_phrases):
+            return raw_phrases
+        texts = [it["text"] if isinstance(it, dict) else str(it) for it in raw_phrases]
+        return align_phrases_to_audio(audio_path, texts)["phrases"]
+    if args.get("script_text"):
+        texts = split_script_into_phrases(args["script_text"])
+        if texts:
+            return align_phrases_to_audio(audio_path, texts)["phrases"]
+    return None
+
+
 def handle_tool_call(name: str, args: dict) -> dict:
     """Dispatch MCP tool invocation to shared shortvideo modules."""
     if name == "shortvideo_get_playbook":
@@ -278,10 +311,13 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "shortvideo_plan_continuity":
         ana = detect_speech_segments(args["audio_path"])
+        timed_phrases = _resolve_timed_phrases(args["audio_path"], args)
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.get("worlds"),
             target_frame_sec=float(args.get("target_frame_sec", 0.65)),
+            phrases=timed_phrases,
+            total_duration=ana["duration"],
         )
         out_plan = args.get("output_plan_path")
         if out_plan:
@@ -292,15 +328,40 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "shortvideo_scaffold_project":
         ana = detect_speech_segments(args["audio_path"])
-        cfg = build_project_scaffold(
-            args.get("line1_text", "Hook Line One"),
-            args.get("line2_text", "Hook Line Two"),
-            args["audio_path"],
-            args["scenes_dir"],
-            ana["speech_segments"],
-            watermark=args.get("watermark", DEFAULT_WATERMARK),
-            target_frame_sec=float(args.get("target_frame_sec", 0.6)),
-        )
+        timed_phrases = _resolve_timed_phrases(args["audio_path"], args)
+        plan_path = args.get("plan_path")
+        if plan_path:
+            plan_obj = load_plan_dict(Path(plan_path))
+            kfs = plan_obj.get("keyframes", [])
+            resolved_phrases = timed_phrases or plan_obj.get("aligned_phrases")
+            cfg = build_project_scaffold(
+                args.get("line1_text", "Hook Line One"),
+                args.get("line2_text", "Hook Line Two"),
+                args["audio_path"],
+                args["scenes_dir"],
+                ana["speech_segments"],
+                watermark=args.get("watermark", DEFAULT_WATERMARK),
+                target_frame_sec=float(args.get("target_frame_sec", 0.6)),
+                phrases=resolved_phrases,
+                total_duration=float(plan_obj.get("duration") or ana["duration"]),
+            )
+            if kfs and not timed_phrases:
+                cfg["scenes"] = [
+                    {"file": k["file"], "start": k["start"], "end": k["end"]}
+                    for k in kfs
+                ]
+        else:
+            cfg = build_project_scaffold(
+                args.get("line1_text", "Hook Line One"),
+                args.get("line2_text", "Hook Line Two"),
+                args["audio_path"],
+                args["scenes_dir"],
+                ana["speech_segments"],
+                watermark=args.get("watermark", DEFAULT_WATERMARK),
+                target_frame_sec=float(args.get("target_frame_sec", 0.6)),
+                phrases=timed_phrases,
+                total_duration=ana["duration"],
+            )
         out_cfg = args.get("output_config_path")
         if out_cfg:
             p = Path(out_cfg).resolve()
