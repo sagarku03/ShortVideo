@@ -112,7 +112,7 @@ shortvideo render --config project.json --output output/final.mp4
       {"text": "💀", "type": "emoji"}
     ]
   ],
-  "watermark": "@your_handle",
+  "watermark": "@SochWhatIf",
   "audio_path": "voiceover.wav",
   "scenes_dir": "scenes",
   "bgm_volume": 0.65,

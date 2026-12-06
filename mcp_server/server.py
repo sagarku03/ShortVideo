@@ -8,7 +8,7 @@ from shortvideo.audio import detect_speech_segments, tighten_pauses
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks
 from shortvideo.renderer import build_video, validate_project
-from shortvideo.templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
+from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -92,7 +92,7 @@ TOOLS = [
                 "scenes_dir": {"type": "string", "description": "Directory containing sequential 1:1 scene images."},
                 "line1_text": {"type": "string", "description": "Header line 1 text."},
                 "line2_text": {"type": "string", "description": "Header line 2 text."},
-                "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge."},
+                "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge (default @SochWhatIf)."},
                 "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.8, default 0.6)."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
@@ -298,7 +298,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["audio_path"],
             args["scenes_dir"],
             ana["speech_segments"],
-            watermark=args.get("watermark", ""),
+            watermark=args.get("watermark", DEFAULT_WATERMARK),
             target_frame_sec=float(args.get("target_frame_sec", 0.6)),
         )
         out_cfg = args.get("output_config_path")

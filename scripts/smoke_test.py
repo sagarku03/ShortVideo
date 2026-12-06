@@ -95,6 +95,8 @@ def test_mcp_stdio(
 
     pb_data = json.loads(lines[2]["result"]["content"][0]["text"])
     assert pb_data["niche_lock"]["niche"] == "What If Scenarios"
+    assert pb_data["niche_lock"]["channel_name"] == "SochWhatIf"
+    assert pb_data["niche_lock"]["default_handle"] == "@SochWhatIf"
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
@@ -193,6 +195,7 @@ def main():
             check=True,
         )
         cfg = json.loads(cfg_path.read_text())
+        assert cfg["watermark"] == "@SochWhatIf"
         assert all("motion" not in s and "overlay" not in s for s in cfg["scenes"])
         assert len(cfg["scenes"]) >= 2
         print(f"[PASS] CLI scaffold verified ({len(cfg['scenes'])} clean 0.4-0.8s frames)")

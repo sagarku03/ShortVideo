@@ -49,7 +49,12 @@ DIRECTOR_MODES = [
     },
 ]
 
+CHANNEL_NAME = "SochWhatIf"
+DEFAULT_WATERMARK = "@SochWhatIf"
+
 NICHE_LOCK = {
+    "channel_name": CHANNEL_NAME,
+    "default_handle": DEFAULT_WATERMARK,
     "niche": "What If Scenarios",
     "scope": "Strictly speculative & counterfactual 'What If' scenarios (history, science/space, earth/nature, technology, geopolitics, economy).",
     "forbidden": [
@@ -435,7 +440,7 @@ def build_project_scaffold(
     audio_path: str,
     scenes_dir: str,
     speech_segments: list[dict],
-    watermark: str = "",
+    watermark: str = DEFAULT_WATERMARK,
     target_frame_sec: float = 0.6,
 ) -> dict:
     """Create a generic project.json subdividing speech into 0.4s-0.8s clean sequential frames."""

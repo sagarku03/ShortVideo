@@ -10,8 +10,9 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 0. Strict Niche Lock: "What If Scenarios" ONLY
+## 0. Strict Niche & Channel Lock: `SochWhatIf` (`@SochWhatIf`) — "What If Scenarios" ONLY
 
+- **Official Channel Brand & Watermark:** `SochWhatIf` (`@SochWhatIf` default watermark baked into every `project.json` scaffold).
 - **100% Counterfactual / Speculative Scenarios:** Every Short & Reel explores a pure **"What If..."** question (alternate history, Earth/space physics what-ifs, technology/society what-ifs, economy/geopolitics what-ifs) step-by-step from trigger to domino fallout.
 - **ZERO Psychology, Mindset Gyan, or Life Lessons:** Never inject psychology theories, self-help advice, lifestyle preaching, motivational endings, or `"Asli zindagi mein bhi..."` moral twists. Stay **100% inside the "What If" scenario** from Scene 1 to the final frame!
 

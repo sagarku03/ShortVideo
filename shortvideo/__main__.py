@@ -10,7 +10,7 @@ from .audio import detect_speech_segments, tighten_pauses
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
 from .renderer import build_video, validate_project
-from .templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
+from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 
 
 def main():
@@ -44,7 +44,7 @@ def main():
     p_scaf.add_argument("--scenes-dir", required=True)
     p_scaf.add_argument("--line1", default="Hook Line One")
     p_scaf.add_argument("--line2", default="Hook Line Two")
-    p_scaf.add_argument("--watermark", default="")
+    p_scaf.add_argument("--watermark", default=DEFAULT_WATERMARK)
     p_scaf.add_argument("--frame-sec", type=float, default=0.6, help="Target seconds per frame (0.4-0.8)")
     p_scaf.add_argument("--out", required=True)
 
