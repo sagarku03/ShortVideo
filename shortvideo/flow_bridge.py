@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image
 
 from .templates import MASTER_STYLE_LOCK
+from .watermark import remove_corner_watermark
 
 _TS_HMS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]+)?$")
 _TS_MS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]+)?$")
@@ -57,82 +58,9 @@ def discover_timestamped_scenes(scenes_dir: Path, total_duration: float) -> list
 
 
 def clean_ai_corner_badge(im: Image.Image) -> tuple[Image.Image, bool]:
-    """Detect and cleanly patch faint pale 4-point corner sparkle watermark in bottom-right 10%."""
-    rgb = im.convert("RGB")
-    w, h = rgb.size
-    if w < 128 or h < 128:
-        return rgb, False
-    patch_sz = max(36, min(96, int(min(w, h) * 0.10)))
-    x0 = w - patch_sz
-    y0 = h - patch_sz
-    px = rgb.load()
-
-    # Sample top/left border ring of the corner patch as local background median
-    border_vals = []
-    for x in range(x0, w - 2):
-        border_vals.append(px[x, y0])
-        border_vals.append(px[x, y0 + 1])
-    for y in range(y0, h - 2):
-        border_vals.append(px[x0, y])
-        border_vals.append(px[x0 + 1, y])
-    if not border_vals:
-        return rgb, False
-
-    sorted_by_lum = sorted(border_vals, key=lambda c: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])
-    bg_rgb = sorted_by_lum[len(sorted_by_lum) // 2]
-    bg_lum = 0.299 * bg_rgb[0] + 0.587 * bg_rgb[1] + 0.114 * bg_rgb[2]
-
-    # Measure bright isolated cluster inside inner region of bottom-right corner
-    cx0 = x0 + 3
-    cy0 = y0 + 3
-    cx1 = w - 2
-    cy1 = h - 2
-
-    bright_coords = []
-    for y in range(cy0, cy1):
-        for x in range(cx0, cx1):
-            r, g, b = px[x, y]
-            lum = 0.299 * r + 0.587 * g + 0.114 * b
-            sat = max(r, g, b) - min(r, g, b)
-            # Translucent white/grey corner sparkle sits significantly brighter & low-saturation vs corner bg
-            if (lum - bg_lum) >= 18.0 and sat <= 38:
-                bright_coords.append((x, y))
-
-    area = max(1, (cx1 - cx0) * (cy1 - cy0))
-    frac = len(bright_coords) / area
-    # Reject either no badge (<2%) or real scene highlight filling the corner (>45%)
-    if frac < 0.02 or frac > 0.45:
-        return rgb, False
-
-    # Dilate mask slightly and replace using surrounding unmasked horizontal/vertical pixels + border median fallback
-    mask_set = set(bright_coords)
-    expanded = set(mask_set)
-    for bx, by in mask_set:
-        for dx in (-2, -1, 0, 1, 2):
-            for dy in (-2, -1, 0, 1, 2):
-                nx, ny = bx + dx, by + dy
-                if x0 + 1 <= nx < w and y0 + 1 <= ny < h:
-                    expanded.add((nx, ny))
-
-    out = rgb.copy()
-    opx = out.load()
-    for bx, by in sorted(expanded):
-        samples = []
-        for ox in range(bx - 1, x0 - 1, -1):
-            if (ox, by) not in expanded:
-                samples.append(px[ox, by])
-                break
-        for oy in range(by - 1, y0 - 1, -1):
-            if (bx, oy) not in expanded:
-                samples.append(px[bx, oy])
-                break
-        if not samples:
-            samples.append(bg_rgb)
-        sr = sum(c[0] for c in samples) // len(samples)
-        sg = sum(c[1] for c in samples) // len(samples)
-        sb = sum(c[2] for c in samples) // len(samples)
-        opx[bx, by] = (sr, sg, sb)
-    return out, True
+    """Detect and cleanly remove bottom-right corner AI sparkle badge via multi-scale NCC + reverse alpha."""
+    cleaned, info = remove_corner_watermark(im)
+    return cleaned, info is not None
 
 
 def _natural_sort_key(path: Path):

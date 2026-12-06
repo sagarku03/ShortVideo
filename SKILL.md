@@ -41,6 +41,7 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
 | Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
 | Sync & validate `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
+| Remove corner AI sparkle watermark (NCC + reverse alpha) | `shortvideo_sync_flow_media` (`clean_corner_badge=true`) | `shortvideo clean-wm --dir ./scenes` |
 | Scaffold clean `0.4s-0.85s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
 | Validate assets, unique cuts & pacing schema | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
 | Render clean effect-free `1080x1920` `30fps` MP4 | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |

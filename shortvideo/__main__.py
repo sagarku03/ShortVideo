@@ -17,6 +17,7 @@ from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from .watermark import batch_clean_watermarks
 
 
 def main():
@@ -105,6 +106,11 @@ def main():
     p_out = sub.add_parser("outliers", help="Rank collected niche videos by channel-median multiple")
     p_out.add_argument("--json", required=True)
     p_out.add_argument("--min", type=float, default=1.5)
+
+    p_cwm = sub.add_parser("clean-wm", help="Detect & remove corner AI sparkle watermarks in a directory via NCC + reverse alpha")
+    p_cwm.add_argument("--dir", required=True, help="Directory of PNG/JPG images")
+    p_cwm.add_argument("--threshold", type=float, default=0.55)
+    p_cwm.add_argument("--dry-run", action="store_true")
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
@@ -240,6 +246,9 @@ def main():
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "outliers":
         print(json.dumps(rank_outliers(Path(args.json).resolve(), min_multiple=args.min), indent=2, ensure_ascii=False))
+    elif args.cmd == "clean-wm":
+        res = batch_clean_watermarks(Path(args.dir).resolve(), threshold=args.threshold, dry_run=args.dry_run)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}

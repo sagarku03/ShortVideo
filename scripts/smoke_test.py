@@ -150,6 +150,7 @@ def test_mcp_stdio(
     from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
     from shortvideo.renderer import _find_caption_state, build_video, detect_h264_encoder, validate_project
     from shortvideo.sfx import build_voice_fx_filter
+    from shortvideo.watermark import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
 
     assert parse_timestamp_filename("00-02.500.png") == 2.5
     assert parse_timestamp_filename("01-15.250.png") == 75.25
@@ -164,11 +165,42 @@ def test_mcp_stdio(
     ts_scenes = discover_timestamped_scenes(ts_dir, 1.5)
     assert len(ts_scenes) == 3 and ts_scenes[1]["start"] == 0.55 and ts_scenes[2]["end"] == 1.5
 
-    # Corner badge cleaner test: draw pale star in bottom-right corner on dark bg and verify removal
+    # Corner watermark remover test: translucent bottom-right astroid sparkle unblend + clean gradient false-positive rejection
     badge_im = Image.new("RGB", (256, 256), (35, 50, 70))
-    ImageDraw.Draw(badge_im).polygon([(238, 224), (242, 234), (252, 238), (242, 242), (238, 252), (234, 242), (224, 238), (234, 234)], fill=(210, 210, 210))
+    wm_sz = 32
+    wm_alpha = generate_sparkle_alpha(wm_sz)
+    wm_px = badge_im.load()
+    for dy in range(wm_sz):
+        for dx in range(wm_sz):
+            al = wm_alpha[dy * wm_sz + dx] * 0.35
+            if al > 0.0:
+                r0, g0, b0 = wm_px[210 + dx, 210 + dy]
+                wm_px[210 + dx, 210 + dy] = (
+                    int(round((1.0 - al) * r0 + al * 255)),
+                    int(round((1.0 - al) * g0 + al * 255)),
+                    int(round((1.0 - al) * b0 + al * 255)),
+                )
     cleaned_im, did_clean = clean_ai_corner_badge(badge_im)
-    assert did_clean and cleaned_im.getpixel((238, 238))[0] < 90
+    assert did_clean and cleaned_im.getpixel((226, 226))[0] < 55
+    _, wm_info = remove_corner_watermark(badge_im)
+    assert wm_info is not None and wm_info["ncc"] >= 0.85
+
+    clean_grad = Image.new("RGB", (256, 256), (40, 80, 120))
+    gpx = clean_grad.load()
+    for yy in range(256):
+        for xx in range(256):
+            gpx[xx, yy] = (40 + xx // 3, 80 + yy // 4, 120)
+    _, grad_hit = remove_corner_watermark(clean_grad)
+    assert grad_hit is None, f"False positive on clean gradient: {grad_hit}"
+
+    wm_dir = cfg_path.parent / "wm_batch"
+    wm_dir.mkdir(parents=True, exist_ok=True)
+    badge_im.save(wm_dir / "badged.png")
+    clean_grad.save(wm_dir / "clean.png")
+    dry_res = batch_clean_watermarks(wm_dir, dry_run=True)
+    assert dry_res["scanned"] == 2 and dry_res["cleaned_count"] == 1 and dry_res["dry_run"] is True
+    real_res = batch_clean_watermarks(wm_dir, dry_run=False)
+    assert real_res["cleaned_count"] == 1 and Image.open(wm_dir / "badged.png").getpixel((226, 226))[0] < 55
 
     # Download gap + expected_count rejection test
     gap_dir = cfg_path.parent / "gap_flow"
