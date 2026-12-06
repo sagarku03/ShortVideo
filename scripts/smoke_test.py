@@ -58,8 +58,8 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_get_playbook", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5, "script_text": "First spoken clause happens now. Second visual beat follows right after."}}},
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}]}}},
-        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}, {"handle": "pilot", "description": "airline pilot", "kind": "character"}, {"handle": "comic_ink", "description": "bold black outline palette", "kind": "style"}]}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1, "expected_count": 2, "clean_corner_badge": True}}},
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Aur isliye aaj bhi sab poochhte hain ki"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_lint_packaging", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
         {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
@@ -109,11 +109,16 @@ def test_mcp_stdio(
 
     assert not lines[4]["result"]["isError"], lines[4]
     fjob = json.loads(lines[4]["result"]["content"][0]["text"])
-    assert fjob["frame_count"] >= 2 and len(fjob["anchor_job"]["prompts"]) == 1
+    assert fjob["frame_count"] >= 2 and len(fjob["anchor_job"]["prompts"]) == 3
+    assert fjob["anchors_by_kind"]["subject"] == ["hero", "pilot"]
+    assert fjob["anchors_by_kind"]["style"] == ["comic_ink"]
+    # Verify per-beat reference isolation excludes unrelated anchors
+    assert all("pilot" in fm["forbidden_refs"] for fm in fjob["frame_map"])
 
     assert not lines[5]["result"]["isError"], lines[5]
     fsync = json.loads(lines[5]["result"]["content"][0]["text"])
     assert fsync["synced_count"] == 2 and fsync["flow_dir_clean"]
+    assert "cleaned_corner_badges" in fsync
 
     assert not lines[6]["result"]["isError"], lines[6]
     hooks_data = json.loads(lines[6]["result"]["content"][0]["text"])
@@ -141,8 +146,57 @@ def test_mcp_stdio(
     assert not lines[11]["result"]["isError"], lines[11]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
 
-    # Regression check: repeated scene filenames, identical image bytes, and audio-visual sync violations
-    from shortvideo.renderer import _find_caption_state, build_video, validate_project
+    # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + corner badge
+    from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
+    from shortvideo.renderer import _find_caption_state, build_video, detect_h264_encoder, validate_project
+    from shortvideo.sfx import build_voice_fx_filter
+
+    assert parse_timestamp_filename("00-02.500.png") == 2.5
+    assert parse_timestamp_filename("01-15.250.png") == 75.25
+    assert parse_timestamp_filename("00-03.png") == 3.0
+    assert build_voice_fx_filter("clarity").startswith("equalizer=f=3200")
+    assert detect_h264_encoder("auto") in ("libx264", "h264_mediacodec", "h264_nvenc", "h264_qsv", "h264_amf")
+
+    ts_dir = cfg_path.parent / "ts_scenes"
+    ts_dir.mkdir(parents=True, exist_ok=True)
+    for ts_name in ("00-00.000.png", "00-00.550.png", "00-01.100.png"):
+        Image.new("RGB", (512, 512), (90, 140, 190)).save(ts_dir / ts_name)
+    ts_scenes = discover_timestamped_scenes(ts_dir, 1.5)
+    assert len(ts_scenes) == 3 and ts_scenes[1]["start"] == 0.55 and ts_scenes[2]["end"] == 1.5
+
+    # Corner badge cleaner test: draw pale star in bottom-right corner on dark bg and verify removal
+    badge_im = Image.new("RGB", (256, 256), (35, 50, 70))
+    ImageDraw.Draw(badge_im).polygon([(238, 224), (242, 234), (252, 238), (242, 242), (238, 252), (234, 242), (224, 238), (234, 234)], fill=(210, 210, 210))
+    cleaned_im, did_clean = clean_ai_corner_badge(badge_im)
+    assert did_clean and cleaned_im.getpixel((238, 238))[0] < 90
+
+    # Download gap + expected_count rejection test
+    gap_dir = cfg_path.parent / "gap_flow"
+    gap_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (512, 512), (20, 40, 80)).save(gap_dir / "01_scene.png")
+    Image.new("RGB", (512, 512), (30, 50, 90)).save(gap_dir / "03_scene.png")
+    try:
+        sync_flow_media(cfg_path.parent / "gap_dst", flow_dir=gap_dir, expected_count=3)
+        raise AssertionError("sync_flow_media must fail when expected_count differs")
+    except ValueError:
+        pass
+    gap_res = sync_flow_media(cfg_path.parent / "gap_dst", flow_dir=gap_dir)
+    assert any("numbering gap" in w for w in gap_res["warnings"]), gap_res
+
+    # Test auto_sfx + voice_fx + duck_bgm full render path
+    fx_cfg = json.loads(cfg_path.read_text())
+    fx_cfg["voice_fx"] = "clarity"
+    fx_cfg["auto_sfx"] = True
+    fx_cfg["duck_bgm"] = True
+    fx_cfg["clean_ai_corner_badge"] = True
+    fx_cfg["phrases"][0]["text"] = "Really now?"
+    fx_cfg["phrases"][1]["text"] = "Shocking twist!"
+    fx_cfg_path = cfg_path.parent / "fx_project.json"
+    fx_cfg_path.write_text(json.dumps(fx_cfg, indent=2), encoding="utf-8")
+    fx_res = build_video(fx_cfg_path, cfg_path.parent / "fx_out.mp4")
+    assert fx_res["voice_fx"] == "clarity" and fx_res["duck_bgm"] is True and fx_res["sfx_count"] >= 1
+    assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
+
     tight_chunks = [
         (0.00, 0.50, [("First", 0.00, 0.25), ("line", 0.25, 0.50)]),
         (0.51, 1.00, [("Second", 0.51, 0.75), ("line", 0.75, 1.00)]),

@@ -7,12 +7,14 @@ import math
 import re
 import subprocess
 import tempfile
+import time
 import wave
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from .audio import get_duration
+from .sfx import build_voice_fx_filter, resolve_sfx_clips
 
 W, H = 1080, 1920
 FPS = 30
@@ -292,9 +294,61 @@ def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeT
         _render_caption_group(frame, chunks[c_idx][2], active_idx, sub_font)
 
 
-def load_scene_images(scenes, scenes_dir: Path):
+_HW_ENCODER_CANDIDATES = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mediacodec")
+_ENCODER_PROBE_CACHE: dict[str, str] = {}
+
+
+def detect_h264_encoder(preferred: str = "auto") -> str:
+    """Detect fastest working H.264 encoder (probing hardware encoders and falling back safely to libx264)."""
+    req = str(preferred or "auto").strip().lower()
+    if req in ("libx264", "cpu"):
+        return "libx264"
+    if req != "auto":
+        return req
+    if "auto" in _ENCODER_PROBE_CACHE:
+        return _ENCODER_PROBE_CACHE["auto"]
+
+    try:
+        listed = subprocess.check_output(["ffmpeg", "-hide_banner", "-encoders"], text=True, stderr=subprocess.DEVNULL)
+    except Exception:
+        _ENCODER_PROBE_CACHE["auto"] = "libx264"
+        return "libx264"
+
+    for enc in _HW_ENCODER_CANDIDATES:
+        if enc not in listed:
+            continue
+        probe = subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=black:s=128x128:d=0.1:r=30", "-c:v", enc, "-pix_fmt", "yuv420p", "-f", "null", "-"],
+            capture_output=True,
+            check=False,
+        )
+        if probe.returncode == 0:
+            _ENCODER_PROBE_CACHE["auto"] = enc
+            return enc
+
+    _ENCODER_PROBE_CACHE["auto"] = "libx264"
+    return "libx264"
+
+
+def _encoder_args(encoder: str, preset: str, crf: int) -> list[str]:
+    """Build encoder-specific FFmpeg video quality arguments."""
+    if encoder == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf), "-pix_fmt", "yuv420p"]
+    if encoder == "h264_qsv":
+        return ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", str(crf), "-pix_fmt", "yuv420p"]
+    if encoder == "h264_amf":
+        return ["-c:v", "h264_amf", "-quality", "balanced", "-pix_fmt", "yuv420p"]
+    if encoder == "h264_mediacodec":
+        return ["-c:v", "h264_mediacodec", "-b:v", "8M", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+
+
+def load_scene_images(scenes, scenes_dir: Path, clean_corner_badge: bool = False):
     """Preload each 1:1 scene image full-frame at exact 1080x1080 (zero zoom, zero distortion)."""
+    from .flow_bridge import clean_ai_corner_badge
+
     cache = {}
+    cleaned_count = 0
     for sc in scenes:
         fname = sc["file"]
         if fname in cache:
@@ -303,6 +357,10 @@ def load_scene_images(scenes, scenes_dir: Path):
         if not p.exists():
             raise FileNotFoundError(f"Missing scene image: {p}")
         im = Image.open(p).convert("RGB")
+        if clean_corner_badge:
+            im, did_clean = clean_ai_corner_badge(im)
+            if did_clean:
+                cleaned_count += 1
         iw, ih = im.size
         if iw != ih:
             side = min(iw, ih)
@@ -565,8 +623,99 @@ def validate_project(config_path: Path) -> dict:
     }
 
 
+def _pipe_silent_video(
+    encoder: str,
+    preset: str,
+    crf: int,
+    temp_video: Path,
+    total_frames: int,
+    active_scenes,
+    base_tpl: Image.Image,
+    scene_cache: dict,
+    chunks,
+    sub_font: ImageFont.FreeTypeFont,
+):
+    """Pipe rendered frames cleanly into FFmpeg silent video stream."""
+    ffmpeg_cmd = [
+        "ffmpeg",
+        "-y",
+        "-f", "rawvideo",
+        "-vcodec", "rawvideo",
+        "-pix_fmt", "rgb24",
+        "-s", f"{W}x{H}",
+        "-r", str(FPS),
+        "-i", "-",
+        *_encoder_args(encoder, preset, crf),
+        str(temp_video),
+    ]
+    proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    # Bounded LRU state cache (<= 4 frames ~= 24 MB RAM) skips redundant PIL draws across identical frames
+    frame_cache: OrderedDict[tuple, bytes] = OrderedDict()
+    scene_idx = 0
+    chunk_ptr = 0
+    broken_pipe = False
+    for f_idx in range(total_frames):
+        t = f_idx / FPS
+        while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
+            scene_idx += 1
+
+        sc_file = active_scenes[scene_idx]["file"]
+        chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
+        state_key = (sc_file, c_idx, w_idx)
+
+        raw = frame_cache.get(state_key)
+        if raw is None:
+            canvas = base_tpl.copy()
+            canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
+            if c_idx is not None:
+                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
+            raw = canvas.tobytes()
+            frame_cache[state_key] = raw
+            if len(frame_cache) > 4:
+                frame_cache.popitem(last=False)
+        else:
+            frame_cache.move_to_end(state_key)
+
+        try:
+            proc.stdin.write(raw)
+        except BrokenPipeError:
+            broken_pipe = True
+            break
+
+    try:
+        proc.stdin.close()
+    except Exception:
+        pass
+    err_txt = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
+    rc = proc.wait()
+    if rc != 0 or broken_pipe:
+        raise RuntimeError(f"ffmpeg silent video render ({encoder}) failed: {err_txt[-300:]}")
+
+
+def _run_ffmpeg_with_progress(cmd: list[str], total_sec: float) -> float:
+    """Execute FFmpeg command with -progress pipe:1 parsing and return final elapsed out_time."""
+    prog_cmd = [cmd[0], "-progress", "pipe:1", "-nostats", *cmd[1:]]
+    proc = subprocess.Popen(prog_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    last_sec = 0.0
+    if proc.stdout:
+        for line in proc.stdout:
+            if line.startswith("out_time_us="):
+                try:
+                    us = float(line.split("=", 1)[1].strip())
+                    last_sec = min(total_sec, max(last_sec, us / 1e6))
+                except ValueError:
+                    pass
+    err_txt = proc.stderr.read() if proc.stderr else ""
+    rc = proc.wait()
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, prog_cmd, output="", stderr=err_txt)
+    return round(last_sec, 3)
+
+
 def build_video(config_path: Path, output_path: Path, max_duration: float | None = None) -> dict:
-    """Render a clean, effect-free sequential 9:16 MP4 from project.json."""
+    """Render a clean, effect-free sequential 9:16 MP4 with Voice EQ, ducking, and optional timed SFX."""
+    t_start = time.monotonic()
     check = validate_project(config_path)
     if not check["valid"]:
         raise ValueError(f"Invalid project config: {check['errors']}")
@@ -601,8 +750,14 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
     watermark = cfg.get("watermark", "").strip()
     act_switches = cfg.get("act_switches")
     seamless_loop = bool(cfg.get("seamless_loop", True))
+    clean_corner = bool(cfg.get("clean_ai_corner_badge", False))
+    duck_bgm = bool(cfg.get("duck_bgm", True))
+    voice_fx_spec = cfg.get("voice_fx", "none")
+    voice_fx_filter = build_voice_fx_filter(voice_fx_spec)
     crf = int(cfg.get("crf", 22))
     preset = str(cfg.get("preset", "veryfast"))
+    requested_enc = str(cfg.get("encoder", "auto"))
+    encoder_used = detect_h264_encoder(requested_enc)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -620,7 +775,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             generate_clean_bgm_wav(bgm_wav, duration, act_switches, seamless_loop=seamless_loop)
             bgm_source = bgm_wav
 
-        scene_cache = load_scene_images(active_scenes, scenes_dir)
+        scene_cache = load_scene_images(active_scenes, scenes_dir, clean_corner_badge=clean_corner)
         if watermark:
             for fname, sq in scene_cache.items():
                 wd = ImageDraw.Draw(sq)
@@ -634,66 +789,70 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
         chunks = build_word_chunks(phrases)
 
         total_frames = int(round(duration * FPS))
-        ffmpeg_cmd = [
-            "ffmpeg",
-            "-y",
-            "-f", "rawvideo",
-            "-vcodec", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-s", f"{W}x{H}",
-            "-r", str(FPS),
-            "-i", "-",
-            "-c:v", "libx264",
-            "-preset", preset,
-            "-crf", str(crf),
-            "-pix_fmt", "yuv420p",
-            str(temp_video),
-        ]
-        proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE)
-
-        # Bounded LRU state cache (<= 4 frames ~= 24 MB RAM) skips redundant PIL draws across identical frames
-        frame_cache: OrderedDict[tuple, bytes] = OrderedDict()
-        scene_idx = 0
-        chunk_ptr = 0
-        for f_idx in range(total_frames):
-            t = f_idx / FPS
-            while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
-                scene_idx += 1
-
-            sc_file = active_scenes[scene_idx]["file"]
-            chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
-            state_key = (sc_file, c_idx, w_idx)
-
-            raw = frame_cache.get(state_key)
-            if raw is None:
-                canvas = base_tpl.copy()
-                canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
-                if c_idx is not None:
-                    _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
-                raw = canvas.tobytes()
-                frame_cache[state_key] = raw
-                if len(frame_cache) > 4:
-                    frame_cache.popitem(last=False)
-            else:
-                frame_cache.move_to_end(state_key)
-
-            proc.stdin.write(raw)
-
-        proc.stdin.close()
-        if proc.wait() != 0:
-            raise RuntimeError("ffmpeg silent video render failed")
+        try:
+            _pipe_silent_video(
+                encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+            )
+        except RuntimeError:
+            if encoder_used == "libx264":
+                raise
+            encoder_used = "libx264"
+            _pipe_silent_video(
+                encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+            )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
+        sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
+
+        vo_filters = ["volume=1.20", "aresample=44100:async=1"]
+        if voice_fx_filter:
+            vo_filters.append(voice_fx_filter)
+        fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]
+
+        if duck_bgm:
+            fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
+            fc_parts.append(f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed_raw]")
+            fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=25:release=260[bed]")
+            vo_label = "vo_mix"
+        else:
+            fc_parts.append(f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed]")
+            vo_label = "vo_raw"
+
+        mix_inputs = [f"[{vo_label}]", "[bed]"]
+        extra_inputs: list[str] = []
+        for s_idx, sfx in enumerate(sfx_clips):
+            inp_idx = 3 + s_idx
+            extra_inputs.extend(["-i", sfx["path"]])
+            s_chain = []
+            if sfx["offset"] > 0 or sfx["duration"] is not None:
+                trim_args = [f"start={sfx['offset']:.3f}"]
+                if sfx["duration"] is not None:
+                    trim_args.append(f"duration={sfx['duration']:.3f}")
+                s_chain.append("atrim=" + ":".join(trim_args))
+                s_chain.append("asetpts=PTS-STARTPTS")
+            if sfx["fade_in"] > 0:
+                s_chain.append(f"afade=t=in:st=0:d={sfx['fade_in']:.3f}")
+            delay_ms = int(round(sfx["at"] * 1000))
+            s_chain.extend([f"volume={sfx['volume']:.3f}", "aresample=44100", f"adelay={delay_ms}|{delay_ms}"])
+            fc_parts.append(f"[{inp_idx}:a]{','.join(s_chain)}[sfx{s_idx}]")
+            mix_inputs.append(f"[sfx{s_idx}]")
+
+        fc_parts.append(
+            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:inputs_weight=1:normalize=0:duration=first:dropout_transition=0,"
+            f"loudnorm=I=-16:TP=-1.5:LRA=7[aout]"
+        )
+
+        # Compatibility fix: amix does not accept inputs_weight in all ffmpeg builds; omit weights when uniform
+        fc_str = ";".join(fc_parts).replace(":inputs_weight=1", "")
         mix_cmd = [
             "ffmpeg",
             "-y",
             "-i", str(temp_video),
             "-i", str(audio_path),
             "-i", str(bgm_source),
+            *extra_inputs,
             "-filter_complex",
-            f"[1:a]volume=1.20,aresample=44100:async=1[vo];"
-            f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed];"
-            f"[vo][bed]amix=inputs=2:duration=first:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=7[aout]",
+            fc_str,
             "-map", "0:v",
             "-map", "[aout]",
             "-c:v", "copy",
@@ -702,7 +861,7 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
             "-t", f"{total_frames / FPS:.3f}",
             str(output_path),
         ]
-        subprocess.run(mix_cmd, check=True)
+        _run_ffmpeg_with_progress(mix_cmd, duration)
 
     return {
         "output_path": str(output_path),
@@ -710,4 +869,9 @@ def build_video(config_path: Path, output_path: Path, max_duration: float | None
         "resolution": f"{W}x{H}",
         "fps": FPS,
         "frames": total_frames,
+        "encoder_used": encoder_used,
+        "voice_fx": voice_fx_spec if voice_fx_filter else "none",
+        "duck_bgm": duck_bgm,
+        "sfx_count": len(sfx_clips),
+        "render_sec": round(time.monotonic() - t_start, 2),
     }

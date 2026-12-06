@@ -85,6 +85,10 @@ TOOLS = [
                     "description": "Optional list of ordered spoken strings or pre-timed {start, end, text} objects to lock cuts cleanly to spoken sentences.",
                 },
                 "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or Whisper/Cartesia .json transcript for exact phrase timestamps."},
+                "anchors": {
+                    "type": "array",
+                    "description": "Optional 3-bucket anchor specs ({handle, description, kind: character|prop|subject|scene|style}) for per-beat reference routing.",
+                },
                 "output_plan_path": {"type": "string", "description": "Optional path to save continuity_plan.json."},
             },
             "required": ["audio_path"],
@@ -110,6 +114,10 @@ TOOLS = [
                 "script_text": {"type": "string", "description": "Optional voiceover script text to align directly to audio captions and scene cuts."},
                 "phrases": {"type": "array", "description": "Optional ordered spoken strings or {start, end, text} phrase dicts."},
                 "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or transcript .json path for exact spoken timestamps."},
+                "voice_fx": {"description": "Voice EQ preset ('clarity', 'compress', 'bass', 'radio', 'none') or {effect, strength}. Default 'clarity'."},
+                "auto_sfx": {"type": "boolean", "description": "Auto-place subtle procedural micro-SFX on '?'/'!'/act switches (default false)."},
+                "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
+                "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -165,7 +173,7 @@ TOOLS = [
                         "properties": {
                             "handle": {"type": "string"},
                             "description": {"type": "string"},
-                            "kind": {"type": "string", "enum": ["character", "prop"]},
+                            "kind": {"type": "string", "enum": ["character", "prop", "subject", "scene", "style"]},
                         },
                         "required": ["handle", "description"],
                     },
@@ -193,6 +201,8 @@ TOOLS = [
                 "order_indices": {"type": "array", "items": {"type": "integer"}, "description": "Optional 0-based permutation order."},
                 "archive_dir": {"type": "string", "description": "Optional backup directory to move processed Flow downloads."},
                 "clear_flow_dir": {"type": "boolean", "description": "Remove processed files from flow_dir after syncing (default true)."},
+                "expected_count": {"type": "integer", "description": "Optional strict count guard aborting sync if any download was skipped/missing."},
+                "clean_corner_badge": {"type": "boolean", "description": "Detect & cleanly blend faint pale bottom-right AI corner sparkle badge (default false)."},
             },
             "required": ["scenes_dir"],
             "additionalProperties": False,
@@ -318,6 +328,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             target_frame_sec=float(args.get("target_frame_sec", 0.65)),
             phrases=timed_phrases,
             total_duration=ana["duration"],
+            anchors=args.get("anchors"),
         )
         out_plan = args.get("output_plan_path")
         if out_plan:
@@ -344,6 +355,10 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 target_frame_sec=float(args.get("target_frame_sec", 0.6)),
                 phrases=resolved_phrases,
                 total_duration=float(plan_obj.get("duration") or ana["duration"]),
+                voice_fx=args.get("voice_fx", "clarity"),
+                auto_sfx=bool(args.get("auto_sfx", False)),
+                duck_bgm=bool(args.get("duck_bgm", True)),
+                encoder=str(args.get("encoder", "auto")),
             )
             if kfs and not timed_phrases:
                 cfg["scenes"] = [
@@ -361,6 +376,10 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 target_frame_sec=float(args.get("target_frame_sec", 0.6)),
                 phrases=timed_phrases,
                 total_duration=ana["duration"],
+                voice_fx=args.get("voice_fx", "clarity"),
+                auto_sfx=bool(args.get("auto_sfx", False)),
+                duck_bgm=bool(args.get("duck_bgm", True)),
+                encoder=str(args.get("encoder", "auto")),
             )
         out_cfg = args.get("output_config_path")
         if out_cfg:
@@ -408,6 +427,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
             order_indices=args.get("order_indices"),
             archive_dir=Path(args["archive_dir"]) if args.get("archive_dir") else None,
             clear_flow_dir=bool(args.get("clear_flow_dir", True)),
+            expected_count=int(args["expected_count"]) if args.get("expected_count") is not None else None,
+            clean_corner_badge=bool(args.get("clean_corner_badge", False)),
         )
 
     if name == "shortvideo_score_hooks":

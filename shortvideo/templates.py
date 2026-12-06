@@ -1,5 +1,8 @@
 """Playbook constants, film-director visual planner, 360-degree camera grammar, and project scaffolding."""
 
+import re
+from pathlib import Path
+
 MASTER_STYLE_LOCK = (
     "Clean 2D flat cartoon comic illustration style, bold uniform black ink outlines, "
     "cozy flat cel-shading, consistent topic color palette, minimalist cartoon characters "
@@ -390,14 +393,29 @@ def build_continuity_plan(
     target_frame_sec: float = 0.65,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
+    anchors: list[dict] | None = None,
 ) -> dict:
-    """Create a phrase-locked film-director 'What If Scenarios' shot list combining 5 modes, <=35% hero-prop cap, and 360° camera rotation."""
+    """Create a phrase-locked film-director 'What If Scenarios' shot list combining 5 modes, 3-bucket refs, and 360° camera rotation."""
     resolved_duration, slots, aligned_phrases = _subdivide_speech_spans(
         speech_segments,
         target_frame_sec=target_frame_sec,
         phrases=phrases,
         total_duration=total_duration,
     )
+    subject_handles = []
+    prop_handles = []
+    style_handles = []
+    for item in anchors or []:
+        h = str(item.get("handle", "")).strip().lstrip("@")
+        k = str(item.get("kind", "character")).strip().lower()
+        if not h:
+            continue
+        if k == "prop":
+            prop_handles.append(h)
+        elif k == "style":
+            style_handles.append(h)
+        elif k in ("character", "subject"):
+            subject_handles.append(h)
     world_names = [w.strip() for w in (worlds or []) if w and w.strip()]
     if not world_names:
         world_names = [
@@ -464,6 +482,18 @@ def build_continuity_plan(
             else None
         )
 
+        spoken_lower = f"{slot['spoken_phrase']} {slot['spoken_text']}".lower()
+        active_subs = [h for h in subject_handles if re.search(rf"\b{re.escape(h.lower())}\b", spoken_lower)]
+        if include_prop and prop_handles:
+            active_subs.extend(h for h in prop_handles if h not in active_subs)
+        all_sub_pool = subject_handles + prop_handles
+        forb_subs = [h for h in all_sub_pool if h not in active_subs]
+        ref_lock_note = ""
+        if active_subs or forb_subs:
+            allowed_str = ", ".join(f"@{h}" for h in (active_subs + style_handles)) or "none"
+            forb_str = ", ".join(f"@{h}" for h in forb_subs) or "none"
+            ref_lock_note = f" ALLOWED REFS: [{allowed_str}] | FORBIDDEN IN THIS BEAT: [{forb_str}]."
+
         keyframes.append({
             "file": slot["file"],
             "start": slot["start"],
@@ -475,6 +505,9 @@ def build_continuity_plan(
             "director_intent": intent_name,
             "subject_focus": mode_meta["subject_focus"],
             "include_hero_prop": include_prop,
+            "subject_refs": active_subs,
+            "style_refs": list(style_handles),
+            "forbidden_refs": forb_subs,
             "prop_rule": prop_directive,
             "shot_type": ladder["shot"],
             "shot_size": ladder["shot_size"],
@@ -482,13 +515,13 @@ def build_continuity_plan(
             "in_art_cue": "none" if is_world_entry else ladder["in_art_cue"],
             "camera_direction": ladder["camera"],
             "visual_refs_rule": (
-                "Attach @character anchor sheets ONLY (include @prop ONLY when include_hero_prop is true; NEVER pass a static room photo)."
+                "Attach ONLY active subject_refs + style_refs; strictly exclude forbidden_refs and static room photos."
             ),
             "carryover_motif": carryover,
             "prompt_guidance": (
                 f"[SPOKEN NOW ({slot['start']:.2f}s-{slot['end']:.2f}s): \"{slot['spoken_text']}\" | "
                 f"FULL PHRASE: \"{slot['spoken_phrase']}\"] "
-                f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}] "
+                f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}]{ref_lock_note} "
                 f"AUDIO-VISUAL SYNC LOCK: Illustrate ONLY the exact physical action/concept spoken right now in SPOKEN NOW "
                 f"(never introduce vehicles, locations, or props from earlier or future phrases). "
                 f"World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
@@ -533,17 +566,28 @@ def build_project_scaffold(
     target_frame_sec: float = 0.6,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
+    voice_fx: str | dict | None = "clarity",
+    auto_sfx: bool = False,
+    duck_bgm: bool = True,
+    encoder: str = "auto",
 ) -> dict:
-    """Create a phrase-locked project.json subdividing speech into 0.4s-0.8s clean sequential frames."""
+    """Create a phrase-locked project.json supporting MM-SS.mmm filename timestamps, Voice EQ, ducking, and auto SFX."""
     resolved_duration, slots, out_phrases = _subdivide_speech_spans(
         speech_segments,
         target_frame_sec=target_frame_sec,
         phrases=phrases,
         total_duration=total_duration,
     )
-    scenes = [{"file": s["file"], "start": s["start"], "end": s["end"]} for s in slots]
 
-    return {
+    from .flow_bridge import discover_timestamped_scenes
+
+    stamped_scenes = discover_timestamped_scenes(Path(scenes_dir), resolved_duration)
+    if stamped_scenes and not phrases:
+        scenes = stamped_scenes
+    else:
+        scenes = [{"file": s["file"], "start": s["start"], "end": s["end"]} for s in slots]
+
+    cfg = {
         "title_lines": [
             [{"text": line1_text, "color": "WHITE"}],
             [{"text": line2_text, "color": "YELLOW"}],
@@ -554,7 +598,12 @@ def build_project_scaffold(
         "duration": resolved_duration,
         "act_switches": [round(resolved_duration * 0.45, 2), round(resolved_duration * 0.73, 2)],
         "bgm_volume": 0.65,
+        "duck_bgm": bool(duck_bgm),
+        "voice_fx": voice_fx or "none",
+        "auto_sfx": bool(auto_sfx),
+        "encoder": str(encoder or "auto"),
         "seamless_loop": True,
         "scenes": scenes,
         "phrases": out_phrases,
     }
+    return cfg
