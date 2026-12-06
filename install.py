@@ -113,6 +113,8 @@ def register_mcp_configs(python_bin: Path):
 
     candidates = [
         home / ".gemini" / "antigravity-cli" / "mcp_config.json",
+        home / ".gemini" / "antigravity" / "mcp_config.json",
+        home / ".gemini" / "config" / "mcp_config.json",
         home / ".claude.json",
         home / ".gemini" / "settings.json",
     ]
