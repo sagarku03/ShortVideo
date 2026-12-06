@@ -1,6 +1,6 @@
 {
   "name": "shortvideo",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "Universal 9:16 2D Comic Storytelling Short/Reel producer (MCP server + agent skill + FFmpeg/Pillow renderer).",
   "skills": "./.agents/skills/shortvideo",
   "mcpServers": {
