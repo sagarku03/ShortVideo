@@ -15,16 +15,20 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 9 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 13 tools:
   - `shortvideo_get_playbook`
+  - `shortvideo_score_hooks` *(21 EN/Hinglish hook formulas + 5-property scorer)*
+  - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity`
   - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
   - `shortvideo_sync_flow_media` *(Auto-validate, reorder & sync `~/flow-media` -> `scenes/`)*
   - `shortvideo_scaffold_project`
-  - `shortvideo_validate_project`
+  - `shortvideo_validate_project` *(Strictly enforces 100% unique non-repeated scene images per cut)*
   - `shortvideo_render_video`
+  - `shortvideo_analyze_retention` *(YouTube Studio CSV Hook Leak / Cliff / Slide diagnostics)*
+  - `shortvideo_rank_outliers` *(Channel-median outlier tracker & formula classifier)*
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`

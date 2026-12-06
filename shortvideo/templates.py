@@ -200,6 +200,13 @@ PLAYBOOK = {
         "Keep subtle clean background music under clear voiceover (normalized to -16 LUFS).",
         "Enable platform AI disclosure labels (YouTube Altered Content / Meta AI Info) when publishing.",
     ],
+    "packaging_and_seo_rules": [
+        "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_hooks before recording.",
+        "Lint Video Title + Top Header together via shortvideo_lint_packaging so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
+        "Put the primary search keyword phrase cleanly inside the first 2 lines of the YouTube/Reel description; keep tags focused and <=15 disambiguation terms.",
+        "Post-publish: inspect retention exports with shortvideo_analyze_retention and niche winners with shortvideo_rank_outliers to iterate hooks.",
+    ],
+    "hook_formulas_count": 21,
     "master_style_lock": MASTER_STYLE_LOCK,
     "continuity_prompt_suffix": CONTINUITY_PROMPT_SUFFIX,
     "supported_emojis": ["⚡", "💀", "🔥", "💡", "⚠️", "👊", "🧠", "✅", "❌"],

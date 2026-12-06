@@ -42,8 +42,17 @@ def make_test_assets(tmp: Path):
     return scenes_dir, wav_path
 
 
-def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Path, synced_dir: Path, out_mp4: Path):
-    """Verify MCP JSON-RPC initialize, tools/list, playbook, plan, flow bridge, validate, and render."""
+def test_mcp_stdio(
+    cfg_path: Path,
+    wav_path: Path,
+    plan_path: Path,
+    flow_dir: Path,
+    synced_dir: Path,
+    retention_csv: Path,
+    outliers_json: Path,
+    out_mp4: Path,
+):
+    """Verify MCP JSON-RPC initialize, 13 tools/list, playbook, growth tools, plan, flow bridge, validate, and render."""
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
@@ -51,8 +60,12 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Pa
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5}}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}]}}},
         {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1}}},
-        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"]}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_lint_packaging", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outliers", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -64,12 +77,21 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Pa
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 8, f"Expected 8 MCP responses, got {len(lines)}"
+    assert len(lines) == 12, f"Expected 12 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert "shortvideo_plan_continuity" in tool_names
-    assert "shortvideo_prepare_flow_job" in tool_names
-    assert "shortvideo_sync_flow_media" in tool_names
-    assert "shortvideo_render_video" in tool_names
+    assert len(tool_names) == 13, f"Expected 13 tools, got {len(tool_names)}: {tool_names}"
+    for req_name in (
+        "shortvideo_score_hooks",
+        "shortvideo_lint_packaging",
+        "shortvideo_analyze_retention",
+        "shortvideo_rank_outliers",
+        "shortvideo_plan_continuity",
+        "shortvideo_prepare_flow_job",
+        "shortvideo_sync_flow_media",
+        "shortvideo_render_video",
+    ):
+        assert req_name in tool_names, f"Missing tool: {req_name}"
+
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
@@ -77,17 +99,37 @@ def test_mcp_stdio(cfg_path: Path, wav_path: Path, plan_path: Path, flow_dir: Pa
     assert plan_data["director_summary"]["hero_prop_ratio"] <= 0.45
     shots = [k["shot_type"] for k in plan_data["keyframes"]]
     assert all(shots[i] != shots[i - 1] for i in range(1, len(shots))), f"Repeated adjacent shot_type: {shots}"
+
     assert not lines[4]["result"]["isError"], lines[4]
     fjob = json.loads(lines[4]["result"]["content"][0]["text"])
     assert fjob["frame_count"] >= 2 and len(fjob["anchor_job"]["prompts"]) == 1
+
     assert not lines[5]["result"]["isError"], lines[5]
     fsync = json.loads(lines[5]["result"]["content"][0]["text"])
     assert fsync["synced_count"] == 2 and fsync["flow_dir_clean"]
+
     assert not lines[6]["result"]["isError"], lines[6]
-    val_data = json.loads(lines[6]["result"]["content"][0]["text"])
+    hooks_data = json.loads(lines[6]["result"]["content"][0]["text"])
+    assert hooks_data["count"] == 2 and hooks_data["winner"]["verdict"] > hooks_data["ranked"][1]["verdict"]
+
+    assert not lines[7]["result"]["isError"], lines[7]
+    pkg_data = json.loads(lines[7]["result"]["content"][0]["text"])
+    assert pkg_data["score"] > 0 and pkg_data["chars"] == len("Why 1849 Changed India Forever?")
+
+    assert not lines[8]["result"]["isError"], lines[8]
+    ret_data = json.loads(lines[8]["result"]["content"][0]["text"])
+    assert ret_data["points"] == 10 and ret_data["cliffs"]
+
+    assert not lines[9]["result"]["isError"], lines[9]
+    out_data = json.loads(lines[9]["result"]["content"][0]["text"])
+    assert out_data["outlier_count"] >= 1 and out_data["outliers"][0]["multiple"] >= 1.5
+
+    assert not lines[10]["result"]["isError"], lines[10]
+    val_data = json.loads(lines[10]["result"]["content"][0]["text"])
     assert val_data["valid"] and "stats" in val_data and "warnings" in val_data
     assert val_data["stats"]["duplicate_scene_count"] == 0
-    assert not lines[7]["result"]["isError"], lines[7]
+
+    assert not lines[11]["result"]["isError"], lines[11]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
 
     # Regression check: repeated scene filenames and identical image bytes must fail validation
@@ -187,7 +229,23 @@ def main():
         for n in (1, 2):
             Image.new("RGB", (512, 512), (40 * n, 120, 200)).save(flow_dir / f"{n:02d}_scene_{n:02d}.png")
         synced_dir = tmp / "synced_scenes"
-        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, out_mp4)
+
+        retention_csv = tmp / "retention.csv"
+        retention_csv.write_text(
+            "Position,Retention\n0,100\n10,88\n20,84\n30,79\n40,68\n50,65\n60,62\n70,58\n80,55\n100,52\n",
+            encoding="utf-8",
+        )
+        outliers_json = tmp / "collected.json"
+        outliers_json.write_text(
+            json.dumps([
+                {"channel": "HistoryLab", "title": "Normal video A", "views": 10000},
+                {"channel": "HistoryLab", "title": "Normal video B", "views": 11000},
+                {"channel": "HistoryLab", "title": "Normal video C", "views": 12000},
+                {"channel": "HistoryLab", "title": "Why 97% Lose Their Freedom in 1849?", "views": 58000},
+            ]),
+            encoding="utf-8",
+        )
+        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, out_mp4)
 
 
 if __name__ == "__main__":

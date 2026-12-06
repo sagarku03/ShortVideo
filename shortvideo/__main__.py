@@ -7,6 +7,7 @@ from pathlib import Path
 from . import __version__
 from .audio import detect_speech_segments, tighten_pauses
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
+from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
 from .renderer import build_video, validate_project
 from .templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 
@@ -65,6 +66,26 @@ def main():
     p_fsync.add_argument("--start-index", type=int, default=1)
     p_fsync.add_argument("--archive-dir", default=None)
     p_fsync.add_argument("--keep-source", action="store_true")
+
+    p_hooks = sub.add_parser("hooks", help="Score EN/Hinglish opening hooks against 21 viral hook formulas")
+    p_hooks.add_argument("--hook", action="append", dest="hooks", help="Hook line to score (pass multiple times)")
+    p_hooks.add_argument("--file", default=None, help="Text file with one hook per line")
+    p_hooks.add_argument("--mode", choices=["shorts", "long"], default="shorts")
+    p_hooks.add_argument("--list-formulas", action="store_true")
+
+    p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
+    p_pkg.add_argument("--title", required=True)
+    p_pkg.add_argument("--header", default=None)
+
+    p_ret = sub.add_parser("retention", help="Analyze YouTube Studio retention CSV export for Hook Leak, Cliffs & Slide")
+    p_ret.add_argument("--csv", required=True)
+    p_ret.add_argument("--transcript", default=None)
+    p_ret.add_argument("--duration", type=float, default=None)
+    p_ret.add_argument("--long", action="store_true", help="Use 30s long-form hook cutoff instead of 5s Shorts cutoff")
+
+    p_out = sub.add_parser("outliers", help="Rank collected niche videos by channel-median multiple")
+    p_out.add_argument("--json", required=True)
+    p_out.add_argument("--min", type=float, default=1.5)
 
     args = parser.parse_args()
 
@@ -129,6 +150,26 @@ def main():
             clear_flow_dir=not args.keep_source,
         )
         print(json.dumps(res, indent=2))
+    elif args.cmd == "hooks":
+        lines = list(args.hooks or [])
+        if args.file:
+            lines.extend(l.strip() for l in Path(args.file).read_text(encoding="utf-8").splitlines() if l.strip())
+        if args.list_formulas and not lines:
+            print(json.dumps({"count": len(HOOK_FORMULAS), "formulas": HOOK_FORMULAS}, indent=2, ensure_ascii=False))
+        else:
+            print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas), indent=2, ensure_ascii=False))
+    elif args.cmd == "package":
+        print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
+    elif args.cmd == "retention":
+        res = analyze_retention(
+            Path(args.csv).resolve(),
+            transcript_path=Path(args.transcript).resolve() if args.transcript else None,
+            duration=args.duration,
+            short_form=not args.long,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "outliers":
+        print(json.dumps(rank_outliers(Path(args.json).resolve(), min_multiple=args.min), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

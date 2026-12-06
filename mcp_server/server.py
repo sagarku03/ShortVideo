@@ -6,6 +6,7 @@ from pathlib import Path
 
 from shortvideo.audio import detect_speech_segments, tighten_pauses
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
+from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import PLAYBOOK, build_continuity_plan, build_project_scaffold
 from . import __version__
@@ -181,6 +182,77 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_score_hooks",
+        "description": (
+            "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 proven formulas and 5 retention properties "
+            "(Specificity, Address, Stakes, Curiosity, Brevity) before generating voiceover."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "hooks": {"type": "array", "items": {"type": "string"}, "description": "List of 1-10 opening hook lines to score and rank."},
+                "mode": {"type": "string", "enum": ["shorts", "long"], "description": "Hook length band: 'shorts' (6-22 words) or 'long' (9-24 words)."},
+                "include_formulas": {"type": "boolean", "description": "Include all 21 hook formula definitions in response."},
+            },
+            "required": ["hooks"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_lint_packaging",
+        "description": (
+            "Lint a video Title paired with its Top Header or thumbnail text: checks 40-char mobile feed cut, "
+            "60-char desktop truncation, vague hype, concrete figures, and title-vs-header word duplication."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Video upload title."},
+                "header_text": {"type": "string", "description": "Optional Top Header 2-line text or thumbnail text to check against title."},
+            },
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_analyze_retention",
+        "description": (
+            "Analyze a YouTube Studio audience-retention CSV export (plus optional .srt/.vtt/.json transcript) "
+            "to isolate Hook Leak, steep drop Cliffs, and middle Slide bleed."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "csv_path": {"type": "string", "description": "Path to exported retention CSV file."},
+                "transcript_path": {"type": "string", "description": "Optional .srt, .vtt, or Whisper .json transcript to map spoken words at each cliff."},
+                "duration": {"type": "number", "description": "Optional total video duration in seconds when CSV x-axis is percentage."},
+                "short_form": {"type": "boolean", "description": "True for Shorts/Reels 5s hook window (default), false for 30s long-form window."},
+            },
+            "required": ["csv_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_rank_outliers",
+        "description": (
+            "Rank collected niche videos by views/channel-median multiple (requiring >=4 videos per channel) "
+            "and classify winning title formulas against the 21 hook formulas."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "videos": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "List of {channel, title, views, url, duration} records (optional if json_path provided).",
+                },
+                "json_path": {"type": "string", "description": "Path to collected videos JSON file (optional if videos array provided)."},
+                "min_multiple": {"type": "number", "description": "Minimum views/median outlier multiple (default 1.5)."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -275,6 +347,33 @@ def handle_tool_call(name: str, args: dict) -> dict:
             archive_dir=Path(args["archive_dir"]) if args.get("archive_dir") else None,
             clear_flow_dir=bool(args.get("clear_flow_dir", True)),
         )
+
+    if name == "shortvideo_score_hooks":
+        return score_hooks(
+            args["hooks"],
+            mode=args.get("mode", "shorts"),
+            include_formulas=bool(args.get("include_formulas", False)),
+        )
+
+    if name == "shortvideo_lint_packaging":
+        return lint_packaging(
+            args["title"],
+            header_text=args.get("header_text"),
+        )
+
+    if name == "shortvideo_analyze_retention":
+        return analyze_retention(
+            Path(args["csv_path"]).resolve(),
+            transcript_path=Path(args["transcript_path"]).resolve() if args.get("transcript_path") else None,
+            duration=float(args["duration"]) if args.get("duration") is not None else None,
+            short_form=bool(args.get("short_form", True)),
+        )
+
+    if name == "shortvideo_rank_outliers":
+        source = Path(args["json_path"]).resolve() if args.get("json_path") else args.get("videos")
+        if source is None:
+            raise ValueError("Either videos array or json_path is required")
+        return rank_outliers(source, min_multiple=float(args.get("min_multiple", 1.5)))
 
     raise ValueError(f"Unknown tool: {name}")
 

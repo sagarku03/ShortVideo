@@ -19,21 +19,25 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical video
 
 ---
 
-## 2. Available Tools (9 MCP Tools & CLI Commands)
+## 2. Available Tools (13 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
 | Purpose | MCP Tool | CLI Command |
 | :--- | :--- | :--- |
-| Get director rules, shot ladder & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
+| Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
+| Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
+| Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress dead pauses (>0.20s) for tight pacing | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
 | Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
 | Sync & validate `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
 | Scaffold clean `0.4s-0.85s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
-| Validate assets, pacing & clean schema | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
+| Validate assets, unique cuts & pacing schema | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
 | Render clean effect-free `1080x1920` `30fps` MP4 | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
+| Analyze YouTube Studio `retention.csv` leaks/cliffs | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
+| Rank collected niche outliers vs channel median | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
 
 ---
 
@@ -75,7 +79,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
 
-1. **Script & Expressive Voiceover (4-Act Structure):** Hook inside World 1 (`0–3s`), escalate with Action/Reaction/Cutaway alternation (`3–35s`), swap cleanly to Act 3 real-life human symbols (`35–55s`), close with high-contrast emotional payoff.
+1. **Hook Lab + Script & Voiceover (4-Act Structure):** Generate 5 opening hook options off the 21 bilingual EN/Hinglish Hook Formulas, score them with `shortvideo_score_hooks` (`verdict >= 72` target), and lint your upload Title + Top Header via `shortvideo_lint_packaging` (`<=40` chars mobile fit, zero duplicate phrasing) before generating TTS.
 2. **Tighten & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
 3. **Generate Director Shot List (`shortvideo_plan_continuity`):** Inspect `director_summary` and confirm `hero_prop_ratio <= 0.35`, varied `director_intent` modes, and rotating 360° `camera_position`s.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**
