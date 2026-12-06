@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 from . import __version__
@@ -87,6 +88,8 @@ def main():
     p_out.add_argument("--json", required=True)
     p_out.add_argument("--min", type=float, default=1.5)
 
+    sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
+
     args = parser.parse_args()
 
     if args.cmd == "playbook":
@@ -170,6 +173,30 @@ def main():
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "outliers":
         print(json.dumps(rank_outliers(Path(args.json).resolve(), min_multiple=args.min), indent=2, ensure_ascii=False))
+    elif args.cmd == "doctor":
+        home = Path.home()
+        mcp_files = {}
+        for p in [
+            home / ".gemini" / "antigravity-cli" / "mcp_config.json",
+            home / ".gemini" / "antigravity" / "mcp_config.json",
+            home / ".gemini" / "config" / "mcp_config.json",
+            home / ".claude.json",
+            home / ".cursor" / "mcp.json",
+        ]:
+            if p.exists():
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                    mcp_files[str(p)] = "shortvideo" in data.get("mcpServers", {})
+                except Exception as exc:
+                    mcp_files[str(p)] = f"error: {exc}"
+        print(json.dumps({
+            "version": __version__,
+            "ffmpeg": shutil.which("ffmpeg"),
+            "ffprobe": shutil.which("ffprobe"),
+            "shortvideo_cli": shutil.which("shortvideo"),
+            "shortvideo_mcp": shutil.which("shortvideo-mcp"),
+            "mcp_registered": mcp_files,
+        }, indent=2))
 
 
 if __name__ == "__main__":

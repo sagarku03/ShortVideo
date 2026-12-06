@@ -99,7 +99,7 @@ def install_skills():
 
 
 def register_mcp_configs(python_bin: Path):
-    """Register shortvideo MCP server into AntiGem, Claude, and Gemini MCP configs."""
+    """Register shortvideo MCP server across AntiGem, Gemini, Claude, Cursor, and Codex configs."""
     home = Path.home()
     env_block = {
         "PYTHONPATH": str(REPO_ROOT),
@@ -111,18 +111,18 @@ def register_mcp_configs(python_bin: Path):
         "env": env_block,
     }
 
-    candidates = [
-        home / ".gemini" / "antigravity-cli" / "mcp_config.json",
-        home / ".gemini" / "antigravity" / "mcp_config.json",
-        home / ".gemini" / "config" / "mcp_config.json",
-        home / ".claude.json",
-        home / ".gemini" / "settings.json",
+    # AntiGem / Antigravity / Gemini / Claude / Cursor JSON configs
+    json_targets = [
+        (home / ".gemini" / "antigravity-cli" / "mcp_config.json", (home / ".gemini" / "antigravity-cli").exists()),
+        (home / ".gemini" / "antigravity" / "mcp_config.json", (home / ".gemini" / "antigravity").exists()),
+        (home / ".gemini" / "config" / "mcp_config.json", (home / ".gemini" / "config").exists()),
+        (home / ".gemini" / "settings.json", (home / ".gemini").exists() and (home / ".gemini" / "settings.json").exists()),
+        (home / ".claude.json", (home / ".claude").exists() or (home / ".claude.json").exists()),
+        (home / ".cursor" / "mcp.json", (home / ".cursor").exists()),
     ]
 
-    for cfg_path in candidates:
-        if not cfg_path.exists() and cfg_path.name != "mcp_config.json":
-            continue
-        if cfg_path.name == "mcp_config.json" and not cfg_path.parent.exists():
+    for cfg_path, enabled in json_targets:
+        if not enabled:
             continue
         data = {}
         if cfg_path.exists():
@@ -132,8 +132,23 @@ def register_mcp_configs(python_bin: Path):
                 continue
         servers = data.setdefault("mcpServers", {})
         servers["shortvideo"] = mcp_entry
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
         cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         print(f"[OK] Registered MCP server in {cfg_path}")
+
+    codex_dir = home / ".codex"
+    if codex_dir.exists():
+        codex_cfg = codex_dir / "config.toml"
+        existing = codex_cfg.read_text(encoding="utf-8") if codex_cfg.exists() else ""
+        if "[mcp_servers.shortvideo]" not in existing:
+            block = (
+                f'\n[mcp_servers.shortvideo]\n'
+                f'command = "{python_bin}"\n'
+                f'args = ["-m", "mcp_server"]\n'
+                f'env = {{ PYTHONPATH = "{REPO_ROOT}" }}\n'
+            )
+            codex_cfg.write_text(existing.rstrip() + "\n" + block, encoding="utf-8")
+            print(f"[OK] Registered MCP server in {codex_cfg}")
 
 
 def main():

@@ -80,6 +80,7 @@ def test_mcp_stdio(
     assert len(lines) == 12, f"Expected 12 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
     assert len(tool_names) == 13, f"Expected 13 tools, got {len(tool_names)}: {tool_names}"
+    assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_score_hooks",
         "shortvideo_lint_packaging",
