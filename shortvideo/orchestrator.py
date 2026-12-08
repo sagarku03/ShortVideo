@@ -73,7 +73,10 @@ def inspect_episode_state(episode_dir: Path) -> dict:
     stages_done = set((saved.get("stages") or {}).keys())
 
     # Physical artifact discovery on disk (handles runs started before checkpointing too)
-    voice_wav = ep_dir / "voice.wav"
+    voice_wav = next(
+        (ep_dir / cand for cand in ("voice.wav", "voiceover_raw.wav", "voiceover_tight.wav") if (ep_dir / cand).exists()),
+        ep_dir / "voice.wav",
+    )
     phrases_json = ep_dir / "phrases.json"
     plan_json = ep_dir / "continuity_plan.json"
     proj_json = ep_dir / "project.json"
@@ -108,7 +111,7 @@ def inspect_episode_state(episode_dir: Path) -> dict:
 
     resume_hints = {
         "topic_selected": "Run shortvideo_discover_topics (or record user topic) and save checkpoint.",
-        "script_fact_checked": "Write 32-45s script and loop shortvideo_fact_check_script until APPROVED_FINAL.",
+        "script_fact_checked": "Write 45-66s (flexible 40-70s) simple Hindi script and loop shortvideo_fact_check_script until APPROVED_FINAL.",
         "voice_generated": "Run shortvideo_generate_voice -> voice.wav + phrases.json.",
         "plan_ready": "Run shortvideo_plan_continuity -> continuity_plan.json.",
         "scenes_synced": "Run shortvideo_prepare_flow_job + scene generation -> shortvideo_sync_flow_media(clean_corner_badge=True).",

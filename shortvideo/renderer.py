@@ -189,26 +189,13 @@ def build_static_header(
     header_kicker: str | None = None,
     kicker_font_path: str | None = None,
 ) -> Image.Image:
-    """Render top header bar styled for active layout_theme and optional kicker pill."""
+    """Render clean 2-line top hook header styled for active layout_theme (no kicker pill clutter)."""
     th = theme or LAYOUT_THEMES["cinema_dark"]
     bg_rgb = th["bg_rgb"]
     header = Image.new("RGB", (W, header_h), bg_rgb)
     draw = ImageDraw.Draw(header)
-    base_top = max(72, header_h - 216)
+    base_top = max(78, (header_h - 172) // 2 + 8)
     line_y = [base_top, base_top + 90] if len(title_lines) >= 2 else [base_top + 42]
-
-    if header_kicker:
-        k_txt = str(header_kicker).strip().upper()
-        k_font = ImageFont.truetype(kicker_font_path or bold_font_path, 26) if (kicker_font_path or bold_font_path) else ImageFont.load_default()
-        kb = draw.textbbox((0, 0), k_txt, font=k_font)
-        kw = (kb[2] - kb[0]) + 34
-        kh = (kb[3] - kb[1]) + 14
-        kx0 = (W - kw) // 2
-        ky0 = max(24, line_y[0] - kh - 20)
-        k_bg = th.get("kicker_bg") or (28, 28, 34)
-        k_fg = th.get("kicker_fg") or th["accent_rgb"]
-        draw.rounded_rectangle((kx0, ky0, kx0 + kw, ky0 + kh), radius=14, fill=k_bg)
-        draw.text((kx0 + 17, ky0 + 6), k_txt, font=k_font, fill=k_fg)
 
     for idx, tokens in enumerate(title_lines[:2]):
         has_dev = any(re.search(r"[\u0900-\u097f]", str(t.get("text", ""))) for t in tokens if t.get("type", "text") == "text")
@@ -345,22 +332,12 @@ def _render_caption_group(
         if total_w <= SAFE_TEXT_MAX_W or not use_path:
             break
 
-    # Center horizontally, clamped strictly clear of right-side icon rail (x <= 895)
+    # Center horizontally, clamped strictly clear of right-side icon rail (x <= 895), no rounded background box
     x = max(54, min(SAFE_RIGHT_BOUND - total_w, (W - total_w) // 2))
     y = min(caption_y, 1480)
-    if box_bg is not None:
-        sample_bb = draw.textbbox((x, y), "Ag", font=active_font)
-        line_h = max(44, sample_bb[3] - sample_bb[1])
-        draw.rounded_rectangle(
-            (x - 22, y - 10, x + total_w + 22, y + line_h + 16),
-            radius=18,
-            fill=box_bg,
-            outline=active_rgb,
-            width=3,
-        )
     for idx, (w, ww) in enumerate(zip(words, widths)):
         col = active_rgb if idx == active_idx else base_rgb
-        draw.text((x, y), w, font=active_font, fill=col, stroke_width=4, stroke_fill=BLACK)
+        draw.text((x, y), w, font=active_font, fill=col, stroke_width=5, stroke_fill=BLACK)
         x += ww + space_w
 
 
@@ -1199,7 +1176,7 @@ def build_video(
                 if watermark:
                     wb = wd.textbbox((0, 0), watermark, font=wm_font)
                     wx = max(24, min(panel_w - (wb[2] - wb[0]) - 24, (panel_w - (wb[2] - wb[0])) // 2))
-                    wd.text((wx, panel_h - 40), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+                    wd.text((wx, panel_h - 72), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
 
         header_img = build_static_header(
             cfg["title_lines"],

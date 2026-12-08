@@ -72,7 +72,7 @@ def main():
     p_scaf.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript file")
     p_scaf.add_argument("--voice-fx", default="auto", help="Voice EQ preset ('auto', 'clarity', 'broadcast', 'warm_story', 'compress', 'bass', 'radio', 'none')")
     p_scaf.add_argument("--layout-theme", default="auto", help="Visual layout ('auto', 'cinema_dark', 'slate_editorial', 'paper_comic', 'noir_gold', 'full_bleed_panel')")
-    p_scaf.add_argument("--caption-style", default="auto", help="Caption style ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'boxed_comic')")
+    p_scaf.add_argument("--caption-style", default="auto", help="Borderless caption style ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'amber_white')")
     p_scaf.add_argument("--bgm-mood", default="auto", help="BGM mood ('auto', 'suspense_piano', 'urgent_pulse', 'cosmic_ambient', 'clockwork_mystery', 'dramatic_orchestral')")
     p_scaf.add_argument("--narrative-mode", default="auto", help="Narrative mode ('auto' or specific mode)")
     p_scaf.add_argument("--kicker", default=None, help="Optional small top kicker pill label above header")
@@ -116,7 +116,7 @@ def main():
     p_hooks.add_argument("--closing", default=None, help="Optional final line to verify seamless loop handoff back into hook")
     p_hooks.add_argument("--list-formulas", action="store_true")
 
-    p_script = sub.add_parser("score-script", help="Audit full narration script for retention (32-45s window, <=14w CLT syntax, <8s payoff, 12-15s ABT re-hook, Peak-End loop)")
+    p_script = sub.add_parser("score-script", help="Audit full narration script for ~1-min retention (45-66s / flex 40-70s, 7-yr-old simple Hindi, dual re-hooks, Peak-End loop)")
     p_script.add_argument("--script", required=True, help="Script file path or inline script text")
     p_script.add_argument("--wpm", type=float, default=170.0)
     p_script.add_argument("--closing", default=None, help="Optional closing line override")
@@ -155,9 +155,9 @@ def main():
     p_out.add_argument("--json", required=True)
     p_out.add_argument("--min", type=float, default=1.5)
 
-    p_cwm = sub.add_parser("clean-wm", help="Detect & remove corner AI sparkle watermarks in a directory via NCC + reverse alpha")
+    p_cwm = sub.add_parser("clean-wm", help="Detect & remove corner AI sparkle watermarks in a directory via multi-shape NCC + reverse alpha")
     p_cwm.add_argument("--dir", required=True, help="Directory of PNG/JPG images")
-    p_cwm.add_argument("--threshold", type=float, default=0.55)
+    p_cwm.add_argument("--threshold", type=float, default=0.43)
     p_cwm.add_argument("--dry-run", action="store_true")
 
     p_aud = sub.add_parser("audit", help="Run YPP 10-video diversity, Reused-content overlap & monetization compliance audit")
@@ -172,14 +172,14 @@ def main():
     p_voi.add_argument("--voice-id", default=None, help="Cartesia voice UUID (defaults to Hindi Rohan)")
     p_voi.add_argument("--language", default="hi")
     p_voi.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
-    p_voi.add_argument("--model-id", default="sonic-3")
+    p_voi.add_argument("--model-id", default="sonic-3.6")
     p_voi.add_argument("--no-continuous", action="store_true", help="Use phrase-by-phrase synthesis instead of continuous full-context prosody")
     p_voi.add_argument("--api-key", default=None, help="Cartesia API key (or set CARTESIA_API_KEY env var)")
 
-    p_vf = sub.add_parser("voice-format", help="Preview Sonic-3 expressive SSML storytelling markup (<emotion>, <break>) for a script")
+    p_vf = sub.add_parser("voice-format", help="Preview cleaned natural punctuation / Sonic-3.6 narration text for a script")
     p_vf.add_argument("--script", required=True, help="Script file path or inline text")
     p_vf.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
-    p_vf.add_argument("--model-id", default="sonic-3")
+    p_vf.add_argument("--model-id", default="sonic-3.6")
 
     p_ep = sub.add_parser("episode-state", help="Inspect or update checkpoint/resume state inside an episode directory")
     p_ep.add_argument("--dir", required=True, help="Episode directory path")

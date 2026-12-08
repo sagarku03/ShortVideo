@@ -214,7 +214,7 @@ def load_caption_phrases(captions_path: str | Path) -> list[dict]:
     suf = p.suffix.lower()
     if suf == ".json":
         data = json.loads(raw)
-        items = data.get("phrases") or data.get("segments") or (data if isinstance(data, list) else [])
+        items = data if isinstance(data, list) else (data.get("phrases") or data.get("segments") or [])
         out = []
         for it in items:
             txt = str(it.get("text", "")).strip()

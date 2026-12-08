@@ -222,7 +222,7 @@ def audit_script_loop(
             "loop_status": "RETRY_REQUIRED",
             "fact_audit_score": 0,
             "blocking_issues": ["Empty script_text provided."],
-            "correction_steps": ["Write a full 32-45s (95-135w) What-If narration script before auditing."],
+            "correction_steps": ["Write a full 45-66s (flexible 40-70s / 115-205w) simple conversational Hindi What-If script before auditing."],
         }
 
     retention_res = score_script(clean, wpm=wpm, closing_line=closing_line, mode="shorts")
@@ -319,7 +319,12 @@ def audit_script_loop(
     if retention_res["word_count"] < 45:
         fact_score -= 10
         blocking_issues.append(
-            f"Script too short ({retention_res['word_count']} words, ~{retention_res['estimated_duration_sec']}s): expand to 32-45s (95-135 words) for a full narrative arc."
+            f"Script too short ({retention_res['word_count']} words, ~{retention_res['estimated_duration_sec']}s): expand into ~45-66s sweet spot (flexible 40-70s / 115-205w) in simple daily Hindi."
+        )
+    if retention_res.get("jargon_words_found"):
+        fact_score -= min(18, len(retention_res["jargon_words_found"]) * 6)
+        warnings.append(
+            f"Textbook jargon detected ({retention_res['jargon_words_found'][:4]}): simplify into everyday conversational Hindi so a 7-year-old understands."
         )
     if retention_res["verdict"] < 76:
         fact_score -= 8

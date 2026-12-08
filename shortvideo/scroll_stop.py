@@ -90,7 +90,13 @@ def check_scroll_stop(
         cfg = json.loads(cp.read_text(encoding="utf-8"))
         theme_name = str(cfg.get("layout_theme", theme_name))
         if not lines:
-            lines = [str(x) for x in (cfg.get("title_lines") or [])]
+            raw_tl = cfg.get("title_lines") or []
+            for row in raw_tl:
+                if isinstance(row, list):
+                    lines.append("".join(str(tok.get("text", "")) for tok in row if isinstance(tok, dict) and tok.get("type", "text") == "text").strip())
+                else:
+                    lines.append(str(row).strip())
+            lines = [x for x in lines if x]
         if target_img is None:
             scenes = cfg.get("scenes") or []
             s_dir = Path(cfg.get("scenes_dir", "scenes"))

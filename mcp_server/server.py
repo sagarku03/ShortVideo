@@ -134,10 +134,10 @@ TOOLS = [
                 "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or transcript .json path for exact spoken timestamps."},
                 "voice_fx": {"description": "Voice EQ preset ('auto', 'clarity', 'broadcast', 'warm_story', 'compress', 'bass', 'radio', 'none'). Default 'auto'."},
                 "layout_theme": {"type": "string", "description": "Visual theme ('auto' to avoid 10-video template clones, or cinema_dark/slate_editorial/paper_comic/noir_gold/full_bleed_panel)."},
-                "caption_style": {"type": "string", "description": "Caption palette ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'boxed_comic')."},
+                "caption_style": {"type": "string", "description": "Borderless caption palette ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'amber_white'). Zero rounded box."},
                 "bgm_mood": {"type": "string", "description": "Background music mood ('auto', 'suspense_piano', 'urgent_pulse', 'cosmic_ambient', 'clockwork_mystery', 'dramatic_orchestral')."},
                 "narrative_mode": {"type": "string", "description": "Narrative pacing mode ('auto' or specific mode)."},
-                "header_kicker": {"type": "string", "description": "Optional small kicker badge above top header."},
+                "header_kicker": {"type": "string", "description": "Deprecated no-op (top kicker pills removed for clean header layout)."},
                 "auto_sfx": {"type": "boolean", "description": "Auto-place subtle procedural micro-SFX on '?'/'!'/act switches (default true)."},
                 "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
@@ -345,7 +345,7 @@ TOOLS = [
                 "voice_id": {"type": "string", "description": "Cartesia voice UUID (defaults to Hindi Rohan)."},
                 "language": {"type": "string", "description": "BCP-47 language code (default 'hi')."},
                 "style": {"type": "string", "enum": ["storyteller", "urgent", "mysterious", "dramatic", "documentary"]},
-                "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-3' with inline SSML emotion/break guidance)."},
+                "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-3.6' optimized for clear Hindi/Hinglish Rohan narration)."},
                 "continuous": {"type": "boolean", "description": "Synthesize entire annotated script in one continuous context request for natural prosody (default true)."},
                 "api_key": {"type": "string", "description": "Optional Cartesia API key (prefer CARTESIA_API_KEY env var)."},
             },
@@ -356,8 +356,8 @@ TOOLS = [
     {
         "name": "shortvideo_score_script",
         "description": (
-            "Audit an entire What-If narration script before recording for 32-45s retention pacing (95-135 words), "
-            "<=14-word spoken clarity (working memory cap), <8s micro-payoff, 12-15s ABT Re-Hook, and satisfied Peak-End conceptual loop."
+            "Audit an entire What-If narration script before recording for organic ~1-min retention pacing (45-66s sweet spot / flexible 40-70s, 115-205w), "
+            "7-year-old simple everyday Hindi clarity, <=14w spoken syntax, dual re-hooks, and satisfied Peak-End conceptual loop."
         ),
         "inputSchema": {
             "type": "object",
@@ -733,7 +733,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             voice_id=args.get("voice_id"),
             language=args.get("language", "hi"),
             style=args.get("style", "storyteller"),
-            model_id=args.get("model_id", "sonic-3"),
+            model_id=args.get("model_id", "sonic-3.6"),
             out_phrases_json=Path(args["output_phrases_path"]) if args.get("output_phrases_path") else None,
             continuous=bool(args.get("continuous", True)),
         )

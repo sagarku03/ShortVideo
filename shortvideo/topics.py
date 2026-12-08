@@ -1095,8 +1095,8 @@ def discover_topics(
             "live_signals_summary": {"skipped_because_user_supplied_topic": True},
             "next_step_autopilot": [
                 "1. User supplied exact topic — keep it locked and run shortvideo_score_hooks + shortvideo_lint_packaging.",
-                "2. Write 32-45s (95-135w) script and verify via shortvideo_fact_check_script (Check->Fix->Re-Check loop until APPROVED_FINAL).",
-                "3. Synthesize Sonic-3 storytelling voice via shortvideo_generate_voice -> plan -> Flow -> validate -> audit -> render.",
+                "2. Write a 45-66s (flexible 40-70s / 115-205w, simple 7-year-old Bolchal Hindi) script and verify via shortvideo_fact_check_script until APPROVED_FINAL.",
+                "3. Synthesize Hindi Rohan (sonic-3.6) voice via shortvideo_generate_voice -> plan -> Flow -> validate -> audit -> render.",
             ],
         }
     candidates: list[dict] = []
@@ -1212,9 +1212,8 @@ def discover_topics(
         },
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_hooks and shortvideo_lint_packaging.",
-            "2. Write a 32-45s (95-135 words, <=14w/sentence) ABT script around selected_topic and pass shortvideo_score_script (verdict >= 78).",
-            "3. Synthesize narration via shortvideo_generate_voice (0.25-0.30s dramatic pauses).",
-            "4. Plan 1.2s-2.5s scenes via shortvideo_plan_continuity -> shortvideo_prepare_flow_job -> shortvideo_sync_flow_media.",
+            "2. Write a 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) ABT script around selected_topic and pass shortvideo_score_script (verdict >= 78).",
+            "3. Synthesize Hindi Rohan (sonic-3.6) narration via shortvideo_generate_voice -> shortvideo_plan_continuity (1.2s-2.5s) -> Flow -> shortvideo_sync_flow_media.",
             "5. Scaffold with auto-rotating presets, verify via shortvideo_validate_project + shortvideo_audit_channel, and render MP4.",
         ],
     }

@@ -21,7 +21,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions)*
   - `shortvideo_mine_comments` *(Harvests viewer questions, Part-2 sequel demand, & myth objections from exports or YouTube Data API)*
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
-  - `shortvideo_score_script` *(full-script retention auditor: 32–45s window, <=14w CLT syntax, <8s payoff, 12–15s ABT re-hook, Peak-End loop)*
+  - `shortvideo_score_script` *(full-script retention auditor: ~45–66s sweet spot / flexible 40–70s, 7-year-old simple everyday Hindi clarity, <=14w CLT syntax, dual re-hooks, Peak-End loop)*
   - `shortvideo_fact_check_script` *(FActScore + CRITIC atomic claim verification loop via Wikipedia REST, Wikidata & OpenAlex until `APPROVED_FINAL`)*
   - `shortvideo_check_ad_suitability` *(YPP Yellow-Icon trigger scanner + EDSA educational framing + Studio Self-Certification guide)*
   - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
@@ -40,7 +40,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_analyze_retention` *(YouTube Studio CSV diagnostics + closed-loop channel memory update)*
   - `shortvideo_rank_outliers` *(Channel-median outlier tracker + closed-loop memory tuning)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
-  - `shortvideo_generate_voice` *(Cartesia Sonic-3 continuous SSML narration with Gemini 3.8 TTS fallback)*
+  - `shortvideo_generate_voice` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`

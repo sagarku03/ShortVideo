@@ -51,7 +51,7 @@ def build_cover_frame(
         title_lines,
         bold_font_path,
         header_h=410,
-        header_kicker="WHAT IF SCENARIO",
+        header_kicker=None,
     )
     canvas.paste(header, (0, 0))
 
@@ -70,7 +70,7 @@ def build_cover_frame(
         d = ImageDraw.Draw(canvas)
         fnt = ImageFont.truetype(bold_font_path, 30) if bold_font_path else ImageFont.load_default()
         bb = d.textbbox((0, 0), watermark, font=fnt)
-        d.text(((1080 - (bb[2] - bb[0])) // 2, 1495), watermark, font=fnt, fill=WHITE, stroke_width=3, stroke_fill=BLACK)
+        d.text(((1080 - (bb[2] - bb[0])) // 2, 1412), watermark, font=fnt, fill=WHITE, stroke_width=3, stroke_fill=BLACK)
 
     out_cover.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_cover, format="PNG")

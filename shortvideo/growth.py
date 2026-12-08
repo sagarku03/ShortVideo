@@ -717,16 +717,23 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
 
 _REHOOK_RE = re.compile(
     r"\b(?:lekin|par|magar|but|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
-    r"yahan tak|sirf itna nahi|sach toh)\b",
+    r"yahan tak|sirf itna nahi|sach toh|aur suno|ab dekho|sabse bada)\b",
     re.I,
 )
 _CAUSAL_RE = re.compile(
-    r"\b(?:isliye|isi wajah se|is karan|nateeja|result|therefore|because|kyunki|toh|"
-    r"lekin|par|magar|but|consequently|means)\b",
+    r"\b(?:isliye|isi wajah se|is karan|toh|result|therefore|because|kyunki|"
+    r"lekin|par|magar|but|consequently|means|matlab)\b",
     re.I,
 )
 _AND_STARTER_RE = re.compile(
     r"^(?:aur|and|also|plus|saath hi|iske alawa|phir)\b",
+    re.I,
+)
+_TEXTBOOK_JARGON_RE = re.compile(
+    r"\b(?:telomeres?|senescence|mitochondria|photosynthesis|homeostasis|macroeconomic|"
+    r"geopolitics|demographics|exponentially|bureaucracy|jurisdiction|legislative|constitution|"
+    r"compound\s+interest|micro-?organism|thermodynamics|neurotransmitter|"
+    r"arthvyavastha|paryavaran|janasankhya|vyavastha|parinaam|nateeja|sankat|kanooni)\b",
     re.I,
 )
 
@@ -737,7 +744,7 @@ def score_script(
     closing_line: str | None = None,
     mode: str = "shorts",
 ) -> dict:
-    """Audit full narration script for retention: duration sweet spot (32-45s), <=14w CLT syntax, <8s payoff, 12-15s ABT re-hook, and Peak-End loop."""
+    """Audit narration script for ~1-minute flexible retention (40-70s), 7-year-old simple Hindi, dual re-hooks, and Peak-End loop."""
     clean = script_text.strip()
     raw_sentences = [s.strip() for s in re.findall(r"[^.!?\n।]+[.!?।]?", clean) if _extract_tokens(s)]
     tokens = _extract_tokens(clean)
@@ -754,22 +761,22 @@ def score_script(
             "fixes": ["Provide non-empty narration script text."],
         }
 
-    # 1. Duration / pacing sweet spot (Shorts: 32-45s / 95-135 words)
+    # 1. Duration / pacing target (~1 min sweet spot: 45-66s = 100; flexible natural 40-70s = 90)
     if mode == "shorts":
-        if 32.0 <= est_dur <= 45.0:
+        if 45.0 <= est_dur <= 66.0:
             dur_score = 100
-        elif 24.0 <= est_dur <= 52.0:
-            dur_score = 82
-        elif est_dur > 58.0:
-            dur_score = max(25, round(80 - (est_dur - 55.0) * 2.2))
-        elif est_dur > 52.0:
-            dur_score = 68
+        elif 40.0 <= est_dur <= 70.0:
+            dur_score = 90
+        elif 32.0 <= est_dur < 40.0:
+            dur_score = 78
+        elif est_dur > 70.0:
+            dur_score = max(30, round(86 - (est_dur - 70.0) * 2.5))
         else:
-            dur_score = max(35, round(60 + est_dur))
+            dur_score = max(42, round(45 + est_dur * 0.85))
     else:
-        dur_score = 90 if 45.0 <= est_dur <= 180.0 else 65
+        dur_score = 90 if 60.0 <= est_dur <= 180.0 else 68
 
-    # 2. Spoken sentence brevity (Sweller CLT: <= 14 words per sentence, ideal 6-12)
+    # 2. Spoken sentence brevity + 7-year-old simple everyday Hindi clarity
     sent_word_counts = [len(_extract_tokens(s)) for s in raw_sentences]
     avg_sent_w = round(sum(sent_word_counts) / max(1, len(sent_word_counts)), 1)
     long_sentences = [
@@ -777,7 +784,13 @@ def score_script(
         for idx, wc in enumerate(sent_word_counts)
         if wc >= 15
     ]
-    clarity_score = 100 - len(long_sentences) * 16 - max(0, int((avg_sent_w - 13.0) * 6))
+    jargon_hits = list(dict.fromkeys(m.group(0).lower() for m in _TEXTBOOK_JARGON_RE.finditer(clean)))
+    clarity_score = (
+        100
+        - len(long_sentences) * 14
+        - max(0, int((avg_sent_w - 13.0) * 6))
+        - min(32, len(jargon_hits) * 10)
+    )
     clarity_score = max(20, min(100, clarity_score))
 
     # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words)
@@ -786,12 +799,17 @@ def score_script(
     early_payoff_hits = len(CONCRETE_RE.findall(opening_window)) + len(STAKE_RE.findall(opening_window))
     hook_payoff_score = round(hook_res["verdict"] * 0.65 + min(35, 10 + early_payoff_hits * 12))
 
-    # 4. Mid Re-Hook (~25%-65% through sentences) + ABT Causal Flow vs And-And-And list fatigue
+    # 4. Dual Mid-Story Re-Hooks (~20-52% & ~52-82% for 1-minute hold) + ABT Causal Flow
     n_s = len(raw_sentences)
-    mid_lo = max(1, int(n_s * 0.22))
-    mid_hi = max(mid_lo + 1, int(n_s * 0.72))
+    mid_lo = max(1, int(n_s * 0.20))
+    mid_hi = max(mid_lo + 1, int(round(n_s * 0.62)))
     mid_slice = " ".join(raw_sentences[mid_lo:mid_hi])
     has_mid_rehook = bool(_REHOOK_RE.search(mid_slice))
+
+    late_lo = max(mid_lo + 2, int(n_s * 0.55))
+    late_hi = max(late_lo + 1, int(n_s * 0.88))
+    late_slice = " ".join(raw_sentences[late_lo:late_hi]) if n_s >= 7 else ""
+    has_late_rehook = bool(_REHOOK_RE.search(late_slice)) if late_slice else True
 
     causal_turns = sum(1 for s in raw_sentences[1:] if _CAUSAL_RE.search(s))
     max_consec_and = 0
@@ -805,9 +823,11 @@ def score_script(
     list_fatigue = max_consec_and >= 3 or (n_s >= 5 and causal_turns == 0)
 
     you_hits = len(YOU_RE.findall(clean))
-    abt_score = 52
+    abt_score = 48
     if has_mid_rehook:
-        abt_score += 24
+        abt_score += 20
+    if has_late_rehook:
+        abt_score += 8
     if causal_turns >= 2:
         abt_score += 14
     elif causal_turns == 1:
@@ -838,12 +858,18 @@ def score_script(
 
     swipe_risks = []
     fixes = []
-    if mode == "shorts" and est_dur > 52.0:
-        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 32-45s retention sweet spot.")
-        fixes.append("Trim to 95-135 spoken words (~32-45s @ 170 WPM); cut redundant restatements after the main fallout.")
-    elif mode == "shorts" and est_dur < 22.0:
-        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) may feel thin before stakes compound.")
-        fixes.append("Expand middle domino escalation to 95-135 words (~32-45s).")
+    if mode == "shorts" and est_dur > 70.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 40-70s ~1-min target.")
+        fixes.append("Tighten slightly to stay within 40-70s (~115-205w; ideal ~45-66s) so pacing stays sharp.")
+    elif mode == "shorts" and est_dur < 36.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) is under 40s — too rushed to explain What-If dominoes properly.")
+        fixes.append("Expand story dominoes organically into the ~45-66s sweet spot (flexible 40-70s / 115-205 words @ 170 WPM).")
+
+    if jargon_hits:
+        swipe_risks.append(f"Heavy textbook/bookish words ({jargon_hits[:5]}) break 7-year-old simple everyday Hindi clarity.")
+        fixes.append(
+            f"Replace textbook words {jargon_hits[:5]} with simple daily spoken words (e.g. 'chhoti ghadi', 'log', 'kaam', 'paisa', 'sarkari rok') so even a 7-year-old understands instantly."
+        )
 
     if long_sentences:
         idxs = ", ".join(f"S{item['sentence_index']} ({item['words']}w)" for item in long_sentences[:4])
@@ -855,15 +881,18 @@ def score_script(
         fixes.append("Put a physical number or immediate visible fallout inside Sentence 1-2 (<8s).")
 
     if not has_mid_rehook and n_s >= 4:
-        swipe_risks.append("12-15s Mid Re-Hook missing ('Par/Lekin/But' pattern-interrupt twist).")
-        fixes.append("Add a contrast turn around 35%-55% mark (e.g. 'Lekin asli khatra ab shuru hota hai —').")
+        swipe_risks.append("Early/Mid Re-Hook missing (~20-52% mark) — needed to hold viewers into Act 2.")
+        fixes.append("Add a contrast turn around ~15-25s ('Par asli musibat ab shuru hoti hai...').")
+    if est_dur >= 45.0 and not has_late_rehook:
+        swipe_risks.append("Late Re-Hook missing (~52-82% mark) — 1-minute Shorts need a second twist near 35-45s.")
+        fixes.append("Add a second escalation twist around 35-45s ('Lekin sabse bada jhatka abhi baaki hai...').")
 
     if list_fatigue:
         swipe_risks.append("Narrative flatline ('And... And...' factual list fatigue without ABT causal turns).")
-        fixes.append("Replace repetitive 'Aur...' sentences with 'Par/Isliye/Kyunki' (And -> But -> Therefore) causal links.")
+        fixes.append("Replace repetitive 'Aur...' sentences with 'Par/Isliye/Kyunki' causal conversational links.")
 
     if you_hits == 0:
-        fixes.append("Add second-person 'Aap / Your' framing so viewers step inside the simulation instead of watching passively.")
+        fixes.append("Add second-person 'Aap / Your' framing so viewers feel inside the scenario.")
 
     if loop_res["issues"]:
         swipe_risks.extend(loop_res["issues"])
@@ -874,12 +903,14 @@ def score_script(
         "word_count": word_count,
         "wpm_assumed": rate,
         "estimated_duration_sec": est_dur,
-        "ideal_shorts_window_sec": "32-45s (95-135 words)",
+        "ideal_shorts_window_sec": "45-66s sweet spot (flexible 40-70s / 115-205 words)",
         "sentence_count": n_s,
         "avg_sentence_words": avg_sent_w,
         "long_sentences_gt_14w": long_sentences,
+        "jargon_words_found": jargon_hits,
         "early_micro_payoff_hits": early_payoff_hits,
         "has_mid_rehook": has_mid_rehook,
+        "has_late_rehook": has_late_rehook,
         "abt_causal_turns": causal_turns,
         "list_fatigue_detected": list_fatigue,
         "second_person_hits": you_hits,

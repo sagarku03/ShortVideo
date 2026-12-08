@@ -12,42 +12,42 @@ from .audio import align_words_in_phrases, split_script_into_phrases
 
 CARTESIA_BYTES_ENDPOINT = "https://api.cartesia.ai/tts/bytes"
 CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
-CARTESIA_VERSION = "2025-04-16"
-DEFAULT_ROHAN_VOICE_ID = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"
+CARTESIA_VERSION = "2026-08-14"
+DEFAULT_ROHAN_VOICE_ID = "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
 
-# Cartesia Sonic-3 officially documented emotion & generation_config defaults
+# Cartesia Sonic-3 / 3.6 generation_config defaults (per docs, emotion tags apply strictly to English)
 VOICE_STYLE_PRESETS = {
     "storyteller": {
         "speed": "normal",
-        "speed_ratio": 1.0,
+        "speed_ratio": 1.03,
         "emotion": ["curiosity:medium"],
         "sonic3_emotion": "curious",
-        "recommended_fx": "warm_story",
+        "recommended_fx": "clarity",
     },
     "urgent": {
         "speed": "fast",
-        "speed_ratio": 1.08,
+        "speed_ratio": 1.07,
         "emotion": ["surprise:high", "curiosity:high"],
         "sonic3_emotion": "excited",
         "recommended_fx": "clarity",
     },
     "mysterious": {
-        "speed": "slow",
-        "speed_ratio": 0.94,
+        "speed": "normal",
+        "speed_ratio": 1.0,
         "emotion": ["curiosity:high"],
         "sonic3_emotion": "mysterious",
         "recommended_fx": "broadcast",
     },
     "dramatic": {
         "speed": "normal",
-        "speed_ratio": 0.98,
+        "speed_ratio": 1.01,
         "emotion": ["anger:low", "curiosity:high"],
         "sonic3_emotion": "determined",
         "recommended_fx": "broadcast",
     },
     "documentary": {
         "speed": "normal",
-        "speed_ratio": 1.0,
+        "speed_ratio": 1.02,
         "emotion": [],
         "sonic3_emotion": "confident",
         "recommended_fx": "clarity",
@@ -77,9 +77,10 @@ def clean_manual_punctuation(text: str) -> str:
 def format_storytelling_script(
     script_text: str,
     style: str = "storyteller",
-    model_id: str = "sonic-3",
+    model_id: str = "sonic-3.6",
+    language: str = "hi",
 ) -> dict:
-    """Format narration with Cartesia Sonic-3 official inline SSML (<emotion>, <break>, <speed>) and natural pauses."""
+    """Format narration with clean natural punctuation (SSML emotion tags only when language=='en' per Cartesia docs)."""
     raw_phrases = split_script_into_phrases(script_text)
     cleaned_phrases = [clean_manual_punctuation(p) for p in raw_phrases if clean_manual_punctuation(p)]
     if not cleaned_phrases:
@@ -88,13 +89,15 @@ def format_storytelling_script(
     style_key = style.strip().lower()
     cfg = VOICE_STYLE_PRESETS.get(style_key, VOICE_STYLE_PRESETS["storyteller"])
     base_emo = cfg["sonic3_emotion"]
-    uses_ssml = str(model_id).startswith("sonic-3")
+    is_english = str(language).strip().lower().startswith("en")
+    uses_ssml = str(model_id).startswith("sonic-3") and is_english
 
     if not uses_ssml:
+        clean_punct = [p if p[-1] in ".?!।—" else (p + ".") for p in cleaned_phrases]
         return {
             "phrases": cleaned_phrases,
-            "annotated_phrases": cleaned_phrases,
-            "continuous_transcript": " ".join(cleaned_phrases),
+            "annotated_phrases": clean_punct,
+            "continuous_transcript": " ".join(clean_punct),
             "uses_ssml": False,
         }
 
@@ -327,11 +330,14 @@ def _build_cartesia_payload(
         "language": language,
     }
     if is_sonic3:
-        payload["generation_config"] = {
-            "speed": float(style_cfg.get("speed_ratio", 1.0)),
+        gen_cfg = {
+            "speed": float(style_cfg.get("speed_ratio", 1.03)),
             "volume": 1.0,
-            "emotion": style_cfg.get("sonic3_emotion", "curious"),
         }
+        # Emotion controls apply strictly to English transcripts; omitting on Hindi avoids voice distortion
+        if str(language).strip().lower().startswith("en") and style_cfg.get("sonic3_emotion"):
+            gen_cfg["emotion"] = style_cfg["sonic3_emotion"]
+        payload["generation_config"] = gen_cfg
     if add_timestamps:
         payload["add_timestamps"] = True
         payload["use_normalized_timestamps"] = True
@@ -543,14 +549,14 @@ def generate_cartesia_voiceover(
     voice_id: str | None = None,
     language: str = "hi",
     style: str = "storyteller",
-    model_id: str = "sonic-3",
+    model_id: str = "sonic-3.6",
     out_phrases_json: Path | None = None,
     sample_rate: int = 44100,
     continuous: bool = True,
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
 ) -> dict:
-    """Synthesize continuous expressive Sonic-3 narration (with SSML emotion/break guidance) and automatic Gemini TTS backup."""
+    """Synthesize continuous expressive Sonic-3.6 Hindi Rohan narration and automatic Gemini TTS backup."""
     token = (api_key or os.environ.get("CARTESIA_API_KEY", "")).strip()
     if not token:
         g_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
@@ -562,7 +568,7 @@ def generate_cartesia_voiceover(
             "Missing Cartesia API key. Pass api_key or set CARTESIA_API_KEY (or set GEMINI_API_KEY for Gemini TTS fallback)."
         )
 
-    fmt = format_storytelling_script(script_text, style=style, model_id=model_id) if annotate_storytelling else {
+    fmt = format_storytelling_script(script_text, style=style, model_id=model_id, language=language) if annotate_storytelling else {
         "phrases": [clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)],
         "annotated_phrases": [clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)],
         "continuous_transcript": " ".join(clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)),
@@ -651,6 +657,7 @@ def generate_cartesia_voiceover(
         res["phrases_path"] = str(pj)
 
     res["model_id"] = model_id
+    res["voice_id"] = vid
     res["style"] = style
     res["prosody_mode"] = prosody_mode
     res["uses_ssml_tags"] = fmt["uses_ssml"]

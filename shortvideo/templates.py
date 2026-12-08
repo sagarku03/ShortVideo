@@ -211,12 +211,13 @@ PLAYBOOK = {
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "Sweet Spot Length (32-45s / 95-135 words @ 170 WPM; hard cap <=55s / <=155 words): Short enough for 50-70%+ completion, rich enough for a complete domino escalation.",
+        "Organic ~1-Minute Target (45-66s sweet spot / 130-190w @ 170 WPM; flexible 40-70s / 115-205w natural range): Long enough to explain the What-If dominoes deeply, varying organically per topic (never templated identical length).",
+        "Simple Everyday Bolchal Hindi (7-Year-Old Test): Zero school textbook jargon or heavy bookish words. Talk like a friend explaining at a chai stall — swap complex terms ('telomeres', 'compound interest', 'macroeconomics', 'kanooni') with crystal-clear daily words ('body ki ghadi', 'paise par paisa', 'paisa aur kaam', 'sarkari rok').",
         "Working Memory Syntax (<=14 words/sentence, ideal 6-12 words): Keep spoken clauses crisp; avoid stacked commas and 'And... And...' factual lists.",
         "Stage 1 (0-3s — In Media Res + 'Aap/You' Hook): Drop straight into the What-If trigger in second-person perspective with concrete stakes (0 greetings).",
-        "Stage 2 (3-8s — First Micro-Payoff + Assumption Flip): Shatter the obvious misconception fast with a tangible visual scale/number inside 8 seconds.",
-        "Stage 3 (12-26s — ABT Causal Chain + Mid Re-Hook at 12-15s): Link beats via 'But -> Therefore' ('Par/Isliye'), firing a sharp twist at ~12-15s ('Lekin asli tabahi tab shuru hoti hai jab...').",
-        "Stage 4 (26-42s — Climax + Satisfied Peak-End Conceptual Loop): Land the decisive payoff cleanly (ZERO abrupt mid-sentence truncation or Subscribe CTA), optionally closing with a reflective conceptual return to Frame 1.",
+        "Stage 2 (3-10s — First Micro-Payoff + Assumption Flip): Shatter the obvious misconception fast with a tangible visual scale/number inside 8-10 seconds.",
+        "Stage 3 (10-48s — ABT Causal Chain + Dual Re-Hooks at ~18s and ~38s): Connect dominoes via 'Par/Isliye' and fire two crisp twist pivots (~18s & ~38s) so 1-minute retention stays locked.",
+        "Stage 4 (48-65s — Climax + Satisfied Peak-End Conceptual Loop): Land the decisive payoff cleanly (ZERO abrupt mid-sentence truncation or Subscribe CTA), optionally closing with a reflective return to Frame 1.",
     ],
     "seamless_loop_rules": [
         "Peak-End First: Satisfy the central question before looping — avoid frustrating incomplete mid-sentence cuts ('...yeh hai ki') with no payoff.",
@@ -224,10 +225,11 @@ PLAYBOOK = {
         "Prosody & Audio: Preserve 0.25s-0.32s dramatic beat pauses on reveals/twists, tighten dead silences >0.25s, and keep Visual Loop Continuity between last keyframe and Scene 1.",
     ],
     "retention_targets": {
-        "ideal_shorts_duration_sec": "32-45s (95-135 spoken words)",
+        "ideal_shorts_duration_sec": "45-66s sweet spot (flexible 40-70s / 115-205 spoken words — varies naturally)",
         "max_sentence_words": 14,
+        "language_clarity_rule": "Simple everyday Bolchal Hindi/Hinglish (7-year-old clarity, zero textbook jargon)",
         "viewed_vs_swiped_away": ">= 70% viewed (viral territory)",
-        "average_percentage_viewed": ">= 75-100%+ on 32-45s satisfied conceptual-loop Shorts",
+        "average_percentage_viewed": ">= 75-95%+ on 40-70s dual-rehook satisfied conceptual-loop Shorts",
         "visual_cut_cadence_sec": "1.2s-2.5s medium comprehension pacing (1.65s target, ~1.3s in first 3s hook, >=0.90s floor)",
         "reveal_beat_pause_sec": "0.25s-0.32s dramatic pause on twists/questions (tighten silences >0.25s)",
         "max_dead_air_sec": 0.25,
@@ -243,7 +245,7 @@ PLAYBOOK = {
         "Start every video with shortvideo_discover_topics (mode='auto') to pick the #1 Trending-Hybrid, Evergreen, or Outlier topic and avoid repeating past projects.",
         "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_hooks before recording.",
         "Lint Video Title + Top Header together via shortvideo_lint_packaging so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
-        "Audit full script before TTS via shortvideo_score_script (32-45s, <=14w CLT syntax, <8s payoff, 12-15s Re-Hook, Peak-End loop).",
+        "Audit full script before TTS via shortvideo_score_script (45-66s sweet spot / flexible 40-70s, simple 7-year-old Hindi, <=14w/sentence, dual re-hooks & Peak-End loop).",
         "Put the primary search keyword phrase cleanly inside the first 2 lines of the YouTube/Reel description; keep tags focused and <=15 disambiguation terms.",
         "Post-publish: inspect retention exports with shortvideo_analyze_retention and niche winners with shortvideo_rank_outliers to iterate hooks.",
     ],
@@ -251,16 +253,16 @@ PLAYBOOK = {
         "Case A (User gives exact topic): Pass topic=... into shortvideo_discover_topics to score & package it immediately; never swap the user's chosen topic.",
         "Case B (User gives NO topic): Run shortvideo_discover_topics(mode='auto') to harvest Google Trends IN/US + Wikimedia + YT Suggest + Evergreen Bank and pick #1.",
         "Case C (User asks for 10-20 suggestions): Run shortvideo_discover_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, no inflated 100s).",
-        "Stage 1 — Iterative Fact-Check + Script Loop: Write 32-45s (95-135w, <=14w/sentence) ABT script, validate hooks/packaging, then loop shortvideo_fact_check_script (Wikipedia/Wikidata/OpenAlex + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
-        "Stage 2 — Sonic-3 Storytelling Voiceover: Run shortvideo_generate_voice (sonic-3 continuous context + <emotion value='...'/> + <break time='...'/>, no comma hacks) for aligned phrases JSON.",
+        "Stage 1 — Iterative Fact-Check + Script Loop: Write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple everyday Hindi) ABT script with dual re-hooks, validate hooks/packaging, then loop shortvideo_fact_check_script (Wikipedia/Wikidata/OpenAlex + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
+        "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
         "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
         "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job -> Google Flow -> shortvideo_sync_flow_media(clean_corner_badge=True).",
         "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video.",
     ],
     "cartesia_sonic3_voice_rules": [
-        "Always use model_id='sonic-3' in continuous full-script mode so vocal prosody, breath arcs, and inflection carry smoothly across sentences.",
-        "Write clean terminal punctuation (., ?, !, —, ...) instead of stuffing artificial commas; Sonic-3 reads ellipses and em-dashes natively for hesitation and sharp turns.",
-        "Use verified inline SSML emotion tags (<emotion value='curious'/>, 'amazed', 'anxious', 'alarmed', 'mysterious', 'contemplative') + dramatic beats (<break time='280ms'/>).",
+        "Always use Hindi Rohan ('4877b818-c7fe-4c89-b1cf-eadf8e23da72') with model_id='sonic-3.6' in continuous full-script mode so vocal prosody and Hindi diction stay sharp across all ~40-70s sentences.",
+        "Write clean natural punctuation (., ?, !, —, ...) and simple spoken Hindi/Hinglish words — NEVER stuff commas or textbook tongue-twister terms.",
+        "NEVER inject English-only <emotion> or generation-splitting <break> SSML tags onto Hindi (language='hi') transcripts — Cartesia officially documents emotion tags for English only, and mid-stream tags cause slurred Hindi pronunciation.",
     ],
     "hook_formulas_count": 21,
     "master_style_lock": MASTER_STYLE_LOCK,
@@ -854,8 +856,7 @@ def build_project_scaffold(
         "scenes": scenes,
         "phrases": out_phrases,
     }
-    if header_kicker:
-        cfg["header_kicker"] = header_kicker
+    # Header kicker badges are intentionally omitted for a clean uncluttered top bar
     if bgm_path:
         cfg["bgm_path"] = bgm_path
     return cfg

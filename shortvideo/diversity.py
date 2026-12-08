@@ -65,28 +65,28 @@ LAYOUT_THEMES = {
 
 CAPTION_STYLES = {
     "yellow_white": {
-        "desc": "White speech tokens with active spoken word highlighted in crisp yellow (#FFD400).",
+        "desc": "Borderless white speech tokens with active spoken word highlighted in crisp yellow (#FFD400).",
         "base_rgb": (255, 255, 255),
         "active_rgb": (255, 212, 0),
         "box_bg": None,
     },
     "cyan_white": {
-        "desc": "White speech tokens with electric cyan (#38BDF8) active highlight.",
+        "desc": "Borderless white tokens with electric cyan (#38BDF8) active highlight.",
         "base_rgb": (255, 255, 255),
         "active_rgb": (56, 189, 248),
         "box_bg": None,
     },
     "mint_white": {
-        "desc": "Clean white tokens with neon mint (#4ADE80) active highlight.",
+        "desc": "Borderless clean white tokens with neon mint (#4ADE80) active highlight.",
         "base_rgb": (255, 255, 255),
         "active_rgb": (74, 222, 128),
         "box_bg": None,
     },
-    "boxed_comic": {
-        "desc": "High-contrast dark ink caption pill box with bold yellow active word.",
+    "amber_white": {
+        "desc": "Borderless crisp white tokens with warm golden-amber (#FBBF24) active highlight.",
         "base_rgb": (255, 255, 255),
-        "active_rgb": (255, 212, 0),
-        "box_bg": (18, 18, 22),
+        "active_rgb": (251, 191, 36),
+        "box_bg": None,
     },
 }
 
@@ -210,9 +210,6 @@ def choose_varied_presets(
         if caption_style in CAPTION_STYLES
         else _pick_non_repeating(list(CAPTION_STYLES.keys()), digest >> 4, recent_captions)
     )
-    # Prevent unreadable light-on-light combinations on paper_comic unless explicit
-    if chosen_layout == "paper_comic" and caption_style == "auto" and chosen_caption != "boxed_comic":
-        chosen_caption = "boxed_comic"
 
     chosen_bgm = (
         bgm_mood

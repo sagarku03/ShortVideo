@@ -301,8 +301,37 @@ def test_mcp_stdio(
     )
     assert fc_bad["loop_status"] == "RETRY_REQUIRED" and not fc_bad["approved_for_voice"] and fc_bad["blocking_issues"]
 
-    ssml_res = format_storytelling_script("Kya hoga agar chand ruk jaye? Lekin asli tabahi tab hogi! Socho phir.", style="storyteller", model_id="sonic-3")
-    assert ssml_res["uses_ssml"] and '<emotion value="curious"/>' in ssml_res["continuous_transcript"] and '<break time="280ms"/>' in ssml_res["continuous_transcript"]
+    from shortvideo.voice import DEFAULT_ROHAN_VOICE_ID, format_storytelling_script
+
+    assert DEFAULT_ROHAN_VOICE_ID == "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
+    hi_voice_res = format_storytelling_script("Kya hoga agar chand ruk jaye? Lekin asli tabahi tab hogi! Socho phir.", style="storyteller", model_id="sonic-3.6", language="hi")
+    assert not hi_voice_res["uses_ssml"] and "<emotion" not in hi_voice_res["continuous_transcript"]
+    en_voice_res = format_storytelling_script("What if the moon stopped? But things get worse! Think again.", style="storyteller", model_id="sonic-3.6", language="en")
+    assert en_voice_res["uses_ssml"] and '<emotion value="curious"/>' in en_voice_res["continuous_transcript"]
+
+    # 1-minute flexible (40-70s) & 7-year-old simple language checks
+    one_min_simple = (
+        "Agar aap 500 saal zinda rahein, toh 50 saal mein shahar ruk jayenge! "
+        "Shuru mein lagega ki sab bahut khush aur ameer ban jayenge. "
+        "Par sach iske bilkul ulta hai! "
+        "Hamare sharir ke andar ek chhoti ghadi umr ke saath dheemi hoti hai. "
+        "Agar science is ghadi ko rok de, toh 800 crore log aur badhenge! "
+        "Par asli musibat tab aati hai jab boss 300 saal kaam na chhode! "
+        "Naye yuvaon ke liye na nayi naukri bachegi, na naye idea chalenge. "
+        "Isliye kuch ameer log sadiyon tak paisa jod kar poora bazar khareed lenge. "
+        "Lekin sabse bada jhatka tab lagta hai jab paani aur ghar kam padte hain! "
+        "Tab sarkar naye bachon ke janam par rok laga degi! "
+        "Isliye 500 saal ki zindagi ek band pinjre jaisi ban jayegi. "
+        "Ab socho, kya aap phir bhi 500 saal jeena chahenge?"
+    )
+    one_min_res = score_script(one_min_simple)
+    assert one_min_res["dimensions"]["PACING_DURATION"] == 100 and one_min_res["has_mid_rehook"] and one_min_res["has_late_rehook"]
+    assert one_min_res["verdict"] >= 82 and not one_min_res["jargon_words_found"], one_min_res
+
+    jargon_res = score_script(
+        "Telomeres aur cellular senescence ke baad compound interest aur macroeconomic bureaucracy poori janasankhya rokti hai."
+    )
+    assert len(jargon_res["jargon_words_found"]) >= 3 and any("7-year-old" in f for f in jargon_res["fixes"]), jargon_res
     tr_ok = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Gold Rate India", "traffic_num": 50000})
     assert tr_ok and tr_ok["lane"] == "TREND_HYBRID" and tr_ok["category"] == "economy"
     tr_bad = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Morning Dopamine Mindset Trick"})
@@ -510,17 +539,30 @@ def test_mcp_stdio(
     assert reused_audit["monetization_readiness_score"] < 100
     assert any("Reused Content Risk" in e for e in reused_audit["errors"]), reused_audit
 
-    # Multi-layout paper_comic + boxed_comic + cosmic_ambient + full_bleed_panel (4:5) render tests
+    # Multi-layout paper_comic + cosmic_ambient + full_bleed_panel (4:5) render tests (no boxed captions, no header kicker pill)
+    from shortvideo.diversity import CAPTION_STYLES
+    assert "boxed_comic" not in CAPTION_STYLES and all(v.get("box_bg") is None for v in CAPTION_STYLES.values())
     paper_cfg = json.loads(cfg_path.read_text())
     paper_cfg["layout_theme"] = "paper_comic"
-    paper_cfg["caption_style"] = "boxed_comic"
+    paper_cfg["caption_style"] = "amber_white"
     paper_cfg["bgm_mood"] = "cosmic_ambient"
-    paper_cfg["header_kicker"] = "WHAT IF"
     paper_cfg_path = cfg_path.parent / "paper_project.json"
     paper_cfg_path.write_text(json.dumps(paper_cfg, indent=2), encoding="utf-8")
     paper_res = build_video(paper_cfg_path, cfg_path.parent / "paper_out.mp4")
     assert paper_res["layout_theme"] == "paper_comic" and paper_res["bgm_mood"] == "cosmic_ambient"
     assert (cfg_path.parent / "paper_out.mp4").stat().st_size > 10000
+
+    # Verify build_static_header omits kicker pill even if caller passes header_kicker
+    from shortvideo.renderer import build_static_header
+    hdr_a = build_static_header([[{"text": "500 SAAL?", "color": "WHITE"}]], None, header_kicker=None)
+    hdr_b = build_static_header([[{"text": "500 SAAL?", "color": "WHITE"}]], None, header_kicker="WHAT IF KICKER")
+    assert hdr_a.tobytes() == hdr_b.tobytes(), "Top kicker pill must be completely omitted"
+
+    # Verify load_caption_phrases reads raw list JSON files cleanly
+    from shortvideo.audio import load_caption_phrases
+    list_caps = cfg_path.parent / "phrases_list.json"
+    list_caps.write_text(json.dumps([{"start": 0.0, "end": 1.2, "text": "Test phrase"}]), encoding="utf-8")
+    assert load_caption_phrases(list_caps)[0]["text"] == "Test phrase"
 
     bleed_panel_cfg = json.loads(cfg_path.read_text())
     bleed_panel_cfg["layout_theme"] = "full_bleed_panel"
@@ -588,6 +630,42 @@ def test_mcp_stdio(
     real_res = batch_clean_watermarks(wm_dir, dry_run=False)
     assert real_res["cleaned_count"] == 1 and Image.open(wm_dir / "badged.png").getpixel((226, 226))[0] < 55
 
+    # Split light/dark corner + inset Flow-style badge (exp_p=0.72 @ ~83% position) cleanup check
+    split_im = Image.new("RGB", (512, 512), (40, 60, 80))
+    spx = split_im.load()
+    for yy in range(512):
+        for xx in range(512):
+            if xx < 430:
+                spx[xx, yy] = (150, 210, 220)
+    from shortvideo.watermark import _subpixel_alpha_np
+    s_alpha = _subpixel_alpha_np(36, 0.0, 0.0, exp_p=0.72, slope=16.0)
+    for dy in range(36):
+        for dx in range(36):
+            al = float(s_alpha[dy, dx]) * 0.28
+            if al > 0.0:
+                r0, g0, b0 = spx[412 + dx, 412 + dy]
+                spx[412 + dx, 412 + dy] = (
+                    int(round((1.0 - al) * r0 + al * 255)),
+                    int(round((1.0 - al) * g0 + al * 255)),
+                    int(round((1.0 - al) * b0 + al * 255)),
+                )
+    split_clean, split_info = remove_corner_watermark(split_im)
+    assert split_info is not None and split_clean.getpixel((435, 430))[0] < 65, split_info
+
+    # Distractor resistance: bright yellow highlight elsewhere in bottom-right must NOT block cleaning the true neutral star
+    dist_im = split_im.copy()
+    dpx = dist_im.load()
+    for dy in range(44):
+        for dx in range(44):
+            dpx[336 + dx, 336 + dy] = (255, 225, 40)
+    dist_clean, dist_info = remove_corner_watermark(dist_im)
+    assert dist_info is not None and abs(dist_info["x"] - 412) <= 6 and dist_clean.getpixel((435, 430))[0] < 65, dist_info
+
+    # In-place check_visual_continuity FFmpeg harmonize test
+    from shortvideo.visual_continuity import check_visual_continuity
+    vc_in = check_visual_continuity(config_path=cfg_path, harmonize=True, in_place=True)
+    assert vc_in["scene_count"] >= 2
+
     # Download gap + expected_count rejection test
     gap_dir = cfg_path.parent / "gap_flow"
     gap_dir.mkdir(parents=True, exist_ok=True)
@@ -652,7 +730,7 @@ def test_mcp_stdio(
         [("ऑक्सीजन", 0.0, 0.4), ("गायब", 0.4, 0.8), ("SuperLongHypotheticalWordTest", 0.8, 1.2)],
         1,
         ImageFont.load_default(),
-        caption_style="boxed_comic",
+        caption_style="yellow_white",
         caption_y=1450,
     )
     assert test_cap_im.getbbox() is not None

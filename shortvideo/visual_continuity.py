@@ -1,6 +1,7 @@
 """Visual continuity checker (dHash + 32-bin RGB histograms) and FFmpeg palette harmonizer."""
 
 import json
+import os
 import statistics
 import subprocess
 from pathlib import Path
@@ -87,11 +88,18 @@ def _resolve_ordered_scene_files(
 
 
 def _apply_ffmpeg_harmonize(src: Path, dst: Path, brightness: float, contrast: float, saturation: float) -> bool:
-    """Run FFmpeg eq filter on a scene frame to normalize exposure and color saturation."""
+    """Run FFmpeg eq filter on a scene frame cleanly (supports safe atomic in-place writes)."""
     vf = f"eq=brightness={brightness:.3f}:contrast={contrast:.3f}:saturation={saturation:.3f}"
-    cmd = ["ffmpeg", "-y", "-i", str(src), "-vf", vf, "-frames:v", "1", str(dst)]
+    same_target = src.resolve() == dst.resolve()
+    work_dst = dst.with_name(f".{dst.stem}.harm_tmp{dst.suffix}") if same_target else dst
+    cmd = ["ffmpeg", "-y", "-i", str(src), "-vf", vf, "-frames:v", "1", str(work_dst)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
-    return proc.returncode == 0 and dst.exists()
+    ok = proc.returncode == 0 and work_dst.exists()
+    if ok and same_target:
+        os.replace(work_dst, dst)
+    elif same_target and work_dst.exists():
+        work_dst.unlink(missing_ok=True)
+    return ok
 
 
 def check_visual_continuity(
