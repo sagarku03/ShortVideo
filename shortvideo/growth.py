@@ -1,8 +1,5 @@
-"""'What If Scenarios' Shorts & Reels growth engine: 21 bilingual EN/Hinglish hook formulas,
+"""@SochWhatIf 'What If Scenarios' Shorts & Reels growth engine: 21 bilingual EN/Hinglish hook formulas,
 hook scorer, title/header packaging linter, retention leak analyzer, and outlier ranker.
-
-Adapted and extended strictly for 'What If Scenarios' vertical Shorts/Reels + Hinglish/Hindi
-from Jakeschincariol/youtube-agent-skill (MIT License).
 """
 
 import csv

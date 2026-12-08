@@ -1,4 +1,4 @@
-"""Clean 9:16 @sochozaratv-style sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
+"""Clean 9:16 @SochWhatIf sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
 
 import array
 import hashlib

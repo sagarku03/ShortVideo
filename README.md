@@ -16,20 +16,22 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 13 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 15 tools:
   - `shortvideo_get_playbook`
-  - `shortvideo_score_hooks` *(21 EN/Hinglish hook formulas + 5-property scorer)*
+  - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
   - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
-  - `shortvideo_plan_continuity`
+  - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
   - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
-  - `shortvideo_sync_flow_media` *(Auto-validate, reorder & sync `~/flow-media` -> `scenes/`)*
-  - `shortvideo_scaffold_project`
-  - `shortvideo_validate_project` *(Strictly enforces 100% unique non-repeated scene images per cut)*
-  - `shortvideo_render_video`
+  - `shortvideo_sync_flow_media` *(Auto-validate, reorder, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
+  - `shortvideo_scaffold_project` *(Auto-rotating themes, captions, BGM moods, Voice EQ & SFX)*
+  - `shortvideo_validate_project` *(Strictly enforces 100% unique non-repeated scene images per cut & sync checks)*
+  - `shortvideo_render_video` *(Fast `-f concat` + `+faststart` 9:16 H.264/AAC renderer)*
   - `shortvideo_analyze_retention` *(YouTube Studio CSV Hook Leak / Cliff / Slide diagnostics)*
   - `shortvideo_rank_outliers` *(Channel-median outlier tracker & formula classifier)*
+  - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
+  - `shortvideo_generate_voice` *(Cartesia `/tts/sse` word-timestamped narration WAV generator)*
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`

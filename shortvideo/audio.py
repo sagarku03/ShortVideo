@@ -90,7 +90,7 @@ def tighten_pauses(
     noise_db: str = "-35dB",
     min_silence: float = 0.22,
 ) -> dict:
-    """Compress long pauses above max_pause down to max_pause for tight @sochozaratv pacing."""
+    """Compress long pauses above max_pause down to max_pause for tight @SochWhatIf pacing."""
     src = Path(audio_path)
     dst = Path(output_wav)
     dst.parent.mkdir(parents=True, exist_ok=True)

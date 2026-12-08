@@ -1,14 +1,6 @@
-# Third-Party Notices
-
-This project includes concepts, formulas, and heuristics adapted under the MIT License from:
-
-- **youtube-agent-skill** (https://github.com/Jakeschincariol/youtube-agent-skill)
-  - Used for: the 21 Hook Formulas taxonomy and growth heuristics (`shortvideo/growth.py` — hook scoring, title/header packaging lint, audience-retention leak/cliff analysis, and channel-median outlier ranking), extended for bilingual English/Hinglish/Hindi vertical Shorts & Reels.
-
-```text
 MIT License
 
-Copyright (c) 2026 Jake Schincariol
+Copyright (c) 2026 Sagar Kumar (SochWhatIf / https://github.com/sagarku03/ShortVideo)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,4 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```

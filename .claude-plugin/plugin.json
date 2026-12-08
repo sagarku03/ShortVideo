@@ -2,6 +2,12 @@
   "name": "shortvideo",
   "version": "1.0.23",
   "description": "Universal 9:16 2D Comic Storytelling Short/Reel producer (MCP server + agent skill + FFmpeg/Pillow renderer).",
+  "license": "MIT",
+  "author": {
+    "name": "Sagar Kumar",
+    "url": "https://github.com/sagarku03/ShortVideo"
+  },
+  "repository": "https://github.com/sagarku03/ShortVideo",
   "skills": "./.agents/skills/shortvideo",
   "mcpServers": {
     "shortvideo": {
