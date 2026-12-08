@@ -184,7 +184,7 @@ PLAYBOOK = {
             "y": 430,
             "display_mode": "still_full_frame",
             "effects": "none (zero video zoom, zero pan, zero shake, zero white flash, zero overlays)",
-            "target_frame_duration_sec": "0.4-0.85",
+            "target_frame_duration_sec": "1.2-2.5 (1.65 target, >=0.90 floor)",
         },
         "bottom_caption_box": {
             "y": 1554,
@@ -205,7 +205,7 @@ PLAYBOOK = {
         "3. Strictly generate 100% unique renders per cut (1 cut = 1 unique scene_NNN.png) — NEVER repeat or ping-pong any frame twice anywhere in the timeline.",
         "4. Enforce the <=35% Hero-Prop Cap and escalate Act 3 strictly within the scenario's 2nd/3rd-order chain reaction.",
         "5. Lock at most 2-3 World Bibles (compass walls North/East/South/West, floor, lighting, palette) without passing a static single-angle room photo.",
-        "6. Rotate a 360-degree virtual camera on every 0.4s-0.85s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
+        "6. Rotate a 360-degree virtual camera on every 1.2s-2.5s cut (Low Side Wide -> OTS -> 90° Top-Down -> 180° Reverse -> POV -> Macro -> Worm's-Eye -> Side Profile -> Dutch Action -> Rear Aftermath).",
         "7. Draw storytelling cues INSIDE the artwork (white arrows, ?, !!, shadow bars, cracked glass, ink streaks) — zero post-processing video FX.",
     ],
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
@@ -225,11 +225,11 @@ PLAYBOOK = {
     "retention_targets": {
         "viewed_vs_swiped_away": ">= 70% viewed (viral territory)",
         "average_percentage_viewed": ">= 100% via seamless loop (50-65%+ baseline on 45-60s faceless Shorts)",
-        "visual_cut_cadence_sec": "0.4s-0.85s (fastest ~0.4-0.6s in first 3s)",
+        "visual_cut_cadence_sec": "1.2s-2.5s medium comprehension pacing (1.65s target, ~1.3s in first 3s hook, >=0.90s floor)",
         "max_dead_air_sec": 0.20,
     },
     "monetization_safety_rules": [
-        "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity — zero static slow slideshows.",
+        "Use 32-46 director-planned 360-degree keyframes per 60s Short (1.2s-2.5s readable medium pacing, >=0.90s comprehension floor) — zero flash-cut fatigue and zero static slow slideshows.",
         "Pass the 10-Video Diversity Test: rotate layout_theme, caption_style, bgm_mood, narrative_mode, and title structure automatically across consecutive videos.",
         "Never paraphrase competitor transcripts (Reused Content risk); write from fresh independent facts/angles and check with shortvideo_audit_channel.",
         "Use expressive varied neural or human voiceover + Voice EQ/SFX/BGM ducking; maintain paid Cartesia Pro ($5/mo+) commercial license when monetizing.",
@@ -249,7 +249,9 @@ PLAYBOOK = {
 
 
 _SYNC_LEAD_SEC = 0.033  # 1 frame @ 30fps perceptual lead (avoids audio-before-visual lag per PMC3314884)
-_MIN_FIXATION_SEC = 0.300  # Minimum readable fixation hold (9 frames @ 30fps)
+_MIN_FIXATION_SEC = 0.900  # 900ms comprehension floor: clears 200-500ms Attentional Blink + P300 + 3-4 eye fixations
+_EXPLICIT_TRIGGER_FLOOR_SEC = 0.450  # Allowed only when user explicitly passes rapid-list --trigger words or fast --frame-sec
+_HOOK_PACING_END_SEC = 3.0  # Opening 0-3s hook slightly brisker (~1.3s) while main story holds 1.5s-2.5s medium pacing
 
 
 def _snap_30fps(t: float) -> float:
@@ -312,7 +314,7 @@ def _split_span_on_triggers(
     frame_step: float,
     explicit_triggers: list[str] | None = None,
 ) -> list[dict]:
-    """Partition [span_start, span_end] directly on visual trigger-word onsets with perceptual lead & min hold."""
+    """Partition [span_start, span_end] on trigger-word onsets using research-backed medium comprehension pacing."""
     from .triggers import extract_visual_triggers
 
     p_start = float(ph["start"])
@@ -329,8 +331,13 @@ def _split_span_on_triggers(
 
     triggers = extract_visual_triggers(ph["text"], word_timings, explicit_triggers=explicit_triggers)
 
-    # First slot starts cleanly at span_start; inherit any immediate opening trigger within MIN_FIXATION_SEC
-    opening_trig = triggers[0] if triggers and (triggers[0]["start"] - span_start) < _MIN_FIXATION_SEC else None
+    # Opening 0-3s hook is ~20% brisker (~1.3s) than main story (~1.65s-2.2s); honor custom fast frame_step if requested
+    local_step = max(1.0, frame_step * 0.80) if (span_start < _HOOK_PACING_END_SEC and frame_step >= 1.1) else frame_step
+    min_hold = _MIN_FIXATION_SEC if local_step >= 0.90 else max(0.300, local_step * 0.60)
+    explicit_floor = _EXPLICIT_TRIGGER_FLOOR_SEC if local_step >= 0.90 else min_hold
+
+    # First slot starts cleanly at span_start; inherit any immediate opening trigger within min_hold
+    opening_trig = triggers[0] if triggers and (triggers[0]["start"] - span_start) < min_hold else None
     anchors: list[tuple[float, dict | None]] = [(span_start, opening_trig)]
 
     for trig in triggers:
@@ -339,23 +346,24 @@ def _split_span_on_triggers(
         t_onset = float(trig["start"])
         cut_t = _snap_30fps(max(span_start, t_onset - _SYNC_LEAD_SEC))
         prev_cut = anchors[-1][0]
-        if (cut_t - prev_cut) >= _MIN_FIXATION_SEC and (span_end - cut_t) >= _MIN_FIXATION_SEC:
+        req_floor = explicit_floor if trig.get("category") == "explicit_trigger" else min_hold
+        if (cut_t - prev_cut) >= req_floor and (span_end - cut_t) >= req_floor:
             anchors.append((cut_t, trig))
 
-    # Build segments from trigger anchors, subdividing any long stretch > max(0.92s, frame_step * 1.45) cleanly on word edges
-    max_single_hold = max(0.88, frame_step * 1.45)
+    # Build segments from trigger anchors, subdividing any overly long hold (>2.8s in medium mode) cleanly on word edges
+    max_single_hold = max(2.80, local_step * 1.55) if local_step >= 0.90 else max(0.88, local_step * 1.45)
     raw_segments: list[dict] = []
     for ai, (seg_start, trig_meta) in enumerate(anchors):
         seg_end = anchors[ai + 1][0] if ai < len(anchors) - 1 else span_end
         sub_dur = seg_end - seg_start
-        if sub_dur <= max_single_hold or sub_dur < _MIN_FIXATION_SEC * 2:
+        if sub_dur <= max_single_hold or sub_dur < min_hold * 2:
             raw_segments.append({"start": seg_start, "end": seg_end, "trigger": trig_meta})
             continue
 
-        n_sub = max(2, int(round(sub_dur / frame_step)))
-        while (sub_dur / n_sub) > 0.88 and n_sub < 20:
+        n_sub = max(2, int(round(sub_dur / local_step)))
+        while (sub_dur / n_sub) > max_single_hold and n_sub < 20:
             n_sub += 1
-        while n_sub > 1 and (sub_dur / n_sub) < _MIN_FIXATION_SEC:
+        while n_sub > 1 and (sub_dur / n_sub) < min_hold:
             n_sub -= 1
 
         step = sub_dur / n_sub
@@ -365,14 +373,14 @@ def _split_span_on_triggers(
                 cur_end = seg_end
             else:
                 ideal = seg_start + (k + 1) * step
-                # Snap intermediate cut to closest word boundary if valid inside fixation limits
+                # Snap intermediate cut to closest word boundary if valid inside comprehension floor
                 best_wb = min(
                     (float(wt["start"]) for wt in word_timings),
                     key=lambda wt_s: abs(wt_s - ideal),
                     default=ideal,
                 )
-                cand = _snap_30fps(best_wb - _SYNC_LEAD_SEC) if abs(best_wb - ideal) <= 0.16 else _snap_30fps(ideal)
-                if (cand - prev_t) >= _MIN_FIXATION_SEC and (seg_end - cand) >= _MIN_FIXATION_SEC:
+                cand = _snap_30fps(best_wb - _SYNC_LEAD_SEC) if abs(best_wb - ideal) <= 0.25 else _snap_30fps(ideal)
+                if (cand - prev_t) >= min_hold and (seg_end - cand) >= min_hold:
                     cur_end = cand
                 else:
                     cur_end = _snap_30fps(ideal)
@@ -405,13 +413,13 @@ def _split_span_on_triggers(
 
 def _subdivide_speech_spans(
     speech_segments: list[dict],
-    target_frame_sec: float = 0.65,
+    target_frame_sec: float = 1.65,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
     explicit_triggers: list[str] | None = None,
 ) -> tuple[float, list[dict], list[dict]]:
-    """Subdivide strictly within each phrase/speech span, locking cuts to millisecond trigger-word onsets."""
-    frame_step = max(0.35, min(0.85, float(target_frame_sec)))
+    """Subdivide strictly within each phrase/speech span, locking cuts to trigger onsets at medium pacing."""
+    frame_step = max(0.45, min(3.0, float(target_frame_sec)))
 
     if phrases:
         sorted_phrases = []
@@ -475,7 +483,7 @@ def _subdivide_speech_spans(
         p_end = float(seg["end"])
         span_start = 0.0 if idx == 0 else p_start
         span_end = float(segments[idx + 1]["start"]) if idx < len(segments) - 1 else resolved_dur
-        span_dur = max(0.35, span_end - span_start)
+        span_dur = max(0.90, span_end - span_start)
 
         n_frames = max(1, int(round(span_dur / frame_step)))
         step = span_dur / n_frames
@@ -528,7 +536,7 @@ _FALLOUT_ACT3_CYCLE = [
 def build_continuity_plan(
     speech_segments: list[dict],
     worlds: list[str] | None = None,
-    target_frame_sec: float = 0.65,
+    target_frame_sec: float = 1.65,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
     anchors: list[dict] | None = None,
@@ -741,7 +749,7 @@ def build_project_scaffold(
     scenes_dir: str,
     speech_segments: list[dict],
     watermark: str = DEFAULT_WATERMARK,
-    target_frame_sec: float = 0.6,
+    target_frame_sec: float = 1.65,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
     voice_fx: str | dict | None = "auto",

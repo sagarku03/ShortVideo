@@ -69,7 +69,7 @@ TOOLS = [
         "description": (
             "Generate a Film-Director 'What If Scenarios' Beat Sheet + 360-degree rotating-angle storyboard from voiceover: "
             "assigns Literal Action, Reaction, Cutaway, Metaphor, and Contrast intents, enforces <=35% hero-prop cap, "
-            "Scenario Escalation (zero psychology/moralizing), and prevents repeated camera positions per 0.4s-0.85s frame."
+            "Scenario Escalation (zero psychology/moralizing), and prevents repeated camera positions per 1.2s-2.5s medium-paced frame."
         ),
         "inputSchema": {
             "type": "object",
@@ -80,7 +80,7 @@ TOOLS = [
                     "items": {"type": "string"},
                     "description": "Up to 3 locked visual world descriptions for the video.",
                 },
-                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.85, default 0.65)."},
+                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (1.2-2.5 medium comprehension pacing, default 1.65; ~1.3s in first 3s hook)."},
                 "script_text": {"type": "string", "description": "Optional raw voiceover script text to split and align strictly to spoken pauses."},
                 "phrases": {
                     "type": "array",
@@ -109,7 +109,7 @@ TOOLS = [
     {
         "name": "shortvideo_scaffold_project",
         "description": (
-            "Generate a generic project.json subdividing voiceover segments into 0.4s-0.8s sequential comic frames "
+            "Generate a generic project.json subdividing voiceover segments into 1.2s-2.5s sequential comic frames "
             "(zero zoom/pan/overlay effects) and optionally save it to disk."
         ),
         "inputSchema": {
@@ -120,7 +120,7 @@ TOOLS = [
                 "line1_text": {"type": "string", "description": "Header line 1 text."},
                 "line2_text": {"type": "string", "description": "Header line 2 text."},
                 "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge (default @SochWhatIf)."},
-                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (0.4-0.8, default 0.6)."},
+                "target_frame_sec": {"type": "number", "description": "Target seconds per frame (1.2-2.5 medium comprehension pacing, default 1.65)."},
                 "plan_path": {"type": "string", "description": "Optional continuity_plan.json path to lock exact synced scene cuts and aligned_phrases."},
                 "script_text": {"type": "string", "description": "Optional voiceover script text to align directly to audio captions and scene cuts."},
                 "phrases": {"type": "array", "description": "Optional ordered spoken strings or {start, end, text} phrase dicts."},
@@ -389,7 +389,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.get("worlds"),
-            target_frame_sec=float(args.get("target_frame_sec", 0.65)),
+            target_frame_sec=float(args.get("target_frame_sec", 1.65)),
             phrases=timed_phrases,
             total_duration=ana["duration"],
             anchors=args.get("anchors"),
@@ -409,7 +409,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         plan_path = args.get("plan_path")
         scaf_common = dict(
             watermark=args.get("watermark", DEFAULT_WATERMARK),
-            target_frame_sec=float(args.get("target_frame_sec", 0.6)),
+            target_frame_sec=float(args.get("target_frame_sec", 1.65)),
             voice_fx=args.get("voice_fx", "auto"),
             auto_sfx=bool(args.get("auto_sfx", True)),
             duck_bgm=bool(args.get("duck_bgm", True)),

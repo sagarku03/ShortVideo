@@ -248,12 +248,14 @@ def test_mcp_stdio(
     trigs = extract_visual_triggers(trig_phrase["text"], word_timings=trig_phrase["words"])
     trig_words_found = [t["word"].lower().strip(",.") for t in trigs]
     assert all(city in trig_words_found for city in ("delhi", "hyderabad", "chennai")), trigs
+    # Rapid explicit triggers (e.g. 'Delhi, Hyderabad, Chennai' passed as --trigger) + millisecond onset locking (-33ms lead)
     trig_plan = build_continuity_plan(
         [{"start": 0.0, "end": 3.8}],
         worlds=["World 1: India Urban Skyline"],
-        target_frame_sec=0.65,
+        target_frame_sec=1.65,
         phrases=[trig_phrase],
         total_duration=3.8,
+        explicit_triggers=["Delhi", "Hyderabad", "Chennai"],
     )
     assert trig_plan["trigger_locked_cuts"] >= 3, trig_plan
     kfs = trig_plan["keyframes"]
@@ -263,12 +265,43 @@ def test_mcp_stdio(
     assert abs(delhi_kf["start"] - (1.70 - 0.033)) <= 0.04, delhi_kf
     assert abs(hyd_kf["start"] - (2.22 - 0.033)) <= 0.04, hyd_kf
     assert abs(che_kf["start"] - (2.92 - 0.033)) <= 0.04, che_kf
-    assert all((k["end"] - k["start"]) >= 0.29 for k in kfs), kfs
+    assert all((k["end"] - k["start"]) >= 0.44 for k in kfs), kfs
     assert "delhi" in delhi_kf["primary_visual_subject"].lower(), delhi_kf
     assert "delhi" in delhi_kf["prompt_guidance"].lower(), delhi_kf
     assert "STRICT ANTI-DRIFT" in delhi_kf["prompt_guidance"], delhi_kf
 
-    # Explicit word timestamps respected directly by caption chunker & validate_project reports trigger_locked_cuts
+    # Default automatic medium-pacing verification (>= 0.90s comprehension floor, zero < 0.85s flash cuts)
+    med_phrase = {
+        "start": 0.0,
+        "end": 5.4,
+        "text": "Agar duniya se Oxygen gayab ho jaye, toh samundar space mein udne lagenge.",
+        "words": [
+            {"word": "Agar", "start": 0.05, "end": 0.35},
+            {"word": "duniya", "start": 0.38, "end": 0.80},
+            {"word": "se", "start": 0.82, "end": 1.00},
+            {"word": "Oxygen", "start": 1.05, "end": 1.55},
+            {"word": "gayab", "start": 1.58, "end": 2.00},
+            {"word": "ho", "start": 2.02, "end": 2.20},
+            {"word": "jaye,", "start": 2.22, "end": 2.60},
+            {"word": "toh", "start": 2.65, "end": 2.85},
+            {"word": "samundar", "start": 2.90, "end": 3.55},
+            {"word": "space", "start": 3.60, "end": 4.15},
+            {"word": "mein", "start": 4.18, "end": 4.45},
+            {"word": "udne", "start": 4.48, "end": 4.90},
+            {"word": "lagenge.", "start": 4.92, "end": 5.40},
+        ],
+    }
+    med_plan = build_continuity_plan(
+        [{"start": 0.0, "end": 5.4}],
+        worlds=["World 1: Earth Horizon", "World 2: Boiling Oceans"],
+        phrases=[med_phrase],
+        total_duration=5.4,
+    )
+    med_durs = [k["end"] - k["start"] for k in med_plan["keyframes"]]
+    assert all(d >= 0.89 for d in med_durs), f"Sub-900ms flash cut leaked in medium mode: {med_durs}"
+    assert all(d <= 3.5 for d in med_durs), f"Overly long >3.5s cut leaked in medium mode: {med_durs}"
+
+    # Explicit word timestamps respected directly by caption chunker & validate_project reports medium stats
     wchunks = build_word_chunks([trig_phrase])
     assert any(tok == "Hyderabad," and abs(ws - 2.22) < 0.01 for _, _, grp in wchunks for tok, ws, _ in grp), wchunks
     trig_scaf = build_project_scaffold(
@@ -284,7 +317,9 @@ def test_mcp_stdio(
     trig_val_path = cfg_path.parent / "trig_project.json"
     trig_val_path.write_text(json.dumps(trig_scaf), encoding="utf-8")
     trig_val = validate_project(trig_val_path)
-    assert trig_val["stats"]["trigger_locked_cuts"] >= 3, trig_val
+    assert trig_val["stats"]["trigger_locked_cuts"] >= 1, trig_val
+    assert trig_val["stats"]["flash_scenes_under_0_85s"] == 0, trig_val
+    assert trig_val["stats"]["slow_scenes_over_3_5s"] == 0, trig_val
 
     # Anti-template preset rotation & YPP compliance audit check
     hist_dir = cfg_path.parent / "history_projects"

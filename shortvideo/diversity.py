@@ -357,14 +357,20 @@ def audit_channel_compliance(
             "as human doctors, financial advisors, or legal experts under YouTube's Inauthentic Content policy."
         )
 
-    # 4. Editorial Effort & Slideshow Pacing Check (0.4s-0.9s unique sequential art vs static slow slideshow)
+    # 4. Editorial Effort & Comprehension Pacing Check (1.2s-2.5s medium target vs >3.25s slow or <0.85s flash fatigue)
     unique_files = len({s.get("file") for s in scenes})
     if scenes and unique_files < len(scenes):
         score -= 25
         errors.append(f"Repeated scene frames inside project ({unique_files}/{len(scenes)} unique).")
-    if avg_cut > 1.25:
+    if avg_cut > 3.25:
         score -= 15
-        warnings.append(f"Slow slideshow pacing detected (avg {avg_cut:.2f}s/cut). Keep comic beats dynamic <=0.9s.")
+        warnings.append(f"Slow slideshow pacing detected (avg {avg_cut:.2f}s/cut). Keep comic beats dynamic at 1.2s-2.5s.")
+    elif 0 < avg_cut < 0.85:
+        score -= 8
+        warnings.append(
+            f"Hyper-fast flash pacing detected (avg {avg_cut:.2f}s/cut < 0.85s comprehension floor). "
+            "Target 1.4s-2.0s medium pacing so viewers absorb each illustration comfortably."
+        )
     if not cfg.get("auto_sfx") and not cfg.get("sfx"):
         score -= 6
         recommendations.append("Enable auto_sfx=true and sound punctuation so audio track has dynamic layered pacing.")

@@ -666,11 +666,17 @@ def validate_project(config_path: Path) -> dict:
             "Use sequential in-art keyframes instead of video motion/overlays."
         )
 
-    slow_count = sum(1 for d in durations if d > 1.2)
+    slow_count = sum(1 for d in durations if d > 3.5)
     if slow_count:
         warnings.append(
-            f"{slow_count} scene(s) hold longer than 1.2s (max {max(durations):.2f}s). "
-            "Split long holds into 0.4s-0.85s continuous keyframes for smooth pacing."
+            f"{slow_count} scene(s) hold longer than 3.5s (max {max(durations):.2f}s). "
+            "Split long static holds into 1.2s-2.5s readable keyframes for steady retention."
+        )
+    flash_count = sum(1 for d in durations if d < 0.85)
+    if flash_count:
+        warnings.append(
+            f"{flash_count} scene(s) flash shorter than 0.85s (min {min(durations):.2f}s, below ~900ms working-memory consolidation). "
+            "Aim for 1.2s-2.5s medium pacing (target 1.65s) so viewers absorb each illustration."
         )
 
     # Audio-visual and caption sync audit
@@ -741,7 +747,8 @@ def validate_project(config_path: Path) -> dict:
             "min_scene_sec": round(min(durations), 3),
             "max_scene_sec": round(max(durations), 3),
             "avg_scene_sec": round(sum(durations) / len(durations), 3),
-            "slow_scenes_over_1_2s": slow_count,
+            "slow_scenes_over_3_5s": slow_count,
+            "flash_scenes_under_0_85s": flash_count,
             "unique_scene_count": len(file_uses),
             "duplicate_scene_count": sum(1 for cuts in file_uses.values() if len(cuts) > 1),
             "cross_phrase_bleed_cuts": cross_phrase_bleed_cuts,

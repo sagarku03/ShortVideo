@@ -11,7 +11,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 - **Strict Niche Lock (`"What If Scenarios"` ONLY):** Focused 100% on speculative cause-and-effect `"What If"` scenarios (alternate history, Earth/space physics, economy, society) — strictly NO psychology lectures, NO self-help moralizing, and NO unrelated tutorials.
 - **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap + 100% Unique Cuts):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — with 1 unique artwork per cut (zero repeated frames) and Act 3 scaling into 2nd/3rd-order scenario fallout.
 - **360° Dynamic Camera Continuity (Zero Static Tripod):** Lock **2–3 World Bibles** and neutral-backdrop `@character` anchors ONLY (never attach a single-angle front room photo across shots) while rotating camera angle + shot size on **every single cut** (`Side Wide` → `OTS` → `90° Top-Down` → `180° Reverse` → `POV` → `Macro` → `Worm's-Eye` → `Profile` → `Dutch Action` → `Rear Aftermath`).
-- **Rapid Sequential Storytelling (`0.4s – 0.85s` per frame):** Voiceover lines are broken into `65–100+` directed beats per 60s video using drawn in-art cues (`?`/`!!`, white arrows, shadow bars, slash streaks).
+- **Medium Readable Storytelling (`1.2s – 2.5s` per frame, `1.65s` target):** Voiceover lines are broken into `~32–46` directed beats per 60s video (`>=0.90s` human Working-Memory comprehension floor, `~1.3s` hook cuts, `-33ms` trigger-word onset lead) using drawn in-art cues (`?`/`!!`, white arrows, shadow bars, slash streaks).
 
 ---
 
@@ -74,16 +74,16 @@ shortvideo plan \
   --audio voiceover_tight.wav \
   --world "World 1: Trigger Baseline Arena" \
   --world "World 2: Macro Domino Fallout World" \
-  --frame-sec 0.65 \
+  --frame-sec 1.65 \
   --out continuity_plan.json
 
-# 4. Scaffold a 0.4s-0.85s sequential project.json aligned to voiceover
+# 4. Scaffold a 1.2s-2.5s medium-paced sequential project.json aligned to voiceover
 shortvideo scaffold \
   --audio voiceover_tight.wav \
   --scenes-dir ./scenes \
   --line1 "Hook Line One" \
   --line2 "Hook Line Two" \
-  --frame-sec 0.65 \
+  --frame-sec 1.65 \
   --out project.json
 
 # 5. Validate project.json, scene pacing stats & all scene images
@@ -117,11 +117,11 @@ shortvideo render --config project.json --output output/final.mp4
   "scenes_dir": "scenes",
   "bgm_volume": 0.65,
   "scenes": [
-    {"file": "scene_001.png", "start": 0.0, "end": 0.55},
-    {"file": "scene_002.png", "start": 0.55, "end": 1.15}
+    {"file": "scene_001.png", "start": 0.0, "end": 1.35},
+    {"file": "scene_002.png", "start": 1.35, "end": 2.95}
   ],
   "phrases": [
-    {"start": 0.0, "end": 1.15, "text": "Opening hook line."}
+    {"start": 0.0, "end": 2.95, "text": "Opening hook line."}
   ]
 }
 ```
