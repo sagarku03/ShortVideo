@@ -25,6 +25,7 @@ from .growth import (
     score_hooks,
     score_single_hook,
 )
+from .memory import load_channel_memory
 
 _HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagarku03/ShortVideo)"}
 
@@ -877,7 +878,11 @@ def _past_overlap_ratio(candidate_text: str, past_history: dict) -> tuple[float,
     return round(best_r, 3), best_match
 
 
-def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> dict:
+def score_topic_candidate(
+    candidate: dict,
+    past_history: dict | None = None,
+    channel_memory: dict | None = None,
+) -> dict:
     """Calibrated 5-pillar topic scorer (0-100) avoiding false score inflation across candidate lists."""
     topic = str(candidate.get("topic", "")).strip()
     hooks = [h for h in (candidate.get("hooks") or [topic]) if h and h.strip()]
@@ -947,7 +952,15 @@ def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> 
         "NICHE_AD_SAFETY": safety_score,
     }
     vals = list(dims.values())
-    viral_score = round(0.65 * (sum(vals) / len(vals)) + 0.35 * min(vals))
+    mem_boost = 0
+    if channel_memory:
+        b_formulas = channel_memory.get("boosted_formulas") or {}
+        b_kws = channel_memory.get("boosted_keywords") or {}
+        if best_hook_res.get("formula") in b_formulas:
+            mem_boost += 2
+        if any(t in b_kws for t in toks):
+            mem_boost += 2
+    viral_score = min(96, round(0.65 * (sum(vals) / len(vals)) + 0.35 * min(vals)) + mem_boost)
     if not _is_safe_whatif_entity(f"{topic} {title}"):
         viral_score = min(viral_score, 20)
 
@@ -1062,6 +1075,7 @@ def discover_topics(
 ) -> dict:
     """Autonomously discover, filter, MMR-diversify, and score What-If topics (supports explicit user topic or 10-20 list suggestions)."""
     past_history = _scan_past_projects(projects_dir)
+    channel_mem = load_channel_memory()
 
     if topic and topic.strip():
         evaluated = _evaluate_explicit_user_topic(topic, past_history)
@@ -1149,7 +1163,7 @@ def discover_topics(
         if key in dedup_seen:
             continue
         dedup_seen.add(key)
-        res = score_topic_candidate(c, past_history=past_history)
+        res = score_topic_candidate(c, past_history=past_history, channel_memory=channel_mem)
         if res["viral_score"] > 25:
             scored.append(res)
 

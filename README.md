@@ -16,7 +16,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 18 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 20 tools:
   - `shortvideo_get_playbook`
   - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, or 10-20 MMR-diversified suggestions)*
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
@@ -27,20 +27,22 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
   - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
-  - `shortvideo_sync_flow_media` *(Auto-validate, reorder, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
-  - `shortvideo_scaffold_project` *(Auto-rotating themes, captions, BGM moods, Voice EQ & SFX)*
-  - `shortvideo_validate_project` *(Strictly enforces 100% unique non-repeated scene images per cut & sync checks)*
-  - `shortvideo_render_video` *(Fast `-f concat` + `+faststart` 9:16 H.264/AAC renderer)*
-  - `shortvideo_analyze_retention` *(YouTube Studio CSV Hook Leak / Cliff / Slide diagnostics)*
-  - `shortvideo_rank_outliers` *(Channel-median outlier tracker & formula classifier)*
+  - `shortvideo_generate_scenes` *(Headless Gemini Interactions API fallback scene generator)*
+  - `shortvideo_sync_flow_media` *(Auto-validate, Visual QA check, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
+  - `shortvideo_scaffold_project` *(Auto-rotating themes, safe-zone captions, BGM moods, De-essed Voice EQ & `subtle_drift` option)*
+  - `shortvideo_validate_project` *(Strictly enforces unique non-repeated scenes, Visual QA blank/2x2 grid checks, & sync)*
+  - `shortvideo_render_video` *(Fast uncompressed `.ppm` concat + `BT.709` + `-14 LUFS @ 48 kHz` + auto `.srt`, `_cover.png` & SEO pack)*
+  - `shortvideo_episode_state` *(Checkpoint & crash-safe resume tracker per episode folder)*
+  - `shortvideo_analyze_retention` *(YouTube Studio CSV diagnostics + closed-loop channel memory update)*
+  - `shortvideo_rank_outliers` *(Channel-median outlier tracker + closed-loop memory tuning)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
-  - `shortvideo_generate_voice` *(Cartesia Sonic-3 continuous expressive narration with inline SSML emotions/breaks & word timestamps)*
+  - `shortvideo_generate_voice` *(Cartesia Sonic-3 continuous SSML narration with Gemini 3.8 TTS fallback)*
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
   - `plugin.json`, `.claude-plugin/plugin.json`
 - **Fast Rendering Engine (`shortvideo/`)**:
-  - `1080x1920` `30fps` black letterbox renderer with tight White/Yellow hook titles, supersampled emojis, bounded LRU state caching (skips redrawing identical frames), `-preset veryfast` encode, word-by-word Yellow/White captions, optional `@handle` watermark, and pitch-table cached `-16 LUFS` BGM mix (`~60s` render on 66s 1080p video).
+  - `1080x1920` `30fps` Shorts+Reels safe-zone renderer (`BT.709`, `-g 15`, uncompressed `.ppm` concat, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
 - **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
   - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on every push to `main` (supports `[minor]` / `[major]` in commit messages).
 

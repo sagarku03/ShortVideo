@@ -785,6 +785,7 @@ def build_project_scaffold(
     narrative_mode: str = "auto",
     header_kicker: str | None = None,
     projects_dir: Path | None = None,
+    motion_mode: str = "still",
 ) -> dict:
     """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
@@ -846,6 +847,8 @@ def build_project_scaffold(
         "voice_fx": resolved_vfx or "none",
         "auto_sfx": bool(auto_sfx),
         "encoder": str(encoder or "auto"),
+        "motion_mode": motion_mode if motion_mode in ("still", "subtle_drift") else "still",
+        "export_publish_bundle": True,
         "clean_ai_corner_badge": bool(clean_ai_corner_badge),
         "seamless_loop": True,
         "scenes": scenes,

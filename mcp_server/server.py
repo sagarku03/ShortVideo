@@ -13,8 +13,9 @@ from shortvideo.audio import (
 )
 from shortvideo.diversity import audit_channel_compliance
 from shortvideo.factcheck import audit_script_loop
-from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
+from shortvideo.flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from shortvideo.orchestrator import inspect_episode_state, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from shortvideo.topics import discover_topics
@@ -137,6 +138,7 @@ TOOLS = [
                 "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
                 "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default true)."},
+                "motion_mode": {"type": "string", "enum": ["still", "subtle_drift"], "description": "Use 'still' for fast crisp concat render or 'subtle_drift' for 2.5% gentle living Ken-Burns drift."},
                 "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
@@ -407,6 +409,41 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_episode_state",
+        "description": (
+            "Inspect or save checkpoint/resume progress inside an episode project folder so interrupted workflows "
+            "resume cleanly from the next unfinished stage."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "episode_dir": {"type": "string", "description": "Absolute path to the episode folder."},
+                "mark_stage": {"type": "string", "description": "Optional completed stage name to record in checkpoint."},
+                "artifacts": {"type": "object", "description": "Optional artifact paths dict to persist."},
+            },
+            "required": ["episode_dir"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_generate_scenes",
+        "description": (
+            "Headless backup scene generator using the official Gemini Interactions API (GEMINI_API_KEY) "
+            "when browser Google Flow is unavailable, automatically running pre-render Visual QA checks."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "plan_path": {"type": "string", "description": "Path to continuity_plan.json."},
+                "scenes_dir": {"type": "string", "description": "Target directory to save scene_001.png ... scene_NNN.png."},
+                "model": {"type": "string", "description": "Gemini image model (default 'gemini-nano-banana-2.1')."},
+                "api_key": {"type": "string", "description": "Optional GEMINI_API_KEY (prefer environment variable)."},
+            },
+            "required": ["plan_path", "scenes_dir"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -484,6 +521,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             bgm_mood=str(args.get("bgm_mood", "auto")),
             narrative_mode=str(args.get("narrative_mode", "auto")),
             header_kicker=args.get("header_kicker"),
+            motion_mode=str(args.get("motion_mode", "still")),
         )
         if plan_path:
             plan_obj = load_plan_dict(Path(plan_path))
@@ -653,6 +691,21 @@ def handle_tool_call(name: str, args: dict) -> dict:
             wpm=float(args.get("wpm", 170.0)),
             closing_line=args.get("closing_line"),
             include_web_research=bool(args.get("include_web_research", True)),
+        )
+
+    if name == "shortvideo_episode_state":
+        ep_dir = Path(args["episode_dir"]).resolve()
+        if args.get("mark_stage"):
+            return save_episode_checkpoint(ep_dir, args["mark_stage"], artifacts=args.get("artifacts"))
+        return inspect_episode_state(ep_dir)
+
+    if name == "shortvideo_generate_scenes":
+        plan_obj = load_plan_dict(Path(args["plan_path"]).resolve())
+        return generate_scenes_gemini_api(
+            plan_obj,
+            Path(args["scenes_dir"]).resolve(),
+            api_key=args.get("api_key"),
+            model=args.get("model", "gemini-nano-banana-2.1"),
         )
 
     raise ValueError(f"Unknown tool: {name}")

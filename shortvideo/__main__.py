@@ -14,9 +14,10 @@ from .audio import (
     tighten_pauses,
 )
 from .diversity import audit_channel_compliance
-from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
+from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from .factcheck import audit_script_loop
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from .orchestrator import inspect_episode_state, save_episode_checkpoint
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from .topics import discover_topics
@@ -75,6 +76,7 @@ def main():
     p_scaf.add_argument("--no-duck", action="store_true", help="Disable sidechain BGM ducking during voiceover")
     p_scaf.add_argument("--encoder", default="auto", help="H.264 encoder ('auto' or 'libx264')")
     p_scaf.add_argument("--clean-badge", action=argparse.BooleanOptionalAction, default=True, help="Clean bottom-right corner AI sparkle badge (default true)")
+    p_scaf.add_argument("--motion-mode", choices=["still", "subtle_drift"], default="still", help="Motion mode ('still' fast or 'subtle_drift' gentle 2.5%% Ken-Burns drift)")
     p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
     p_scaf.add_argument("--out", required=True)
 
@@ -174,6 +176,16 @@ def main():
     p_vf.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
     p_vf.add_argument("--model-id", default="sonic-3")
 
+    p_ep = sub.add_parser("episode-state", help="Inspect or update checkpoint/resume state inside an episode directory")
+    p_ep.add_argument("--dir", required=True, help="Episode directory path")
+    p_ep.add_argument("--mark-stage", default=None, help="Optional stage name to checkpoint as done")
+
+    p_gs = sub.add_parser("gen-scenes", help="Headless Gemini API scene generator fallback from continuity_plan.json")
+    p_gs.add_argument("--plan", required=True)
+    p_gs.add_argument("--scenes-dir", required=True)
+    p_gs.add_argument("--model", default="gemini-nano-banana-2.1")
+    p_gs.add_argument("--api-key", default=None)
+
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
     args = parser.parse_args()
@@ -239,6 +251,7 @@ def main():
             bgm_mood=args.bgm_mood,
             narrative_mode=args.narrative_mode,
             header_kicker=args.kicker,
+            motion_mode=args.motion_mode,
         )
         if args.plan:
             plan_obj = load_plan_dict(Path(args.plan))
@@ -396,6 +409,16 @@ def main():
     elif args.cmd == "voice-format":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(format_storytelling_script(raw_script, style=args.style, model_id=args.model_id), indent=2, ensure_ascii=False))
+    elif args.cmd == "episode-state":
+        if args.mark_stage:
+            res = save_episode_checkpoint(Path(args.dir), args.mark_stage)
+        else:
+            res = inspect_episode_state(Path(args.dir))
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "gen-scenes":
+        plan_obj = load_plan_dict(Path(args.plan))
+        res = generate_scenes_gemini_api(plan_obj, Path(args.scenes_dir), api_key=args.api_key, model=args.model)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}

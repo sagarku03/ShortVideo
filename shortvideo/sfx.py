@@ -6,14 +6,14 @@ import struct
 import wave
 from pathlib import Path
 
-SFX_PRESETS = ("boom", "whoosh", "shutter", "click", "correct", "subtle")
+SFX_PRESETS = ("boom", "whoosh", "riser", "subdrop", "shutter", "click", "correct", "subtle")
 
 VOICE_FX_PRESETS = {
-    "clarity": "Brightens vocal presence around 3.2 kHz for crisp narration.",
-    "broadcast": "Studio high-pass + 3.1 kHz presence + smooth broadcast compression.",
-    "warm_story": "Adds gentle 115 Hz storytelling warmth plus crisp 2.8 kHz articulation.",
+    "clarity": "Mobile speaker clarity: 85Hz HPF, -2.5dB muddy cut @350Hz, +3.2kHz presence & soft de-esser @6.5kHz.",
+    "broadcast": "Studio 85Hz HPF, -2.5dB @350Hz, +3.1kHz presence, soft de-esser & smooth broadcast compression.",
+    "warm_story": "Adds gentle 115Hz storytelling warmth, crisp 2.8kHz articulation & soft de-esser @6.5kHz.",
     "compress": "Evens out loud and quiet spoken syllables smoothly.",
-    "bass": "Adds subtle low-end vocal warmth around 110 Hz.",
+    "bass": "Adds subtle low-end vocal warmth around 110Hz.",
     "radio": "Narrow band-limited lo-fi telephone vocal filter.",
 }
 
@@ -37,14 +37,17 @@ def build_voice_fx_filter(voice_fx) -> str:
     ratio = strength / 100.0
     if effect == "clarity":
         gain = 1.5 + ratio * 5.0
-        return f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f}"
+        return f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f},highpass=f=85,equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=6500:t=q:w=1.2:g=-2.8"
     if effect == "broadcast":
         gain = 1.8 + ratio * 3.5
-        return f"highpass=f=85,equalizer=f=3100:t=q:w=1.0:g={gain:.2f},acompressor=threshold=0.14:ratio=3.0:attack=8:release=120"
+        return (
+            f"highpass=f=85,equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=3100:t=q:w=1.0:g={gain:.2f},"
+            f"equalizer=f=6500:t=q:w=1.2:g=-3.0,acompressor=threshold=0.14:ratio=3.0:attack=8:release=120"
+        )
     if effect == "warm_story":
         warm = 1.5 + ratio * 3.2
         pres = 1.2 + ratio * 2.8
-        return f"bass=g={warm:.2f}:f=115,equalizer=f=2800:t=q:w=1.1:g={pres:.2f}"
+        return f"highpass=f=80,equalizer=f=360:t=q:w=1.2:g=-2.0,bass=g={warm:.2f}:f=115,equalizer=f=2800:t=q:w=1.1:g={pres:.2f},equalizer=f=6500:t=q:w=1.2:g=-2.5"
     if effect == "bass":
         gain = 1.5 + ratio * 7.5
         return f"bass=g={gain:.2f}:f=110"
@@ -139,6 +142,33 @@ def synthesize_sfx_preset(preset: str, out_wav: Path, sr: int = 44100) -> Path:
             tone2 = (math.sin(tau * 783.99 * t2) * min(1.0, t2 / 0.008) * math.exp(-t2 * 7.5)) if t >= 0.09 else 0.0
             samples.append((tone1 * 0.5 + tone2 * 0.65) * 0.65)
 
+    elif kind == "riser":
+        dur = 1.25
+        n = int(sr * dur)
+        phase = 0.0
+        lp = 0.0
+        for i in range(n):
+            t = i / sr
+            prog = t / dur
+            freq = 90.0 + 520.0 * (prog ** 2.2)
+            phase += tau * freq / sr
+            env = (prog ** 1.8) * (1.0 - max(0.0, (prog - 0.94) / 0.06))
+            noise = rng.uniform(-0.35, 0.35)
+            lp = lp + (0.04 + 0.38 * prog) * (noise - lp)
+            tone = 0.60 * math.sin(phase) + 0.40 * lp
+            samples.append(tone * env * 0.58)
+
+    elif kind == "subdrop":
+        dur = 0.85
+        n = int(sr * dur)
+        phase = 0.0
+        for i in range(n):
+            t = i / sr
+            freq = 145.0 * math.exp(-t * 3.8) + 32.0
+            phase += tau * freq / sr
+            env = min(1.0, t / 0.006) * math.exp(-t * 3.4)
+            samples.append(math.sin(phase) * env * 0.78)
+
     else:  # subtle
         dur = 0.28
         n = int(sr * dur)
@@ -152,7 +182,7 @@ def synthesize_sfx_preset(preset: str, out_wav: Path, sr: int = 44100) -> Path:
 
 
 def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None, duration: float) -> list[dict]:
-    """Place restrained micro-SFX cues at '?' questions, '!' twists, and act switches."""
+    """Place restrained micro-SFX cues (tension risers before twists, soft pops on '?' / '!')."""
     events: list[dict] = []
     last_t = -2.0
 
@@ -162,8 +192,11 @@ def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None,
             events.append({"at": round(t, 3), "preset": preset, "volume": volume})
             last_t = t
 
-    for sw in act_switches or []:
-        _add(float(sw), "whoosh", 0.36)
+    for idx_sw, sw in enumerate(act_switches or []):
+        sw_t = float(sw)
+        if idx_sw == 0 and sw_t > 2.2:
+            _add(sw_t - 1.15, "riser", 0.34)
+        _add(sw_t, "whoosh", 0.36)
 
     for idx, ph in enumerate(phrases or []):
         txt = str(ph.get("text", "")).strip()

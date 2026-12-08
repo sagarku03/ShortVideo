@@ -8,7 +8,7 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -70,6 +70,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
         {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
         {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
+        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_episode_state", "arguments": {"episode_dir": str(cfg_path.parent)}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -81,13 +82,15 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 16, f"Expected 16 MCP responses, got {len(lines)}"
+    assert len(lines) == 17, f"Expected 17 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 18, f"Expected 18 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 20, f"Expected 20 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_discover_topics",
         "shortvideo_fact_check_script",
+        "shortvideo_episode_state",
+        "shortvideo_generate_scenes",
         "shortvideo_score_hooks",
         "shortvideo_score_script",
         "shortvideo_lint_packaging",
@@ -153,7 +156,11 @@ def test_mcp_stdio(
     assert val_data["stats"]["cross_phrase_bleed_cuts"] == 0
 
     assert not lines[11]["result"]["isError"], lines[11]
+    ren_mcp = json.loads(lines[11]["result"]["content"][0]["text"])
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
+    # Upgrade #3 & #6 checks: 48kHz/-14 LUFS audio target + .srt, _cover.png, and _publish_pack.json export bundle
+    assert "-14 LUFS" in ren_mcp.get("audio_target", "")
+    assert Path(ren_mcp["srt_path"]).exists() and Path(ren_mcp["cover_path"]).exists() and Path(ren_mcp["publish_pack_path"]).exists()
 
     assert not lines[12]["result"]["isError"], lines[12]
     audit_mcp = json.loads(lines[12]["result"]["content"][0]["text"])
@@ -175,11 +182,68 @@ def test_mcp_stdio(
     fc_mcp = json.loads(lines[15]["result"]["content"][0]["text"])
     assert fc_mcp["atomic_claims_count"] >= 2 and "loop_status" in fc_mcp
 
-    # Unit checks for 3-way topic routing, Sonic-3 SSML formatting, fact-check retry loop & retention rules
+    assert not lines[16]["result"]["isError"], lines[16]
+    ep_mcp = json.loads(lines[16]["result"]["content"][0]["text"])
+    assert ep_mcp["progress_pct"] >= 10 and ep_mcp["next_stage"]
+
+    # Unit checks for 3-way topic routing, Visual QA grid detector, De-esser EQ, riser SFX, subtle_drift & channel memory
     from shortvideo.factcheck import audit_script_loop
     from shortvideo.growth import check_loop_bridge, score_script
+    from shortvideo.memory import load_channel_memory, record_outlier_learning, record_retention_learning
+    from shortvideo.qa import inspect_scene_image
+    from shortvideo.renderer import (
+        _find_caption_state,
+        _parse_ffmpeg_progress_line,
+        build_video,
+        build_word_chunks,
+        detect_h264_encoder,
+        validate_project,
+    )
+    from shortvideo.sfx import build_voice_fx_filter, synthesize_sfx_preset
     from shortvideo.topics import _trend_to_whatif_candidate, discover_topics, score_topic_candidate
     from shortvideo.voice import format_storytelling_script
+
+    # Test Visual QA (#7): blank image rejection & 2x2 grid detection
+    blank_png = cfg_path.parent / "blank_bad.png"
+    Image.new("RGB", (512, 512), (20, 20, 20)).save(blank_png)
+    assert not inspect_scene_image(blank_png)["ok"]
+
+    grid_img = Image.new("RGB", (512, 512), (210, 210, 210))
+    from PIL import ImageDraw as _IDraw
+    _gd = _IDraw.Draw(grid_img)
+    _gd.rectangle((10, 10, 240, 240), fill=(180, 90, 60))
+    _gd.rectangle((272, 10, 502, 240), fill=(60, 140, 190))
+    _gd.line([(0, 256), (512, 256)], fill=(0, 0, 0), width=4)
+    _gd.line([(256, 0), (256, 512)], fill=(0, 0, 0), width=4)
+    grid_png = cfg_path.parent / "grid_2x2.png"
+    grid_img.save(grid_png)
+    assert inspect_scene_image(grid_png)["possible_grid"]
+
+    # Test SFX riser & de-essed EQ (#5)
+    assert "equalizer=f=6500" in build_voice_fx_filter("clarity")
+    riser_wav = cfg_path.parent / "riser.wav"
+    assert synthesize_sfx_preset("riser", riser_wav).exists() and riser_wav.stat().st_size > 1000
+
+    # Test Channel Memory (#10)
+    mem_file = cfg_path.parent / "mem.json"
+    record_outlier_learning(out_data, memory_path=mem_file)
+    record_retention_learning(ret_data, memory_path=mem_file)
+    mem_loaded = load_channel_memory(memory_path=mem_file)
+    assert mem_loaded["outlier_runs"] == 1 and mem_loaded["retention_runs"] == 1
+
+    # Test subtle_drift FFmpeg render (#4) + BT.709/48kHz probe via ffprobe (#3)
+    drift_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    drift_cfg["motion_mode"] = "subtle_drift"
+    drift_cfg_p = cfg_path.parent / "drift_project.json"
+    drift_cfg_p.write_text(json.dumps(drift_cfg), encoding="utf-8")
+    drift_mp4 = cfg_path.parent / "drift_out.mp4"
+    drift_res = build_video(drift_cfg_p, drift_mp4, max_duration=1.2)
+    assert drift_res["motion_mode"] == "subtle_drift" and drift_mp4.exists()
+    probe_out = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,sample_rate,color_space", "-of", "json", str(out_mp4)],
+        text=True,
+    )
+    assert '"48000"' in probe_out and '"bt709"' in probe_out, f"Encoding mismatch: {probe_out}"
 
     ut_res = discover_topics(topic="Agar oxygen 5 second ke liye gayab ho jaye toh kya hoga")
     assert ut_res["mode"] == "user_provided" and ut_res["selected_topic"]["lane"] == "USER_TOPIC"
@@ -219,15 +283,6 @@ def test_mcp_stdio(
     from shortvideo.audio import align_words_in_phrases
     from shortvideo.diversity import audit_channel_compliance, choose_varied_presets
     from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
-    from shortvideo.renderer import (
-        _find_caption_state,
-        _parse_ffmpeg_progress_line,
-        build_video,
-        build_word_chunks,
-        detect_h264_encoder,
-        validate_project,
-    )
-    from shortvideo.sfx import build_voice_fx_filter
     from shortvideo.templates import build_continuity_plan, build_project_scaffold
     from shortvideo.triggers import extract_visual_triggers
     from shortvideo.voice import parse_cartesia_sse_events, stitch_phrase_wavs
@@ -539,8 +594,21 @@ def test_mcp_stdio(
     fx_cfg_path.write_text(json.dumps(fx_cfg, indent=2), encoding="utf-8")
     fx_res = build_video(fx_cfg_path, cfg_path.parent / "fx_out.mp4")
     assert fx_res["voice_fx"] == "clarity" and fx_res["duck_bgm"] is True and fx_res["sfx_count"] >= 1
-    assert fx_res["render_mode"] == "concat" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
+    assert fx_res["render_mode"] == "concat_ppm" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
+
+    # Verify Devanagari caption + width clamp safe-zone render (#1, #2)
+    from shortvideo.renderer import _render_caption_group
+    test_cap_im = Image.new("RGB", (1080, 1920), (0, 0, 0))
+    _render_caption_group(
+        test_cap_im,
+        [("ऑक्सीजन", 0.0, 0.4), ("गायब", 0.4, 0.8), ("SuperLongHypotheticalWordTest", 0.8, 1.2)],
+        1,
+        ImageFont.load_default(),
+        caption_style="boxed_comic",
+        caption_y=1450,
+    )
+    assert test_cap_im.getbbox() is not None
 
     tight_chunks = [
         (0.00, 0.50, [("First", 0.00, 0.25), ("line", 0.25, 0.50)]),

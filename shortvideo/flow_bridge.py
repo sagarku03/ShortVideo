@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from PIL import Image
 
+from .qa import audit_visual_assets
 from .templates import MASTER_STYLE_LOCK
 from .watermark import remove_corner_watermark
 
@@ -360,6 +361,8 @@ def sync_flow_media(
                 src.unlink()
 
     remaining = [p.name for p in src_dir.iterdir() if p.is_file()] if src_dir.exists() else []
+    qa_report = audit_visual_assets(dst_dir, [f["target"] for f in synced], min_dim=min_dim) if synced else {"passed": True, "errors": [], "warnings": []}
+    warnings.extend(qa_report.get("warnings", []))
 
     return {
         "flow_dir": str(src_dir),
@@ -369,9 +372,74 @@ def sync_flow_media(
         "start_index": int(start_index),
         "end_index": cur_idx - 1 if synced else int(start_index) - 1,
         "files": synced,
+        "visual_qa": qa_report,
         "conflicts": conflicts,
         "warnings": warnings,
         "flow_dir_clean": len(remaining) == 0,
+    }
+
+
+def generate_scenes_gemini_api(
+    plan: dict,
+    scenes_dir: Path,
+    api_key: str | None = None,
+    model: str = "gemini-nano-banana-2.1",
+) -> dict:
+    """Headless scene generation fallback via official Gemini Interactions API when browser Flow is unavailable."""
+    import base64
+    import os
+    import urllib.request
+
+    token = (api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+    if not token:
+        raise ValueError("Missing GEMINI_API_KEY / GOOGLE_API_KEY for headless Gemini scene generation.")
+
+    dst = scenes_dir.resolve()
+    dst.mkdir(parents=True, exist_ok=True)
+    keyframes = plan.get("keyframes") or []
+    style_lock = str(plan.get("style_lock") or MASTER_STYLE_LOCK)
+    generated: list[dict] = []
+
+    for idx, kf in enumerate(keyframes, start=1):
+        out_name = kf.get("file") or f"scene_{idx:03d}.png"
+        out_path = dst / out_name
+        prompt_text = f"{style_lock} Scene beat: {kf.get('prompt_guidance', '')}".strip()
+        payload = {"model": model, "input": [{"type": "text", "text": prompt_text}]}
+        req = urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "x-goog-api-key": token,
+                "Content-Type": "application/json",
+                "Api-Revision": "2026-05-20",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8", "replace"))
+        img_bytes = None
+        for step in reversed(resp_data.get("steps") or []):
+            if step.get("type") != "model_output":
+                continue
+            for block in reversed(step.get("content") or []):
+                if block.get("type") == "image" and block.get("data"):
+                    img_bytes = base64.b64decode(block["data"])
+                    break
+            if img_bytes:
+                break
+        if not img_bytes:
+            raise RuntimeError(f"Gemini Interactions API returned no image bytes for beat {idx}")
+        out_path.write_bytes(img_bytes)
+        generated.append({"file": out_name, "bytes": len(img_bytes)})
+
+    qa_report = audit_visual_assets(dst, [g["file"] for g in generated], min_dim=512)
+    return {
+        "provider": "gemini_interactions_image",
+        "model": model,
+        "scenes_dir": str(dst),
+        "generated_count": len(generated),
+        "files": generated,
+        "visual_qa": qa_report,
     }
 
 

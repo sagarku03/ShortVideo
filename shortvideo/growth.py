@@ -637,7 +637,7 @@ def analyze_retention(
             said_at_cliffs[str(c["from"])] = " ".join(near)[:160]
 
     verdict = "healthy" if hook_leak < 25 else ("leaking" if hook_leak < 40 else "severe")
-    return {
+    report = {
         "csv_path": str(csv_path),
         "points": len(rows),
         "short_form_window_sec": hook_sec if (not pct_axis or duration) else "first_10_percent",
@@ -649,6 +649,12 @@ def analyze_retention(
         "slide_per_point": slide,
         "said_at_cliffs": said_at_cliffs,
     }
+    try:
+        from .memory import record_retention_learning
+        record_retention_learning(report)
+    except Exception:
+        pass
+    return report
 
 
 def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
@@ -692,7 +698,7 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
     for r in outliers:
         formula_counts[r["formula"]] = formula_counts.get(r["formula"], 0) + 1
 
-    return {
+    out_report = {
         "total_videos": len(rows),
         "channels_evaluated": len(by_channel) - len(skipped_thin),
         "min_multiple": min_multiple,
@@ -701,6 +707,12 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
         "top_formulas": dict(sorted(formula_counts.items(), key=lambda kv: -kv[1])),
         "skipped_thin_channels": skipped_thin,
     }
+    try:
+        from .memory import record_outlier_learning
+        record_outlier_learning(out_report)
+    except Exception:
+        pass
+    return out_report
 
 
 _REHOOK_RE = re.compile(

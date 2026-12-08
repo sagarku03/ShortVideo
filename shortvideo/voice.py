@@ -447,6 +447,95 @@ def _map_continuous_stream_to_phrases(
     return out, False
 
 
+def _extract_interaction_binary(resp_json: dict, media_type: str) -> bytes:
+    """Extract base64 media bytes (audio/image) from Gemini Interactions API steps payload."""
+    for step in reversed(resp_json.get("steps") or []):
+        if step.get("type") != "model_output":
+            continue
+        for block in reversed(step.get("content") or []):
+            if block.get("type") == media_type and block.get("data"):
+                return base64.b64decode(block["data"])
+    raise RuntimeError(f"Gemini Interactions response did not contain '{media_type}' output.")
+
+
+def synthesize_gemini_tts_wav(
+    script_text: str,
+    out_wav: Path,
+    gemini_api_key: str | None = None,
+    voice_name: str = "Kore",
+    style: str = "storyteller",
+    out_phrases_json: Path | None = None,
+) -> dict:
+    """Backup TTS provider using Gemini 3.8 Interactions API + acoustic 10ms RMS phrase/word aligner."""
+    g_key = (gemini_api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+    if not g_key:
+        raise ValueError("Missing GEMINI_API_KEY / GOOGLE_API_KEY for Gemini TTS fallback.")
+
+    plain_phrases = [clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)]
+    plain_phrases = [p for p in plain_phrases if p]
+    if not plain_phrases:
+        raise ValueError("Script text produced no spoken phrases.")
+
+    style_desc = {
+        "storyteller": "Engaging warm cinematic storyteller pacing with clear pauses",
+        "urgent": "Brisk energetic urgent documentary narrator",
+        "mysterious": "Low suspenseful intriguing documentary voice",
+        "dramatic": "Dramatic intense cliffhanger narrator",
+        "documentary": "Clear authoritative documentary voice",
+    }.get(style.strip().lower(), "Engaging cinematic storyteller")
+
+    payload = {
+        "model": "gemini-3.8-flash-tts",
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": " ".join(plain_phrases),
+                "annotations": [{"type": "speech_metadata", "style": style_desc}],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice_name}]},
+    }
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "x-goog-api-key": g_key,
+            "Content-Type": "application/json",
+            "Api-Revision": "2026-05-20",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8", "replace"))
+    wav_bytes = _extract_interaction_binary(data, "audio")
+    out_resolved = out_wav.resolve()
+    out_resolved.parent.mkdir(parents=True, exist_ok=True)
+    out_resolved.write_bytes(wav_bytes)
+
+    from .audio import align_phrases_to_audio, get_duration
+
+    dur = get_duration(out_resolved)
+    aligned = align_phrases_to_audio(out_resolved, plain_phrases, total_duration=dur)
+    if out_phrases_json is not None:
+        pj = out_phrases_json.resolve()
+        pj.parent.mkdir(parents=True, exist_ok=True)
+        pj.write_text(json.dumps(aligned, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    return {
+        "audio_path": str(out_resolved),
+        "duration": round(dur, 3),
+        "phrase_count": len(aligned),
+        "phrases": aligned,
+        "provider": "gemini_interactions_tts",
+        "model_id": "gemini-3.8-flash-tts",
+        "style": style,
+        "word_timestamp_source": "acoustic_rms_aligner",
+        "recommended_voice_fx": VOICE_STYLE_PRESETS.get(style.strip().lower(), VOICE_STYLE_PRESETS["storyteller"])["recommended_fx"],
+    }
+
+
 def generate_cartesia_voiceover(
     script_text: str,
     out_wav: Path,
@@ -459,12 +548,18 @@ def generate_cartesia_voiceover(
     sample_rate: int = 44100,
     continuous: bool = True,
     annotate_storytelling: bool = True,
+    fallback_gemini: bool = True,
 ) -> dict:
-    """Synthesize continuous expressive Sonic-3 narration (with SSML emotion/break guidance) and exact timestamps."""
+    """Synthesize continuous expressive Sonic-3 narration (with SSML emotion/break guidance) and automatic Gemini TTS backup."""
     token = (api_key or os.environ.get("CARTESIA_API_KEY", "")).strip()
     if not token:
+        g_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+        if fallback_gemini and g_key:
+            return synthesize_gemini_tts_wav(
+                script_text, out_wav, gemini_api_key=g_key, style=style, out_phrases_json=out_phrases_json
+            )
         raise ValueError(
-            "Missing Cartesia API key. Pass api_key or set CARTESIA_API_KEY in environment (never hardcode keys in files)."
+            "Missing Cartesia API key. Pass api_key or set CARTESIA_API_KEY (or set GEMINI_API_KEY for Gemini TTS fallback)."
         )
 
     fmt = format_storytelling_script(script_text, style=style, model_id=model_id) if annotate_storytelling else {

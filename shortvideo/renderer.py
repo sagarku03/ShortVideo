@@ -12,16 +12,21 @@ import time
 import wave
 from collections import OrderedDict, defaultdict
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, features as _pil_features
 
 from .audio import get_duration
 from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
+from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
+from .qa import audit_visual_assets
 from .sfx import build_voice_fx_filter, resolve_sfx_clips
 
 W, H = 1080, 1920
 FPS = 30
-SQUARE_SIZE = 1080
-SQUARE_Y = 430
+SQUARE_SIZE = 1040
+SQUARE_Y = 368
+SAFE_TEXT_MAX_W = 810
+SAFE_RIGHT_BOUND = 895
+_HAS_RAQM = bool(hasattr(ImageFont, "Layout") and _pil_features.check("raqm"))
 
 WHITE = (255, 255, 255)
 YELLOW = (255, 212, 0)
@@ -48,6 +53,14 @@ SUB_FONT_CANDIDATES = [
 EMOJI_FONT_CANDIDATES = [
     "/system/fonts/NotoColorEmoji.ttf",
     "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+]
+
+DEVANAGARI_FONT_CANDIDATES = [
+    "/system/fonts/NotoSansDevanagari-Bold.ttf",
+    "/system/fonts/NotoSansDevanagari-Regular.ttf",
+    "/system/fonts/KohinoorDevanagari-Bold.otf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
 ]
 
 
@@ -181,10 +194,8 @@ def build_static_header(
     bg_rgb = th["bg_rgb"]
     header = Image.new("RGB", (W, header_h), bg_rgb)
     draw = ImageDraw.Draw(header)
-    font = ImageFont.truetype(bold_font_path, 74) if bold_font_path else ImageFont.load_default()
-
-    base_top = max(84, header_h - 218)
-    line_y = [base_top, base_top + 92] if len(title_lines) >= 2 else [base_top + 44]
+    base_top = max(72, header_h - 216)
+    line_y = [base_top, base_top + 90] if len(title_lines) >= 2 else [base_top + 42]
 
     if header_kicker:
         k_txt = str(header_kicker).strip().upper()
@@ -200,29 +211,40 @@ def build_static_header(
         draw.text((kx0 + 17, ky0 + 6), k_txt, font=k_font, fill=k_fg)
 
     for idx, tokens in enumerate(title_lines[:2]):
-        total_w = 0
-        rendered_parts = []
-        for token in tokens:
-            text = token["text"]
-            kind = token.get("type", "text")
-            if kind == "emoji":
-                em_img = render_vector_emoji(text, 68)
-                rendered_parts.append(("EMOJI", em_img, em_img.width))
-                total_w += em_img.width
-            else:
-                cname = str(token.get("color", "WHITE")).upper()
-                if cname == "WHITE":
-                    color = th["text_rgb"]
-                elif cname == "YELLOW":
-                    color = th["accent_rgb"]
-                else:
-                    color = parse_color(token.get("color", "WHITE"))
-                bbox = draw.textbbox((0, 0), text, font=font)
-                tw = bbox[2] - bbox[0]
-                rendered_parts.append(("TEXT", (text, color), tw))
-                total_w += tw
+        has_dev = any(re.search(r"[\u0900-\u097f]", str(t.get("text", ""))) for t in tokens if t.get("type", "text") == "text")
+        active_font_path = find_font(DEVANAGARI_FONT_CANDIDATES) if has_dev else bold_font_path
+        active_font_path = active_font_path or bold_font_path
+        text_kwargs = {"layout_engine": ImageFont.Layout.RAQM} if (has_dev and _HAS_RAQM) else {}
 
-        x = (W - total_w) // 2
+        font_sz = 72
+        while font_sz >= 48:
+            font = ImageFont.truetype(active_font_path, font_sz, **text_kwargs) if active_font_path else ImageFont.load_default()
+            total_w = 0
+            rendered_parts = []
+            for token in tokens:
+                text = token["text"]
+                kind = token.get("type", "text")
+                if kind == "emoji":
+                    em_img = render_vector_emoji(text, max(44, font_sz - 6))
+                    rendered_parts.append(("EMOJI", em_img, em_img.width))
+                    total_w += em_img.width
+                else:
+                    cname = str(token.get("color", "WHITE")).upper()
+                    if cname == "WHITE":
+                        color = th["text_rgb"]
+                    elif cname == "YELLOW":
+                        color = th["accent_rgb"]
+                    else:
+                        color = parse_color(token.get("color", "WHITE"))
+                    bbox = draw.textbbox((0, 0), text, font=font)
+                    tw = bbox[2] - bbox[0]
+                    rendered_parts.append(("TEXT", (text, color), tw))
+                    total_w += tw
+            if total_w <= 960 or not active_font_path:
+                break
+            font_sz -= 6
+
+        x = max(48, (W - total_w) // 2)
         y = line_y[idx]
         for kind, payload, pw in rendered_parts:
             if kind == "EMOJI":
@@ -295,9 +317,10 @@ def _render_caption_group(
     active_idx: int,
     sub_font: ImageFont.FreeTypeFont,
     caption_style: str = "yellow_white",
-    caption_y: int = 1554,
+    caption_y: int = 1456,
+    sub_font_path: str | None = None,
 ):
-    """Draw a resolved word chunk onto frame using active caption_style colors and optional pill box."""
+    """Draw safe-zone-clamped word chunks (<=810px width, right-rail clear, Devanagari RAQM support)."""
     draw = ImageDraw.Draw(frame)
     cstyle = CAPTION_STYLES.get(caption_style, CAPTION_STYLES["yellow_white"])
     base_rgb = cstyle["base_rgb"]
@@ -305,17 +328,31 @@ def _render_caption_group(
     box_bg = cstyle.get("box_bg")
 
     words = [g[0] for g in active_chunk]
-    space_w = draw.textbbox((0, 0), " ", font=sub_font)[2]
-    widths = [draw.textbbox((0, 0), w, font=sub_font)[2] for w in words]
-    total_w = sum(widths) + space_w * (len(words) - 1)
+    has_dev = any(re.search(r"[\u0900-\u097f]", w) for w in words)
+    kw_raqm = {"layout_engine": ImageFont.Layout.RAQM} if (has_dev and _HAS_RAQM) else {}
+    use_path = (find_font(DEVANAGARI_FONT_CANDIDATES) if has_dev else None) or sub_font_path or getattr(sub_font, "path", None)
 
-    x = (W - total_w) // 2
-    y = caption_y
+    active_font = sub_font
+    space_w = 14
+    widths: list[int] = []
+    total_w = 0
+    for f_sz in (54, 48, 42, 36):
+        if use_path and Path(str(use_path)).exists():
+            active_font = ImageFont.truetype(str(use_path), f_sz, **kw_raqm)
+        space_w = draw.textbbox((0, 0), " ", font=active_font)[2]
+        widths = [draw.textbbox((0, 0), w, font=active_font)[2] for w in words]
+        total_w = sum(widths) + space_w * max(0, len(words) - 1)
+        if total_w <= SAFE_TEXT_MAX_W or not use_path:
+            break
+
+    # Center horizontally, clamped strictly clear of right-side icon rail (x <= 895)
+    x = max(54, min(SAFE_RIGHT_BOUND - total_w, (W - total_w) // 2))
+    y = min(caption_y, 1480)
     if box_bg is not None:
-        sample_bb = draw.textbbox((x, y), "Ag", font=sub_font)
-        line_h = max(48, sample_bb[3] - sample_bb[1])
+        sample_bb = draw.textbbox((x, y), "Ag", font=active_font)
+        line_h = max(44, sample_bb[3] - sample_bb[1])
         draw.rounded_rectangle(
-            (x - 24, y - 10, x + total_w + 24, y + line_h + 18),
+            (x - 22, y - 10, x + total_w + 22, y + line_h + 16),
             radius=18,
             fill=box_bg,
             outline=active_rgb,
@@ -323,7 +360,7 @@ def _render_caption_group(
         )
     for idx, (w, ww) in enumerate(zip(words, widths)):
         col = active_rgb if idx == active_idx else base_rgb
-        draw.text((x, y), w, font=sub_font, fill=col, stroke_width=4, stroke_fill=BLACK)
+        draw.text((x, y), w, font=active_font, fill=col, stroke_width=4, stroke_fill=BLACK)
         x += ww + space_w
 
 
@@ -395,17 +432,22 @@ def detect_h264_encoder(preferred: str = "auto") -> str:
     return "libx264"
 
 
-def _encoder_args(encoder: str, preset: str, crf: int) -> list[str]:
-    """Build encoder-specific FFmpeg video quality arguments."""
+def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "still") -> list[str]:
+    """Build encoder-specific FFmpeg video quality arguments matching YouTube BT.709 + closed GOP specs."""
+    bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-g", "15"]
     if encoder == "h264_nvenc":
-        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf), "-pix_fmt", "yuv420p"]
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf), "-pix_fmt", "yuv420p", *bt709]
     if encoder == "h264_qsv":
-        return ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", str(crf), "-pix_fmt", "yuv420p"]
+        return ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", str(crf), "-pix_fmt", "yuv420p", *bt709]
     if encoder == "h264_amf":
-        return ["-c:v", "h264_amf", "-quality", "balanced", "-pix_fmt", "yuv420p"]
+        return ["-c:v", "h264_amf", "-quality", "balanced", "-pix_fmt", "yuv420p", *bt709]
     if encoder == "h264_mediacodec":
-        return ["-c:v", "h264_mediacodec", "-b:v", "8M", "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+        return ["-c:v", "h264_mediacodec", "-b:v", "8M", "-pix_fmt", "yuv420p", *bt709]
+    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-bf", "2"]
+    if motion_mode == "still":
+        args.extend(["-tune", "stillimage"])
+    args.extend(["-pix_fmt", "yuv420p", *bt709])
+    return args
 
 
 def load_scene_images(
@@ -666,6 +708,12 @@ def validate_project(config_path: Path) -> dict:
             "Use sequential in-art keyframes instead of video motion/overlays."
         )
 
+    # Pre-render Visual QA Guard: blank renders & accidental 2x2 grids
+    if scenes_dir.exists() and cfg.get("scenes"):
+        vqa = audit_visual_assets(scenes_dir, [sc["file"] for sc in cfg["scenes"]], min_dim=256)
+        errors.extend(vqa["errors"])
+        warnings.extend(vqa["warnings"])
+
     slow_count = sum(1 for d in durations if d > 3.5)
     if slow_count:
         warnings.append(
@@ -898,11 +946,14 @@ def _concat_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
+    panel_x: int = 20,
     panel_y: int = SQUARE_Y,
     caption_style: str = "yellow_white",
-    caption_y: int = 1554,
+    caption_y: int = 1446,
+    sub_font_path: str | None = None,
+    motion_mode: str = "still",
 ) -> int:
-    """Render each unique scene+word state once and assemble via FFmpeg -f concat demuxer (fast I/O)."""
+    """Render each unique scene+word state once as fast uncompressed PPM and assemble via FFmpeg -f concat."""
     seg_dir = tmp_dir / "concat_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
     state_paths: dict[tuple, Path] = {}
@@ -923,11 +974,14 @@ def _concat_silent_video(
 
         if state_key not in state_paths:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (0, panel_y))
+            canvas.paste(scene_cache[sc_file], (panel_x, panel_y))
             if c_idx is not None:
-                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font, caption_style=caption_style, caption_y=caption_y)
-            seg_path = seg_dir / f"seg_{len(state_paths):05d}.png"
-            canvas.save(seg_path, format="PNG", compress_level=1)
+                _render_caption_group(
+                    canvas, chunks[c_idx][2], w_idx, sub_font,
+                    caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                )
+            seg_path = seg_dir / f"seg_{len(state_paths):05d}.ppm"
+            canvas.save(seg_path, format="PPM")
             state_paths[state_key] = seg_path
 
         if state_key == prev_key:
@@ -952,15 +1006,21 @@ def _concat_silent_video(
     concat_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     dur_sec = total_frames / FPS
+    vf_chain = f"fps={FPS}"
+    if motion_mode == "subtle_drift":
+        vf_chain = (
+            f"fps={FPS},scale=1112:1978:flags=lanczos,"
+            f"crop=1080:1920:'16+16*sin(t*0.45)':'29+24*cos(t*0.35)'"
+        )
     concat_cmd = [
         "ffmpeg",
         "-y",
         "-f", "concat",
         "-safe", "0",
         "-i", str(concat_txt),
-        "-vf", f"fps={FPS}",
+        "-vf", vf_chain,
         "-t", f"{dur_sec:.6f}",
-        *_encoder_args(encoder, preset, crf),
+        *_encoder_args(encoder, preset, crf, motion_mode=motion_mode),
         str(temp_video),
     ]
     try:
@@ -1035,9 +1095,13 @@ def build_video(
 
     is_4x5 = th["frame_mode"] == "panel_4x5"
     panel_w = SQUARE_SIZE
-    panel_h = 1350 if is_4x5 else SQUARE_SIZE
-    panel_y = 300 if is_4x5 else SQUARE_Y
-    caption_y = 1705 if is_4x5 else 1554
+    panel_x = (W - panel_w) // 2
+    panel_h = 1180 if is_4x5 else SQUARE_SIZE
+    panel_y = 260 if is_4x5 else SQUARE_Y
+    caption_y = 1458 if is_4x5 else 1446
+    motion_mode = str(cfg.get("motion_mode", "still")).strip().lower()
+    if motion_mode not in ("still", "subtle_drift"):
+        motion_mode = "still"
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1071,8 +1135,8 @@ def build_video(
                     wd.rectangle((0, 0, panel_w - 1, panel_h - 1), outline=b_rgb, width=b_px)
                 if watermark:
                     wb = wd.textbbox((0, 0), watermark, font=wm_font)
-                    wx = (panel_w - (wb[2] - wb[0])) // 2
-                    wd.text((wx, panel_h - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+                    wx = max(24, min(panel_w - (wb[2] - wb[0]) - 24, (panel_w - (wb[2] - wb[0])) // 2))
+                    wd.text((wx, panel_h - 40), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
 
         header_img = build_static_header(
             cfg["title_lines"],
@@ -1087,12 +1151,13 @@ def build_video(
         chunks = build_word_chunks(phrases)
 
         total_frames = int(round(duration * FPS))
-        render_mode = "concat"
+        render_mode = "concat_ppm"
         unique_segments = 0
         try:
             unique_segments = _concat_silent_video(
                 encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                sub_font_path=sub_font_path, motion_mode=motion_mode,
             )
         except RuntimeError:
             if encoder_used != "libx264":
@@ -1100,7 +1165,8 @@ def build_video(
                 try:
                     unique_segments = _concat_silent_video(
                         encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                        panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                        panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                        sub_font_path=sub_font_path, motion_mode=motion_mode,
                     )
                 except RuntimeError:
                     render_mode = "pipe"
@@ -1118,18 +1184,18 @@ def build_video(
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
         sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
 
-        vo_filters = ["volume=1.20", "aresample=44100:async=1"]
+        vo_filters = ["volume=1.20", "aresample=48000:async=1"]
         if voice_fx_filter:
             vo_filters.append(voice_fx_filter)
         fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]
 
         if duck_bgm:
             fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
-            fc_parts.append(f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed_raw]")
-            fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=25:release=260[bed]")
+            fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed_raw]")
+            fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=15:release=240[bed]")
             vo_label = "vo_mix"
         else:
-            fc_parts.append(f"[2:a]volume={bgm_vol},aecho=0.8:0.75:45:0.20,aresample=44100[bed]")
+            fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed]")
             vo_label = "vo_raw"
 
         mix_inputs = [f"[{vo_label}]", "[bed]"]
@@ -1147,13 +1213,13 @@ def build_video(
             if sfx["fade_in"] > 0:
                 s_chain.append(f"afade=t=in:st=0:d={sfx['fade_in']:.3f}")
             delay_ms = int(round(sfx["at"] * 1000))
-            s_chain.extend([f"volume={sfx['volume']:.3f}", "aresample=44100", f"adelay={delay_ms}|{delay_ms}"])
+            s_chain.extend([f"volume={sfx['volume']:.3f}", "aresample=48000", f"adelay={delay_ms}|{delay_ms}"])
             fc_parts.append(f"[{inp_idx}:a]{','.join(s_chain)}[sfx{s_idx}]")
             mix_inputs.append(f"[sfx{s_idx}]")
 
         fc_parts.append(
             f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:inputs_weight=1:normalize=0:duration=first:dropout_transition=0,"
-            f"loudnorm=I=-16:TP=-1.5:LRA=7[aout]"
+            f"loudnorm=I=-14:TP=-1.0:LRA=7[aout]"
         )
 
         # Compatibility fix: amix does not accept inputs_weight in all ffmpeg builds; omit weights when uniform
@@ -1171,12 +1237,31 @@ def build_video(
             "-map", "[aout]",
             "-c:v", "copy",
             "-c:a", "aac",
+            "-ar", "48000",
             "-b:a", "192k",
             "-movflags", "+faststart",
             "-t", f"{total_frames / FPS:.3f}",
             str(output_path),
         ]
         _run_ffmpeg_with_progress(mix_cmd, duration, stage="mix")
+
+    export_bundle = bool(cfg.get("export_publish_bundle", True))
+    srt_path = None
+    cover_path = None
+    pack_path = None
+    if export_bundle:
+        srt_path = generate_srt_from_phrases(phrases, output_path.with_suffix(".srt"))
+        if active_scenes:
+            first_scene_file = scenes_dir / active_scenes[0]["file"]
+            cover_path = build_cover_frame(
+                first_scene_file,
+                cfg["title_lines"],
+                output_path.with_name(f"{output_path.stem}_cover.png"),
+                bold_font_path=bold_font,
+                watermark=watermark,
+            )
+        pack_path = output_path.with_name(f"{output_path.stem}_publish_pack.json")
+        build_publish_pack(cfg, output_path, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
 
     return {
         "output_path": str(output_path),
@@ -1185,6 +1270,7 @@ def build_video(
         "fps": FPS,
         "frames": total_frames,
         "render_mode": render_mode,
+        "motion_mode": motion_mode,
         "unique_segments": unique_segments,
         "layout_theme": layout_theme,
         "caption_style": caption_style,
@@ -1194,5 +1280,9 @@ def build_video(
         "voice_fx": voice_fx_spec if voice_fx_filter else "none",
         "duck_bgm": duck_bgm,
         "sfx_count": len(sfx_clips),
+        "audio_target": "-14 LUFS / -1.0 dBTP @ 48kHz",
+        "srt_path": str(srt_path) if srt_path else None,
+        "cover_path": str(cover_path) if cover_path else None,
+        "publish_pack_path": str(pack_path) if pack_path else None,
         "render_sec": round(time.monotonic() - t_start, 2),
     }

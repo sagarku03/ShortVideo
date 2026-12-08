@@ -28,7 +28,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (18 MCP Tools & CLI Commands)
+## 2. Available Tools (20 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -44,15 +44,17 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
 | Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
-| Sync & validate `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
+| Headless Gemini API backup scene generator | `shortvideo_generate_scenes` | `shortvideo gen-scenes --plan plan.json --scenes-dir ./scenes` |
+| Sync, Visual-QA check & `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
 | Remove corner AI sparkle watermark (NCC + reverse alpha) | `shortvideo_sync_flow_media` (`clean_corner_badge=true`) | `shortvideo clean-wm --dir ./scenes` |
-| Scaffold clean `1.2s-2.5s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
-| Validate assets, unique cuts & pacing schema | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
-| Render clean effect-free `1080x1920` `30fps` MP4 | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
-| Analyze YouTube Studio `retention.csv` leaks/cliffs | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
-| Rank collected niche outliers vs channel median | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Scaffold safe-zone `1.2s-2.5s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
+| Validate assets, Visual QA, unique cuts & sync | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
+| Render `1080x1920` MP4 + `.srt` + `_cover.png` + SEO pack | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
+| Checkpoint & resume interrupted episode folders | `shortvideo_episode_state` | `shortvideo episode-state --dir <ep_dir>` |
+| Analyze YouTube Studio `retention.csv` & update memory | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
+| Rank niche outliers & update `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
 | Run 10-video YPP diversity & Reused-content audit | `shortvideo_audit_channel` | `shortvideo audit --config project.json` |
-| Generate expressive phrase-timed Cartesia TTS WAV | `shortvideo_generate_voice` | `shortvideo voice --script s.txt --out vo.wav` |
+| Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voice` | `shortvideo voice --script s.txt --out vo.wav` |
 
 ---
 
@@ -82,13 +84,13 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ---
 
-## 5. Exact 3-Zone Layout Spec (`1080x1920`, `30fps`)
+## 5. Exact 3-Zone Cross-Platform Safe Layout (`1080x1920`, `30fps`)
 
 - **Background:** `#000000` pure black letterbox.
-- **Top Header (`y = 212..390`):** 2-line bold condensed sans-serif hook title (`74px`, White `#FFFFFF` + Yellow `#FFD400` + supersampled emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, `👊`, `🧠`, `✅`, `❌`).
-- **Center `1:1` Comic Frame (`1080x1080` at `y = 430..1510`):** Shared `master_style_lock` (`1:1` full-bleed still images, bold ink outlines, cozy flat cel-shading).
-- **Bottom Caption Zone (`y = 1554`):** Clean 1–3 word chunks (`56px` Bold, `4px` black stroke): active word `#FFD400`, others `#FFFFFF`, spoken-digit weighted.
-- **Render & Audio Mix:** Fast unique-state `-f concat` I/O + `-movflags +faststart` + `-progress pipe:1`, 5 rotating `layout_theme` designs (`cinema_dark`, `slate_editorial`, `paper_comic`, `noir_gold`, `full_bleed_panel`), 4 `caption_style` themes (`yellow_white`, `cyan_white`, `mint_white`, `boxed_comic`), 5 `bgm_mood` procedural scores, auto H.264 GPU probe with `libx264` fallback, `voice_fx` EQ (`clarity`/`broadcast`/`warm_story`/`compress`/`bass`/`radio`), sidechain BGM ducking, procedural micro-SFX, `-16 LUFS` normalization, `MM-SS.mmm` filenames, and `shortvideo audit` YPP 10-video anti-template check.
+- **Top Header (`y = 152..368`):** 2-line bold condensed sans-serif hook title (`<=72px` auto-fit `<=960px`, White `#FFFFFF` + Yellow `#FFD400` + supersampled emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, `👊`, `🧠`, `✅`, `❌`, Devanagari `LAYOUT_RAQM` shaping).
+- **Center Comic Frame (`1040x1040` at `y = 368..1408` or `1040x1180` 4:5 panel):** Shared `master_style_lock` (`still` fast PPM concat or optional `subtle_drift` 2.5% slow Ken-Burns motion).
+- **Safe-Zone Caption Box (`y = 1446 / 1458`, `<= 810px` width, left of right icon rail `x <= 895`):** Clears Shorts (`380-576px` bottom) and Reels (`400-422px` bottom + right icon rail), with `54px->42px` auto-fit & Devanagari HarfBuzz support.
+- **Render, Audio Mix & Auto-Publish Bundle:** Fast uncompressed `.ppm` `-f concat`, YouTube specs (`-colorspace bt709`, `-g 15`, `-tune stillimage`), `-14 LUFS / -1.0 dBTP @ 48 kHz`, De-Esser/boxy-cut Voice EQ, tension `riser`/`subdrop` SFX, Visual QA (blank + 2x2 grid check), automatic `.srt` + `4:5`-safe `_cover.png` + `_publish_pack.json`, checkpoint resume (`shortvideo_episode_state`), and `channel_memory.json` feedback loop.
 
 ---
 
