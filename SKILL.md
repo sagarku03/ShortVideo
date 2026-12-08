@@ -1,6 +1,6 @@
 ---
 name: shortvideo
-version: 1.1.0
+version: 1.1.1
 description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and clean 1080x1920 9:16 sequential keyframe rendering.
 ---
 
