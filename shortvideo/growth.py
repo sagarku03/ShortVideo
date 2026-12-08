@@ -375,7 +375,7 @@ def score_single_hook(text: str, mode: str = "shorts") -> dict:
 
 
 def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
-    """Evaluate whether a closing sentence seamlessly bridges grammatically back into the opening hook."""
+    """Evaluate Peak-End satisfaction and conceptual loop return back into Frame 1 without CTA bloat."""
     h_clean = hook_line.strip()
     c_clean = closing_line.strip()
     outro_killers = re.findall(
@@ -383,35 +383,63 @@ def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
         c_clean,
         re.I,
     )
-    bridge_endings = re.search(
-        r"(?:aur isliye|isi wajah se|isliye|toh sawal ye hai|socho phir|matlab|ki|"
-        r"leaving .* wondering|which means|which is why|and that is why|because|so|and|but|or|,|\.\.\.)\s*$",
-        c_clean,
-        re.I,
+    abrupt_cut = bool(
+        re.search(
+            r"(?:\byeh hai ki|\bsawal ye(?:h)? hai ki|\braaz ye(?:h)? hai ki|"
+            r"\bkyunki|\bbecause|\bki|\band|\bbut|\bor|,|\.\.\.)\s*$",
+            c_clean,
+            re.I,
+        )
     )
+    conceptual_loop = bool(
+        re.search(
+            r"(?:socho|toh phir|par sawal|ab aap|yaad rakh|aaj bhi|phir bhi|"
+            r"leaving .* wondering|imagine|ask yourself|back to|what would you|think about|every single time)",
+            c_clean,
+            re.I,
+        )
+    )
+    has_payoff_end = bool(re.search(r"[.?!।]$", c_clean)) and not abrupt_cut
     combined = f"{c_clean.rstrip('.!?')} {h_clean}".strip()
     issues = []
-    score = 60
+    score = 65
     if outro_killers:
         score -= 45
         issues.append(f"Outro killer breaks loop illusion: {outro_killers}. Remove CTA words so viewers don't swipe.")
-    if bridge_endings:
-        score += 35
+    if abrupt_cut:
+        loop_style = "abrupt_mid_sentence"
+        score -= 10
+        issues.append(
+            "Abrupt mid-sentence cutoff ('...ki'/'because') risks Curiosity-Gap Frustration (Peak-End drop). "
+            "Deliver the core payoff first, then add a clean conceptual callback into Frame 1."
+        )
+    elif conceptual_loop and has_payoff_end:
+        loop_style = "satisfied_conceptual_loop"
+        score += 30
+    elif has_payoff_end:
+        loop_style = "clean_payoff"
+        score += 20
+    elif conceptual_loop:
+        loop_style = "conceptual_bridge"
+        score += 25
     else:
-        score -= 15
-        issues.append("Closing line ends with a full stop/conclusion; end on a dangling connector like 'Aur isliye...' or 'leaving you wondering...'")
-    if len(_extract_tokens(c_clean)) <= 16:
+        loop_style = "flat_ending"
+        issues.append("Closing line lacks either a decisive climax payoff or a conceptual reflective callback.")
+
+    if len(_extract_tokens(c_clean)) <= 18:
         score += 5
     else:
-        issues.append("Keep the closing bridge line concise (<= 16 words) so the voiceover transitions cleanly back to Frame 1.")
+        issues.append("Keep closing line concise (<= 18 words) so Peak-End impact lands cleanly.")
 
     score = max(0, min(100, score))
     return {
         "hook": h_clean,
         "closing_line": c_clean,
         "loop_preview": combined,
+        "loop_style": loop_style,
+        "peak_end_satisfied": has_payoff_end and not abrupt_cut,
         "score": score,
-        "seamless": score >= 80 and not outro_killers,
+        "seamless": score >= 80 and not outro_killers and not abrupt_cut,
         "issues": issues,
     }
 
@@ -672,4 +700,182 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
         "outliers": outliers[:30],
         "top_formulas": dict(sorted(formula_counts.items(), key=lambda kv: -kv[1])),
         "skipped_thin_channels": skipped_thin,
+    }
+
+
+_REHOOK_RE = re.compile(
+    r"\b(?:lekin|par|magar|but|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
+    r"yahan tak|sirf itna nahi|sach toh)\b",
+    re.I,
+)
+_CAUSAL_RE = re.compile(
+    r"\b(?:isliye|isi wajah se|is karan|nateeja|result|therefore|because|kyunki|toh|"
+    r"lekin|par|magar|but|consequently|means)\b",
+    re.I,
+)
+_AND_STARTER_RE = re.compile(
+    r"^(?:aur|and|also|plus|saath hi|iske alawa|phir)\b",
+    re.I,
+)
+
+
+def score_script(
+    script_text: str,
+    wpm: float = 170.0,
+    closing_line: str | None = None,
+    mode: str = "shorts",
+) -> dict:
+    """Audit full narration script for retention: duration sweet spot (32-45s), <=14w CLT syntax, <8s payoff, 12-15s ABT re-hook, and Peak-End loop."""
+    clean = script_text.strip()
+    raw_sentences = [s.strip() for s in re.findall(r"[^.!?\n।]+[.!?।]?", clean) if _extract_tokens(s)]
+    tokens = _extract_tokens(clean)
+    word_count = len(tokens)
+    rate = max(90.0, float(wpm or 170.0))
+    est_dur = round((word_count / rate) * 60.0, 1)
+
+    if word_count == 0 or not raw_sentences:
+        return {
+            "word_count": 0,
+            "estimated_duration_sec": 0.0,
+            "verdict": 0,
+            "band": "REWRITE_NEEDED",
+            "fixes": ["Provide non-empty narration script text."],
+        }
+
+    # 1. Duration / pacing sweet spot (Shorts: 32-45s / 95-135 words)
+    if mode == "shorts":
+        if 32.0 <= est_dur <= 45.0:
+            dur_score = 100
+        elif 24.0 <= est_dur <= 52.0:
+            dur_score = 82
+        elif est_dur > 58.0:
+            dur_score = max(25, round(80 - (est_dur - 55.0) * 2.2))
+        elif est_dur > 52.0:
+            dur_score = 68
+        else:
+            dur_score = max(35, round(60 + est_dur))
+    else:
+        dur_score = 90 if 45.0 <= est_dur <= 180.0 else 65
+
+    # 2. Spoken sentence brevity (Sweller CLT: <= 14 words per sentence, ideal 6-12)
+    sent_word_counts = [len(_extract_tokens(s)) for s in raw_sentences]
+    avg_sent_w = round(sum(sent_word_counts) / max(1, len(sent_word_counts)), 1)
+    long_sentences = [
+        {"sentence_index": idx + 1, "words": wc, "text": raw_sentences[idx]}
+        for idx, wc in enumerate(sent_word_counts)
+        if wc >= 15
+    ]
+    clarity_score = 100 - len(long_sentences) * 16 - max(0, int((avg_sent_w - 13.0) * 6))
+    clarity_score = max(20, min(100, clarity_score))
+
+    # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words)
+    hook_res = score_single_hook(raw_sentences[0], mode=mode)
+    opening_window = " ".join(raw_sentences[:2])
+    early_payoff_hits = len(CONCRETE_RE.findall(opening_window)) + len(STAKE_RE.findall(opening_window))
+    hook_payoff_score = round(hook_res["verdict"] * 0.65 + min(35, 10 + early_payoff_hits * 12))
+
+    # 4. Mid Re-Hook (~25%-65% through sentences) + ABT Causal Flow vs And-And-And list fatigue
+    n_s = len(raw_sentences)
+    mid_lo = max(1, int(n_s * 0.22))
+    mid_hi = max(mid_lo + 1, int(n_s * 0.72))
+    mid_slice = " ".join(raw_sentences[mid_lo:mid_hi])
+    has_mid_rehook = bool(_REHOOK_RE.search(mid_slice))
+
+    causal_turns = sum(1 for s in raw_sentences[1:] if _CAUSAL_RE.search(s))
+    max_consec_and = 0
+    cur_and = 0
+    for s in raw_sentences:
+        if _AND_STARTER_RE.search(s):
+            cur_and += 1
+            max_consec_and = max(max_consec_and, cur_and)
+        else:
+            cur_and = 0
+    list_fatigue = max_consec_and >= 3 or (n_s >= 5 and causal_turns == 0)
+
+    you_hits = len(YOU_RE.findall(clean))
+    abt_score = 52
+    if has_mid_rehook:
+        abt_score += 24
+    if causal_turns >= 2:
+        abt_score += 14
+    elif causal_turns == 1:
+        abt_score += 7
+    if you_hits >= 2:
+        abt_score += 10
+    elif you_hits == 1:
+        abt_score += 5
+    if list_fatigue:
+        abt_score -= 22
+    abt_score = max(20, min(100, abt_score))
+
+    # 5. Peak-End Climax & Loop Check
+    end_line = (closing_line or raw_sentences[-1]).strip()
+    loop_res = check_loop_bridge(raw_sentences[0], end_line)
+    peak_end_score = loop_res["score"]
+
+    dims = {
+        "PACING_DURATION": dur_score,
+        "SENTENCE_CLARITY": clarity_score,
+        "HOOK_AND_PAYOFF": hook_payoff_score,
+        "ABT_REHOOK": abt_score,
+        "PEAK_END_LOOP": peak_end_score,
+    }
+    vals = list(dims.values())
+    verdict = round(0.65 * (sum(vals) / len(vals)) + 0.35 * min(vals))
+    band = "VIRAL_READY" if verdict >= 78 else ("WORKABLE" if verdict >= 58 else "REWRITE_NEEDED")
+
+    swipe_risks = []
+    fixes = []
+    if mode == "shorts" and est_dur > 52.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 32-45s retention sweet spot.")
+        fixes.append("Trim to 95-135 spoken words (~32-45s @ 170 WPM); cut redundant restatements after the main fallout.")
+    elif mode == "shorts" and est_dur < 22.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) may feel thin before stakes compound.")
+        fixes.append("Expand middle domino escalation to 95-135 words (~32-45s).")
+
+    if long_sentences:
+        idxs = ", ".join(f"S{item['sentence_index']} ({item['words']}w)" for item in long_sentences[:4])
+        swipe_risks.append(f"Working-memory overload: {len(long_sentences)} sentences >= 15 words ({idxs}).")
+        fixes.append(f"Split long clauses ({idxs}) into punchy 6-12 word spoken phrases (<=14w cap).")
+
+    if early_payoff_hits == 0:
+        swipe_risks.append("0-8s Micro-Payoff weak: lacks concrete scale/number/stake in first 2 sentences.")
+        fixes.append("Put a physical number or immediate visible fallout inside Sentence 1-2 (<8s).")
+
+    if not has_mid_rehook and n_s >= 4:
+        swipe_risks.append("12-15s Mid Re-Hook missing ('Par/Lekin/But' pattern-interrupt twist).")
+        fixes.append("Add a contrast turn around 35%-55% mark (e.g. 'Lekin asli khatra ab shuru hota hai —').")
+
+    if list_fatigue:
+        swipe_risks.append("Narrative flatline ('And... And...' factual list fatigue without ABT causal turns).")
+        fixes.append("Replace repetitive 'Aur...' sentences with 'Par/Isliye/Kyunki' (And -> But -> Therefore) causal links.")
+
+    if you_hits == 0:
+        fixes.append("Add second-person 'Aap / Your' framing so viewers step inside the simulation instead of watching passively.")
+
+    if loop_res["issues"]:
+        swipe_risks.extend(loop_res["issues"])
+        fixes.extend(loop_res["issues"])
+
+    return {
+        "mode": mode,
+        "word_count": word_count,
+        "wpm_assumed": rate,
+        "estimated_duration_sec": est_dur,
+        "ideal_shorts_window_sec": "32-45s (95-135 words)",
+        "sentence_count": n_s,
+        "avg_sentence_words": avg_sent_w,
+        "long_sentences_gt_14w": long_sentences,
+        "early_micro_payoff_hits": early_payoff_hits,
+        "has_mid_rehook": has_mid_rehook,
+        "abt_causal_turns": causal_turns,
+        "list_fatigue_detected": list_fatigue,
+        "second_person_hits": you_hits,
+        "hook_score": hook_res,
+        "loop_bridge": loop_res,
+        "dimensions": dims,
+        "verdict": verdict,
+        "band": band,
+        "swipe_risk_zones": swipe_risks,
+        "fixes": list(dict.fromkeys(fixes)),
     }

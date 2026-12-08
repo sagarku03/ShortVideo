@@ -16,9 +16,10 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 15 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 16 tools:
   - `shortvideo_get_playbook`
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
+  - `shortvideo_score_script` *(full-script retention auditor: 32–45s window, <=14w CLT syntax, <8s payoff, 12–15s ABT re-hook, Peak-End loop)*
   - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`

@@ -15,7 +15,7 @@ from .audio import (
 )
 from .diversity import audit_channel_compliance
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
-from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
+from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from .voice import generate_cartesia_voiceover
@@ -107,6 +107,12 @@ def main():
     p_hooks.add_argument("--mode", choices=["shorts", "long"], default="shorts")
     p_hooks.add_argument("--closing", default=None, help="Optional final line to verify seamless loop handoff back into hook")
     p_hooks.add_argument("--list-formulas", action="store_true")
+
+    p_script = sub.add_parser("score-script", help="Audit full narration script for retention (32-45s window, <=14w CLT syntax, <8s payoff, 12-15s ABT re-hook, Peak-End loop)")
+    p_script.add_argument("--script", required=True, help="Script file path or inline script text")
+    p_script.add_argument("--wpm", type=float, default=170.0)
+    p_script.add_argument("--closing", default=None, help="Optional closing line override")
+    p_script.add_argument("--mode", choices=["shorts", "long"], default="shorts")
 
     p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
     p_pkg.add_argument("--title", required=True)
@@ -295,6 +301,9 @@ def main():
             print(json.dumps({"count": len(HOOK_FORMULAS), "formulas": HOOK_FORMULAS}, indent=2, ensure_ascii=False))
         else:
             print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas, closing_line=args.closing), indent=2, ensure_ascii=False))
+    elif args.cmd == "score-script":
+        raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+        print(json.dumps(score_script(raw_script, wpm=args.wpm, closing_line=args.closing, mode=args.mode), indent=2, ensure_ascii=False))
     elif args.cmd == "package":
         print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
     elif args.cmd == "retention":

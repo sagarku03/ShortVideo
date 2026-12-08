@@ -86,11 +86,11 @@ def detect_speech_segments(
 def tighten_pauses(
     audio_path: str | Path,
     output_wav: str | Path,
-    max_pause: float = 0.20,
+    max_pause: float = 0.25,
     noise_db: str = "-35dB",
-    min_silence: float = 0.22,
+    min_silence: float = 0.26,
 ) -> dict:
-    """Compress long pauses above max_pause down to max_pause for tight @SochWhatIf pacing."""
+    """Compress excessive pauses above max_pause (0.25s default) while preserving dramatic beat breathing room."""
     src = Path(audio_path)
     dst = Path(output_wav)
     dst.parent.mkdir(parents=True, exist_ok=True)

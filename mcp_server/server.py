@@ -13,7 +13,7 @@ from shortvideo.audio import (
 )
 from shortvideo.diversity import audit_channel_compliance
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
-from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks
+from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from shortvideo.voice import generate_cartesia_voiceover
@@ -344,6 +344,24 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_score_script",
+        "description": (
+            "Audit an entire What-If narration script before recording for 32-45s retention pacing (95-135 words), "
+            "<=14-word spoken clarity (working memory cap), <8s micro-payoff, 12-15s ABT Re-Hook, and satisfied Peak-End conceptual loop."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script_text": {"type": "string", "description": "Full spoken voiceover script text."},
+                "wpm": {"type": "number", "description": "Assumed speaking speed in words per minute (default 170)."},
+                "closing_line": {"type": "string", "description": "Optional explicit closing line override."},
+                "mode": {"type": "string", "enum": ["shorts", "long"], "description": "Retention profile (default 'shorts')."},
+            },
+            "required": ["script_text"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -558,6 +576,14 @@ def handle_tool_call(name: str, args: dict) -> dict:
             style=args.get("style", "storyteller"),
             model_id=args.get("model_id", "sonic-2"),
             out_phrases_json=Path(args["output_phrases_path"]) if args.get("output_phrases_path") else None,
+        )
+
+    if name == "shortvideo_score_script":
+        return score_script(
+            args["script_text"],
+            wpm=float(args.get("wpm", 170.0)),
+            closing_line=args.get("closing_line"),
+            mode=args.get("mode", "shorts"),
         )
 
     raise ValueError(f"Unknown tool: {name}")

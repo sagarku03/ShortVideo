@@ -60,13 +60,14 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5, "script_text": "First spoken clause happens now. Second visual beat follows right after."}}},
         {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}, {"handle": "pilot", "description": "airline pilot", "kind": "character"}, {"handle": "comic_ink", "description": "bold black outline palette", "kind": "style"}]}}},
         {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1, "expected_count": 2, "clean_corner_badge": True}}},
-        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Aur isliye aaj bhi sab poochhte hain ki"}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Isliye ek chhoti si chook poore itihaas ko badal deti hai — par phir socho!"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_lint_packaging", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
         {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
         {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outliers", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
         {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -78,12 +79,13 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 13, f"Expected 13 MCP responses, got {len(lines)}"
+    assert len(lines) == 14, f"Expected 14 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 15, f"Expected 15 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 16, f"Expected 16 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_score_hooks",
+        "shortvideo_score_script",
         "shortvideo_lint_packaging",
         "shortvideo_analyze_retention",
         "shortvideo_rank_outliers",
@@ -152,6 +154,23 @@ def test_mcp_stdio(
     assert not lines[12]["result"]["isError"], lines[12]
     audit_mcp = json.loads(lines[12]["result"]["content"][0]["text"])
     assert "monetization_readiness_score" in audit_mcp and audit_mcp["risk_level"] in ("low", "medium", "high")
+
+    assert not lines[13]["result"]["isError"], lines[13]
+    sc_mcp = json.loads(lines[13]["result"]["content"][0]["text"])
+    assert sc_mcp["has_mid_rehook"] and not sc_mcp["list_fatigue_detected"] and sc_mcp["verdict"] >= 60
+
+    # Unit checks for script retention rules: long sentence (>14w), ABT list fatigue, abrupt cutoff warning
+    from shortvideo.growth import check_loop_bridge, score_script
+    abrupt = check_loop_bridge("Agar oxygen chali jaye toh kya hoga?", "Aur sabse bada sawal yeh hai ki")
+    assert abrupt["loop_style"] == "abrupt_mid_sentence" and not abrupt["peak_end_satisfied"] and abrupt["issues"]
+    long_list_script = (
+        "Agar aaj sab kuch ek hi second mein ruk jaye toh yeh bahut bada badlav hoga duniya ke har insaan ke liye. "
+        "Aur log ghar se bahar dekhne lagenge. "
+        "Aur saari gadiyan ruk jayengi. "
+        "Aur duniya shant ho jayegi."
+    )
+    weak_res = score_script(long_list_script)
+    assert len(weak_res["long_sentences_gt_14w"]) == 1 and weak_res["list_fatigue_detected"] and weak_res["swipe_risk_zones"]
 
     # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + diversity + voice stitcher
     from shortvideo.audio import align_words_in_phrases

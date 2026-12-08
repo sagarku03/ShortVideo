@@ -25,15 +25,15 @@ VOICE_STYLE_PRESETS = {
 
 
 def _pause_seconds_for_phrase(text: str) -> float:
-    """Choose natural breathing pause length after sentence punctuation to avoid flat robotic cadence."""
+    """Choose natural breathing and dramatic-reveal pause length (0.25-0.32s on twists/questions)."""
     t = text.strip()
-    if t.endswith("!") or "!!" in t:
-        return 0.24
     if t.endswith("?"):
-        return 0.28
+        return 0.30
+    if t.endswith("!") or "!!" in t or t.endswith("...") or t.endswith("—"):
+        return 0.26
     if t.endswith(","):
-        return 0.14
-    return 0.20
+        return 0.15
+    return 0.22
 
 
 def _map_words_to_tokens(phrase_text: str, rel_words: list[dict], cursor: float, dur: float) -> list[dict]:

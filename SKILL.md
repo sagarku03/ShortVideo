@@ -1,6 +1,6 @@
 ---
 name: shortvideo
-version: 1.0.24
+version: 1.1.0
 description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and clean 1080x1920 9:16 sequential keyframe rendering.
 ---
 
@@ -28,7 +28,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (15 MCP Tools & CLI Commands)
+## 2. Available Tools (16 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -36,9 +36,10 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | :--- | :--- | :--- |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
+| Audit full script (32-45s, <=14w, ABT & Peak-End) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
 | Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
-| Compress dead pauses (>0.20s) for tight pacing | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
+| Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
 | Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
 | Sync & validate `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
@@ -91,15 +92,15 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
 
-1. **What-If Hook Lab + 5-Stage Seamless-Loop Script & Voiceover:**
-   - Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish formulas, write your **closing bridge sentence FIRST** (`"Aur isliye..."`, `"isi wajah se..."`, `"leaving you wondering..."`), and validate both with `shortvideo_score_hooks(..., closing_line="...")` (`verdict >= 72` + `loop_bridge.seamless == true`) plus `shortvideo_lint_packaging` (`<=40` chars mobile fit).
-   - **5-Stage Retention Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
-     1. **`0–3s` In Media Res Hook:** Jump straight into the impossible/counterfactual flip (`0` greetings, brisk readable cuts `~1.25–1.50s`).
-     2. **`3–12s` Minute-1 Fallout + Open Loop:** Break the obvious assumption (*"Lagta hai sirf X hoga, par pehle 10 second mein hi..."*).
-     3. **`12–34s` Causal Domino Chain + Mid Re-Hook (`~15s`):** Chain concrete consequences sentence-by-sentence (`isliye` / `as a result`), hitting a mid-point twist/re-hook (*"Par asli tabahi tab shuru hoti hai jab..."*).
-     4. **`34–48s` Macro Systemic Fallout:** Scale out to global/national/timeline consequences inside the SAME What-If world.
-     5. **`48–58s` Syntactic Sandwich Loop Bridge:** Never close with a hard full stop or "Subscribe/Like". End on a dangling bridge connector that merges directly with **Word 1 of your Hook** while `seamless_loop: true` wraps BGM seamlessly into Scene 1's matching palette/pose.
-2. **Tighten, Align Script & Analyze Audio:** Run `shortvideo_tighten_audio` (if pauses >0.20s) to get crisp speech timestamps.
+1. **What-If Hook Lab + 4-Act Pro Retention Script (`32–45s`, `95–135 words`) & Voiceover:**
+   - Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish formulas, validate hooks with `shortvideo_score_hooks(..., closing_line="...")`, lint packaging (`shortvideo_lint_packaging`), **and audit the full script with `shortvideo_score_script`** (`verdict >= 78`, zero `>=15 word` working-memory overload clauses, `< 8s` micro-payoff, `12–15s` ABT twist, satisfied Peak-End).
+   - **Pro Retention Script Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
+     - **Length & Syntax Lock:** Aim for **`32–45s` (`95–135 words` @ ~170 WPM, max `<=55s`)** and keep every spoken phrase **`<=14 words`** (`6–12` words ideal) without *"And... And..."* list fatigue.
+     1. **`0–3s` In Media Res + `"Aap/You"` Hook:** Jump straight into the counterfactual flip in second-person perspective (`0` greetings, concrete scale in frame 1).
+     2. **`3–8s` First Micro-Payoff + Misconception Flip:** Shatter the obvious assumption inside 8 seconds with a visible concrete number/domino (*"Lagta hai sirf X hoga — par pehle 5 second mein hi..."*).
+     3. **`12–26s` ABT Causal Domino Chain + Mid Re-Hook (`12–15s`):** Connect consequences via *And → But → Therefore* (`Par`/`Isliye`), hitting a crisp pattern-interrupt twist around `12–15s` (*"Lekin asli tabahi tab shuru hoti hai jab..."*).
+     4. **`26–42s` Satisfied Peak-End Climax + Conceptual Loop:** Land a complete, rewarding climax punchline (NO frustrating incomplete mid-sentence `"yeh hai ki"` cutoff and NO Subscribe/Like CTA), followed optionally by a clean conceptual callback into Frame 1 (`seamless_loop: true`).
+2. **Preserve Reveal Pauses, Tighten Dead Silences & Align Audio:** `shortvideo_generate_voice` preserves `0.25s–0.30s` dramatic beat pauses on reveals/twists (`?`/`!`); if using external audio, run `shortvideo_tighten_audio` (compresses silences `>0.25s` without rushing twists).
 3. **Generate Phrase-Locked Director Shot List (`shortvideo_plan_continuity`):** Always pass **`script_text`**, **`phrases`**, or **`captions_path`** (`.srt`/`.vtt`/`.json`) + optional 3-bucket **`anchors`** (`subject` / `scene` / `style`) so every beat is subdivided strictly inside its spoken phrase window (`cross_phrase_bleed_cuts == 0`) with explicit `[SPOKEN NOW]` + per-beat `subject_refs` / `forbidden_refs` locks.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**
    - Pick readable `1.2s–2.5s` medium pacing (default `target_frame_sec = 1.65` -> ~`32–46` beats for a 60s Short, `>=0.90s` human comprehension floor) and generate **100% unique artwork for every single beat** (`len(generated_images) == len(scenes)`), passing ONLY per-beat `prompt_refs` from `shortvideo_prepare_flow_job` and depicting ONLY what is spoken in `[SPOKEN NOW]`. **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**
