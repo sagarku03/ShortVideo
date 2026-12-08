@@ -13,10 +13,12 @@ from .audio import (
     split_script_into_phrases,
     tighten_pauses,
 )
+from .diversity import audit_channel_compliance
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from .voice import generate_cartesia_voiceover
 from .watermark import batch_clean_watermarks
 
 
@@ -46,6 +48,8 @@ def main():
     p_plan.add_argument("--frame-sec", type=float, default=0.65, help="Target seconds per frame (0.4-0.85)")
     p_plan.add_argument("--script", default=None, help="Optional script text file to lock beats strictly to spoken sentences")
     p_plan.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript for exact phrase timestamps")
+    p_plan.add_argument("--narrative-mode", default="auto", help="Narrative structure ('auto' or domino_cascade/countdown_clock/myth_vs_reality/parallel_worlds/case_investigation)")
+    p_plan.add_argument("--seed", default=None, help="Optional topic seed for non-repeating preset selection")
     p_plan.add_argument("--out")
 
     p_scaf = sub.add_parser("scaffold", help="Generate a 0.4s-0.8s sequential project.json aligned to voiceover audio")
@@ -58,11 +62,16 @@ def main():
     p_scaf.add_argument("--plan", default=None, help="Optional continuity_plan.json to lock exact scenes and aligned_phrases")
     p_scaf.add_argument("--script", default=None, help="Optional script text file to align captions and scene cuts")
     p_scaf.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript file")
-    p_scaf.add_argument("--voice-fx", default="clarity", help="Voice EQ preset ('clarity', 'compress', 'bass', 'radio', 'none')")
-    p_scaf.add_argument("--auto-sfx", action="store_true", help="Enable restrained procedural micro-SFX on '?'/'!'/act switches")
+    p_scaf.add_argument("--voice-fx", default="auto", help="Voice EQ preset ('auto', 'clarity', 'broadcast', 'warm_story', 'compress', 'bass', 'radio', 'none')")
+    p_scaf.add_argument("--layout-theme", default="auto", help="Visual layout ('auto', 'cinema_dark', 'slate_editorial', 'paper_comic', 'noir_gold', 'full_bleed_panel')")
+    p_scaf.add_argument("--caption-style", default="auto", help="Caption style ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'boxed_comic')")
+    p_scaf.add_argument("--bgm-mood", default="auto", help="BGM mood ('auto', 'suspense_piano', 'urgent_pulse', 'cosmic_ambient', 'clockwork_mystery', 'dramatic_orchestral')")
+    p_scaf.add_argument("--narrative-mode", default="auto", help="Narrative mode ('auto' or specific mode)")
+    p_scaf.add_argument("--kicker", default=None, help="Optional small top kicker pill label above header")
+    p_scaf.add_argument("--auto-sfx", action=argparse.BooleanOptionalAction, default=True, help="Enable restrained procedural micro-SFX (default true)")
     p_scaf.add_argument("--no-duck", action="store_true", help="Disable sidechain BGM ducking during voiceover")
     p_scaf.add_argument("--encoder", default="auto", help="H.264 encoder ('auto' or 'libx264')")
-    p_scaf.add_argument("--clean-badge", action="store_true", help="Clean bottom-right corner AI sparkle badge during render")
+    p_scaf.add_argument("--clean-badge", action=argparse.BooleanOptionalAction, default=True, help="Clean bottom-right corner AI sparkle badge (default true)")
     p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
     p_scaf.add_argument("--out", required=True)
 
@@ -117,6 +126,21 @@ def main():
     p_cwm.add_argument("--threshold", type=float, default=0.55)
     p_cwm.add_argument("--dry-run", action="store_true")
 
+    p_aud = sub.add_parser("audit", help="Run YPP 10-video diversity, Reused-content overlap & monetization compliance audit")
+    p_aud.add_argument("--config", required=True, help="Path to project.json")
+    p_aud.add_argument("--projects-dir", default=None, help="Optional parent folder containing past *_project directories")
+    p_aud.add_argument("--ref", action="append", dest="refs", help="Optional competitor/source transcript file or text to test Reused overlap")
+
+    p_voi = sub.add_parser("voice", help="Generate expressive phrase-timed Cartesia AI narration WAV + aligned phrases JSON")
+    p_voi.add_argument("--script", required=True, help="Script text file path or inline text")
+    p_voi.add_argument("--out", required=True, help="Output WAV path")
+    p_voi.add_argument("--out-phrases", default=None, help="Optional path to save sample-accurate aligned phrases JSON")
+    p_voi.add_argument("--voice-id", default=None, help="Cartesia voice UUID (defaults to Hindi Rohan)")
+    p_voi.add_argument("--language", default="hi")
+    p_voi.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
+    p_voi.add_argument("--model-id", default="sonic-2")
+    p_voi.add_argument("--api-key", default=None, help="Cartesia API key (or set CARTESIA_API_KEY env var)")
+
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
     args = parser.parse_args()
@@ -148,6 +172,8 @@ def main():
             target_frame_sec=args.frame_sec,
             phrases=timed_phrases,
             total_duration=ana["duration"],
+            narrative_mode=args.narrative_mode,
+            seed_text=args.seed,
         )
         txt = json.dumps(plan, indent=2, ensure_ascii=False)
         if args.out:
@@ -174,9 +200,16 @@ def main():
             encoder=args.encoder,
             clean_ai_corner_badge=args.clean_badge,
             bgm_path=args.bgm,
+            layout_theme=args.layout_theme,
+            caption_style=args.caption_style,
+            bgm_mood=args.bgm_mood,
+            narrative_mode=args.narrative_mode,
+            header_kicker=args.kicker,
         )
         if args.plan:
             plan_obj = load_plan_dict(Path(args.plan))
+            if not args.narrative_mode or args.narrative_mode == "auto":
+                scaf_common["narrative_mode"] = plan_obj.get("narrative_mode", "auto")
             cfg = build_project_scaffold(
                 args.line1,
                 args.line2,
@@ -206,7 +239,15 @@ def main():
         out_p = Path(args.out)
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(json.dumps({"scaffold": str(out_p), "scenes": len(cfg["scenes"]), "duration": cfg["duration"]}, indent=2))
+        print(json.dumps({
+            "scaffold": str(out_p),
+            "scenes": len(cfg["scenes"]),
+            "duration": cfg["duration"],
+            "layout_theme": cfg.get("layout_theme"),
+            "caption_style": cfg.get("caption_style"),
+            "bgm_mood": cfg.get("bgm_mood"),
+            "narrative_mode": cfg.get("narrative_mode"),
+        }, indent=2))
     elif args.cmd == "validate":
         print(json.dumps(validate_project(Path(args.config).resolve()), indent=2))
     elif args.cmd == "render":
@@ -260,6 +301,30 @@ def main():
         print(json.dumps(rank_outliers(Path(args.json).resolve(), min_multiple=args.min), indent=2, ensure_ascii=False))
     elif args.cmd == "clean-wm":
         res = batch_clean_watermarks(Path(args.dir).resolve(), threshold=args.threshold, dry_run=args.dry_run)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "audit":
+        ref_texts = []
+        for r in args.refs or []:
+            rp = Path(r)
+            ref_texts.append(rp.read_text(encoding="utf-8") if rp.exists() and rp.is_file() else r)
+        res = audit_channel_compliance(
+            Path(args.config).resolve(),
+            projects_dir=Path(args.projects_dir).resolve() if args.projects_dir else None,
+            reference_transcripts=ref_texts or None,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "voice":
+        raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+        res = generate_cartesia_voiceover(
+            raw_script,
+            Path(args.out),
+            api_key=args.api_key,
+            voice_id=args.voice_id,
+            language=args.language,
+            style=args.style,
+            model_id=args.model_id,
+            out_phrases_json=Path(args.out_phrases) if args.out_phrases else None,
+        )
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()

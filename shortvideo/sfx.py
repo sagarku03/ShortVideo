@@ -10,6 +10,8 @@ SFX_PRESETS = ("boom", "whoosh", "shutter", "click", "correct", "subtle")
 
 VOICE_FX_PRESETS = {
     "clarity": "Brightens vocal presence around 3.2 kHz for crisp narration.",
+    "broadcast": "Studio high-pass + 3.1 kHz presence + smooth broadcast compression.",
+    "warm_story": "Adds gentle 115 Hz storytelling warmth plus crisp 2.8 kHz articulation.",
     "compress": "Evens out loud and quiet spoken syllables smoothly.",
     "bass": "Adds subtle low-end vocal warmth around 110 Hz.",
     "radio": "Narrow band-limited lo-fi telephone vocal filter.",
@@ -36,6 +38,13 @@ def build_voice_fx_filter(voice_fx) -> str:
     if effect == "clarity":
         gain = 1.5 + ratio * 5.0
         return f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f}"
+    if effect == "broadcast":
+        gain = 1.8 + ratio * 3.5
+        return f"highpass=f=85,equalizer=f=3100:t=q:w=1.0:g={gain:.2f},acompressor=threshold=0.14:ratio=3.0:attack=8:release=120"
+    if effect == "warm_story":
+        warm = 1.5 + ratio * 3.2
+        pres = 1.2 + ratio * 2.8
+        return f"bass=g={warm:.2f}:f=115,equalizer=f=2800:t=q:w=1.1:g={pres:.2f}"
     if effect == "bass":
         gain = 1.5 + ratio * 7.5
         return f"bass=g={gain:.2f}:f=110"

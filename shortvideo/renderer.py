@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from .audio import get_duration
+from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
 from .sfx import build_voice_fx_filter, resolve_sfx_clips
 
 W, H = 1080, 1920
@@ -167,13 +168,37 @@ def parse_color(name: str):
     return WHITE
 
 
-def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
-    """Render the clean top black header bar positioned tightly above the 1:1 artwork."""
-    header = Image.new("RGB", (W, SQUARE_Y), BLACK)
+def build_static_header(
+    title_lines,
+    bold_font_path: str | None,
+    theme: dict | None = None,
+    header_h: int = SQUARE_Y,
+    header_kicker: str | None = None,
+    kicker_font_path: str | None = None,
+) -> Image.Image:
+    """Render top header bar styled for active layout_theme and optional kicker pill."""
+    th = theme or LAYOUT_THEMES["cinema_dark"]
+    bg_rgb = th["bg_rgb"]
+    header = Image.new("RGB", (W, header_h), bg_rgb)
     draw = ImageDraw.Draw(header)
     font = ImageFont.truetype(bold_font_path, 74) if bold_font_path else ImageFont.load_default()
 
-    line_y = [212, 304] if len(title_lines) >= 2 else [256]
+    base_top = max(84, header_h - 218)
+    line_y = [base_top, base_top + 92] if len(title_lines) >= 2 else [base_top + 44]
+
+    if header_kicker:
+        k_txt = str(header_kicker).strip().upper()
+        k_font = ImageFont.truetype(kicker_font_path or bold_font_path, 26) if (kicker_font_path or bold_font_path) else ImageFont.load_default()
+        kb = draw.textbbox((0, 0), k_txt, font=k_font)
+        kw = (kb[2] - kb[0]) + 34
+        kh = (kb[3] - kb[1]) + 14
+        kx0 = (W - kw) // 2
+        ky0 = max(24, line_y[0] - kh - 20)
+        k_bg = th.get("kicker_bg") or (28, 28, 34)
+        k_fg = th.get("kicker_fg") or th["accent_rgb"]
+        draw.rounded_rectangle((kx0, ky0, kx0 + kw, ky0 + kh), radius=14, fill=k_bg)
+        draw.text((kx0 + 17, ky0 + 6), k_txt, font=k_font, fill=k_fg)
+
     for idx, tokens in enumerate(title_lines[:2]):
         total_w = 0
         rendered_parts = []
@@ -185,7 +210,13 @@ def build_static_header(title_lines, bold_font_path: str | None) -> Image.Image:
                 rendered_parts.append(("EMOJI", em_img, em_img.width))
                 total_w += em_img.width
             else:
-                color = parse_color(token.get("color", "WHITE"))
+                cname = str(token.get("color", "WHITE")).upper()
+                if cname == "WHITE":
+                    color = th["text_rgb"]
+                elif cname == "YELLOW":
+                    color = th["accent_rgb"]
+                else:
+                    color = parse_color(token.get("color", "WHITE"))
                 bbox = draw.textbbox((0, 0), text, font=font)
                 tw = bbox[2] - bbox[0]
                 rendered_parts.append(("TEXT", (text, color), tw))
@@ -247,18 +278,40 @@ def build_word_chunks(phrases):
     return chunks
 
 
-def _render_caption_group(frame: Image.Image, active_chunk, active_idx: int, sub_font: ImageFont.FreeTypeFont):
-    """Draw a resolved word chunk onto frame with active word highlighted in Yellow."""
+def _render_caption_group(
+    frame: Image.Image,
+    active_chunk,
+    active_idx: int,
+    sub_font: ImageFont.FreeTypeFont,
+    caption_style: str = "yellow_white",
+    caption_y: int = 1554,
+):
+    """Draw a resolved word chunk onto frame using active caption_style colors and optional pill box."""
     draw = ImageDraw.Draw(frame)
+    cstyle = CAPTION_STYLES.get(caption_style, CAPTION_STYLES["yellow_white"])
+    base_rgb = cstyle["base_rgb"]
+    active_rgb = cstyle["active_rgb"]
+    box_bg = cstyle.get("box_bg")
+
     words = [g[0] for g in active_chunk]
     space_w = draw.textbbox((0, 0), " ", font=sub_font)[2]
     widths = [draw.textbbox((0, 0), w, font=sub_font)[2] for w in words]
     total_w = sum(widths) + space_w * (len(words) - 1)
 
     x = (W - total_w) // 2
-    y = 1554
+    y = caption_y
+    if box_bg is not None:
+        sample_bb = draw.textbbox((x, y), "Ag", font=sub_font)
+        line_h = max(48, sample_bb[3] - sample_bb[1])
+        draw.rounded_rectangle(
+            (x - 24, y - 10, x + total_w + 24, y + line_h + 18),
+            radius=18,
+            fill=box_bg,
+            outline=active_rgb,
+            width=3,
+        )
     for idx, (w, ww) in enumerate(zip(words, widths)):
-        col = YELLOW if idx == active_idx else WHITE
+        col = active_rgb if idx == active_idx else base_rgb
         draw.text((x, y), w, font=sub_font, fill=col, stroke_width=4, stroke_fill=BLACK)
         x += ww + space_w
 
@@ -344,12 +397,19 @@ def _encoder_args(encoder: str, preset: str, crf: int) -> list[str]:
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
 
 
-def load_scene_images(scenes, scenes_dir: Path, clean_corner_badge: bool = False):
-    """Preload each 1:1 scene image full-frame at exact 1080x1080 (zero zoom, zero distortion)."""
+def load_scene_images(
+    scenes,
+    scenes_dir: Path,
+    clean_corner_badge: bool = False,
+    target_w: int = SQUARE_SIZE,
+    target_h: int = SQUARE_SIZE,
+):
+    """Preload each scene image cropped cleanly to (target_w, target_h) with zero distortion."""
     from .flow_bridge import clean_ai_corner_badge
 
     cache = {}
     cleaned_count = 0
+    target_ratio = target_w / max(1, target_h)
     for sc in scenes:
         fname = sc["file"]
         if fname in cache:
@@ -363,12 +423,17 @@ def load_scene_images(scenes, scenes_dir: Path, clean_corner_badge: bool = False
             if did_clean:
                 cleaned_count += 1
         iw, ih = im.size
-        if iw != ih:
-            side = min(iw, ih)
-            left = (iw - side) // 2
-            top = (ih - side) // 2
-            im = im.crop((left, top, left + side, top + side))
-        cache[fname] = im.resize((SQUARE_SIZE, SQUARE_SIZE), Image.Resampling.LANCZOS)
+        src_ratio = iw / max(1, ih)
+        if abs(src_ratio - target_ratio) > 0.01:
+            if src_ratio > target_ratio:
+                new_w = max(1, int(round(ih * target_ratio)))
+                left = (iw - new_w) // 2
+                im = im.crop((left, 0, left + new_w, ih))
+            else:
+                new_h = max(1, int(round(iw / target_ratio)))
+                top = (ih - new_h) // 2
+                im = im.crop((0, top, iw, top + new_h))
+        cache[fname] = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
     return cache
 
 
@@ -384,56 +449,102 @@ def _piano_voice(freq: float, age: float) -> float:
     )
 
 
+def _synth_mood_note(freq: float, root_freq: float | None, age: float, mood: str) -> float:
+    """Synthesize a single note sample sculpted by BGM mood preset."""
+    tau = 2.0 * math.pi
+    if mood == "urgent_pulse":
+        env = min(1.0, age / 0.008) * math.exp(-age * 5.2)
+        val = env * (0.62 * math.sin(tau * freq * age) + 0.25 * math.sin(tau * freq * 2.0 * age)) * 0.06
+        if root_freq is not None:
+            val += math.sin(tau * root_freq * age) * math.exp(-age * 4.0) * 0.065
+        return val
+    if mood == "cosmic_ambient":
+        env = min(1.0, age / 0.14) * math.exp(-age * 1.4)
+        val = env * (0.72 * math.sin(tau * freq * age) + 0.20 * math.sin(tau * freq * 1.5 * age)) * 0.055
+        if root_freq is not None:
+            val += math.sin(tau * root_freq * age) * math.exp(-age * 1.2) * 0.045
+        return val
+    if mood == "clockwork_mystery":
+        env = min(1.0, age / 0.005) * math.exp(-age * 9.0)
+        val = env * (0.75 * math.sin(tau * freq * age) + 0.25 * math.sin(tau * freq * 3.0 * age)) * 0.065
+        if root_freq is not None:
+            val += math.sin(tau * root_freq * age) * math.exp(-age * 4.5) * 0.055
+        return val
+    if mood == "dramatic_orchestral":
+        env = min(1.0, age / 0.10) * math.exp(-age * 1.8)
+        val = env * (0.60 * math.sin(tau * freq * age) + 0.30 * math.sin(tau * freq * 2.0 * age) + 0.10 * math.sin(tau * freq * 3.0 * age)) * 0.055
+        if root_freq is not None:
+            val += math.sin(tau * root_freq * age) * math.exp(-age * 1.5) * 0.06
+        return val
+    # Default: suspense_piano
+    val = _piano_voice(freq, age) * 0.055
+    if root_freq is not None:
+        val += math.sin(tau * root_freq * age) * math.exp(-age * 2.2) * 0.045
+    return val
+
+
+_MOOD_CHORD_BANKS = {
+    "suspense_piano": (
+        92.0,
+        [(146.83, 174.61, 220.00, 293.66), (116.54, 146.83, 174.61, 233.08), (130.81, 164.81, 196.00, 261.63), (110.00, 130.81, 164.81, 220.00)],
+        [(130.81, 164.81, 196.00, 261.63), (174.61, 220.00, 261.63, 349.23), (196.00, 246.94, 293.66, 392.00), (164.81, 196.00, 246.94, 329.63)],
+        [(110.00, 130.81, 164.81, 220.00), (174.61, 220.00, 261.63, 349.23), (130.81, 164.81, 196.00, 261.63), (98.00, 123.47, 146.83, 196.00)],
+    ),
+    "urgent_pulse": (
+        118.0,
+        [(164.81, 196.00, 246.94, 329.63), (146.83, 185.00, 220.00, 293.66), (130.81, 164.81, 196.00, 261.63), (123.47, 146.83, 185.00, 246.94)],
+        [(164.81, 196.00, 246.94, 329.63), (196.00, 246.94, 293.66, 392.00), (220.00, 261.63, 329.63, 440.00), (185.00, 220.00, 277.18, 369.99)],
+        [(196.00, 246.94, 293.66, 392.00), (164.81, 196.00, 246.94, 329.63), (146.83, 174.61, 220.00, 293.66), (123.47, 155.56, 185.00, 246.94)],
+    ),
+    "cosmic_ambient": (
+        76.0,
+        [(185.00, 220.00, 277.18, 369.99), (146.83, 185.00, 220.00, 293.66), (164.81, 207.65, 246.94, 329.63), (138.59, 164.81, 207.65, 277.18)],
+        [(185.00, 220.00, 277.18, 369.99), (220.00, 277.18, 329.63, 440.00), (246.94, 293.66, 369.99, 493.88), (207.65, 246.94, 311.13, 415.30)],
+        [(146.83, 185.00, 220.00, 293.66), (164.81, 207.65, 246.94, 329.63), (185.00, 220.00, 277.18, 369.99), (138.59, 164.81, 207.65, 277.18)],
+    ),
+    "clockwork_mystery": (
+        104.0,
+        [(130.81, 155.56, 196.00, 261.63), (116.54, 146.83, 174.61, 233.08), (103.83, 130.81, 155.56, 207.65), (98.00, 123.47, 146.83, 196.00)],
+        [(155.56, 196.00, 233.08, 311.13), (174.61, 207.65, 261.63, 349.23), (196.00, 233.08, 293.66, 392.00), (146.83, 174.61, 220.00, 293.66)],
+        [(130.81, 155.56, 196.00, 261.63), (103.83, 130.81, 155.56, 207.65), (116.54, 146.83, 174.61, 233.08), (98.00, 123.47, 146.83, 196.00)],
+    ),
+    "dramatic_orchestral": (
+        86.0,
+        [(110.00, 130.81, 164.81, 220.00), (87.31, 110.00, 130.81, 174.61), (98.00, 123.47, 146.83, 196.00), (82.41, 103.83, 123.47, 164.81)],
+        [(130.81, 164.81, 196.00, 261.63), (146.83, 174.61, 220.00, 293.66), (164.81, 196.00, 246.94, 329.63), (146.83, 174.61, 220.00, 293.66)],
+        [(174.61, 220.00, 261.63, 349.23), (130.81, 164.81, 196.00, 261.63), (110.00, 130.81, 164.81, 220.00), (98.00, 123.47, 146.83, 196.00)],
+    ),
+}
+
+
 def generate_clean_bgm_wav(
     out_wav: Path,
     duration: float,
     act_switches=None,
     seamless_loop: bool = True,
+    bgm_mood: str = "suspense_piano",
 ):
-    """Synthesize a clean 3-act background music bed using pitch-table caching (~15x faster)."""
+    """Synthesize a clean 3-act background music bed using mood-specific keys, tempos, and timbres."""
     sr = 22050
     n_samples = int(duration * sr)
     buf = [0.0] * n_samples
 
+    mood = bgm_mood if bgm_mood in BGM_MOODS else "suspense_piano"
+    bpm, act1_chords, act2_chords, act3_chords = _MOOD_CHORD_BANKS[mood]
+
     t_act2 = act_switches[0] if act_switches and len(act_switches) >= 1 else duration * 0.45
     t_act3 = act_switches[1] if act_switches and len(act_switches) >= 2 else duration * 0.73
 
-    step_dur = 60.0 / 92.0 / 2.0
-    act1_chords = [
-        (146.83, 174.61, 220.00, 293.66),
-        (116.54, 146.83, 174.61, 233.08),
-        (130.81, 164.81, 196.00, 261.63),
-        (110.00, 130.81, 164.81, 220.00),
-    ]
-    act2_chords = [
-        (130.81, 164.81, 196.00, 261.63),
-        (174.61, 220.00, 261.63, 349.23),
-        (196.00, 246.94, 293.66, 392.00),
-        (164.81, 196.00, 246.94, 329.63),
-    ]
-    act3_chords = [
-        (110.00, 130.81, 164.81, 220.00),
-        (174.61, 220.00, 261.63, 349.23),
-        (130.81, 164.81, 196.00, 261.63),
-        (98.00, 123.47, 146.83, 196.00),
-    ]
-
-    tau = 2.0 * math.pi
+    step_dur = 60.0 / bpm / 2.0
     note_max_len = int(1.05 * sr)
     note_cache = {}
 
     def _get_note_wave(freq: float, root_freq: float | None):
-        key = (freq, root_freq)
+        key = (freq, root_freq, mood)
         cached = note_cache.get(key)
         if cached is not None:
             return cached
-        wave_arr = [0.0] * note_max_len
-        for j in range(note_max_len):
-            age = j / sr
-            val = _piano_voice(freq, age) * 0.055
-            if root_freq is not None:
-                val += math.sin(tau * root_freq * age) * math.exp(-age * 2.2) * 0.045
-            wave_arr[j] = val
+        wave_arr = [_synth_mood_note(freq, root_freq, j / sr, mood) for j in range(note_max_len)]
         note_cache[key] = wave_arr
         return wave_arr
 
@@ -635,6 +746,9 @@ def _pipe_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
+    panel_y: int = SQUARE_Y,
+    caption_style: str = "yellow_white",
+    caption_y: int = 1554,
 ):
     """Pipe rendered frames cleanly into FFmpeg silent video stream."""
     ffmpeg_cmd = [
@@ -668,9 +782,9 @@ def _pipe_silent_video(
         raw = frame_cache.get(state_key)
         if raw is None:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
+            canvas.paste(scene_cache[sc_file], (0, panel_y))
             if c_idx is not None:
-                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
+                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font, caption_style=caption_style, caption_y=caption_y)
             raw = canvas.tobytes()
             frame_cache[state_key] = raw
             if len(frame_cache) > 4:
@@ -751,6 +865,9 @@ def _concat_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
+    panel_y: int = SQUARE_Y,
+    caption_style: str = "yellow_white",
+    caption_y: int = 1554,
 ) -> int:
     """Render each unique scene+word state once and assemble via FFmpeg -f concat demuxer (fast I/O)."""
     seg_dir = tmp_dir / "concat_segs"
@@ -773,9 +890,9 @@ def _concat_silent_video(
 
         if state_key not in state_paths:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (0, SQUARE_Y))
+            canvas.paste(scene_cache[sc_file], (0, panel_y))
             if c_idx is not None:
-                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font)
+                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font, caption_style=caption_style, caption_y=caption_y)
             seg_path = seg_dir / f"seg_{len(state_paths):05d}.png"
             canvas.save(seg_path, format="PNG", compress_level=1)
             state_paths[state_key] = seg_path
@@ -871,6 +988,24 @@ def build_video(
     requested_enc = str(cfg.get("encoder", "auto"))
     encoder_used = detect_h264_encoder(requested_enc)
 
+    layout_theme = str(cfg.get("layout_theme", "cinema_dark"))
+    if layout_theme not in LAYOUT_THEMES:
+        layout_theme = "cinema_dark"
+    th = LAYOUT_THEMES[layout_theme]
+    caption_style = str(cfg.get("caption_style", "yellow_white"))
+    if caption_style not in CAPTION_STYLES:
+        caption_style = "yellow_white"
+    bgm_mood = str(cfg.get("bgm_mood", "suspense_piano"))
+    if bgm_mood not in BGM_MOODS:
+        bgm_mood = "suspense_piano"
+    header_kicker = cfg.get("header_kicker")
+
+    is_4x5 = th["frame_mode"] == "panel_4x5"
+    panel_w = SQUARE_SIZE
+    panel_h = 1350 if is_4x5 else SQUARE_SIZE
+    panel_y = 300 if is_4x5 else SQUARE_Y
+    caption_y = 1705 if is_4x5 else 1554
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -884,19 +1019,37 @@ def build_video(
             if not bgm_source.is_absolute():
                 bgm_source = (cfg_dir / bgm_source).resolve()
         else:
-            generate_clean_bgm_wav(bgm_wav, duration, act_switches, seamless_loop=seamless_loop)
+            generate_clean_bgm_wav(bgm_wav, duration, act_switches, seamless_loop=seamless_loop, bgm_mood=bgm_mood)
             bgm_source = bgm_wav
 
-        scene_cache = load_scene_images(active_scenes, scenes_dir, clean_corner_badge=clean_corner)
-        if watermark:
+        scene_cache = load_scene_images(
+            active_scenes,
+            scenes_dir,
+            clean_corner_badge=clean_corner,
+            target_w=panel_w,
+            target_h=panel_h,
+        )
+        b_px = int(th.get("border_px") or 0)
+        b_rgb = th.get("border_rgb")
+        if watermark or b_px > 0:
             for fname, sq in scene_cache.items():
                 wd = ImageDraw.Draw(sq)
-                wb = wd.textbbox((0, 0), watermark, font=wm_font)
-                wx = (SQUARE_SIZE - (wb[2] - wb[0])) // 2
-                wd.text((wx, SQUARE_SIZE - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+                if b_px > 0 and b_rgb is not None:
+                    wd.rectangle((0, 0, panel_w - 1, panel_h - 1), outline=b_rgb, width=b_px)
+                if watermark:
+                    wb = wd.textbbox((0, 0), watermark, font=wm_font)
+                    wx = (panel_w - (wb[2] - wb[0])) // 2
+                    wd.text((wx, panel_h - 42), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
 
-        header_img = build_static_header(cfg["title_lines"], bold_font)
-        base_tpl = Image.new("RGB", (W, H), BLACK)
+        header_img = build_static_header(
+            cfg["title_lines"],
+            bold_font,
+            theme=th,
+            header_h=panel_y,
+            header_kicker=header_kicker,
+            kicker_font_path=sub_font_path,
+        )
+        base_tpl = Image.new("RGB", (W, H), th["bg_rgb"])
         base_tpl.paste(header_img, (0, 0))
         chunks = build_word_chunks(phrases)
 
@@ -905,24 +1058,28 @@ def build_video(
         unique_segments = 0
         try:
             unique_segments = _concat_silent_video(
-                encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
+                panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
             )
         except RuntimeError:
             if encoder_used != "libx264":
                 encoder_used = "libx264"
                 try:
                     unique_segments = _concat_silent_video(
-                        encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                        encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
+                        panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                     )
                 except RuntimeError:
                     render_mode = "pipe"
                     _pipe_silent_video(
-                        encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                        encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
+                        panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                     )
             else:
                 render_mode = "pipe"
                 _pipe_silent_video(
-                    encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font
+                    encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
+                    panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                 )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
@@ -996,6 +1153,9 @@ def build_video(
         "frames": total_frames,
         "render_mode": render_mode,
         "unique_segments": unique_segments,
+        "layout_theme": layout_theme,
+        "caption_style": caption_style,
+        "bgm_mood": bgm_mood,
         "faststart": True,
         "encoder_used": encoder_used,
         "voice_fx": voice_fx_spec if voice_fx_filter else "none",

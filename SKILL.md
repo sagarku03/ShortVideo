@@ -27,7 +27,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (13 MCP Tools & CLI Commands)
+## 2. Available Tools (15 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -47,6 +47,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Render clean effect-free `1080x1920` `30fps` MP4 | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
 | Analyze YouTube Studio `retention.csv` leaks/cliffs | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
 | Rank collected niche outliers vs channel median | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Run 10-video YPP diversity & Reused-content audit | `shortvideo_audit_channel` | `shortvideo audit --config project.json` |
+| Generate expressive phrase-timed Cartesia TTS WAV | `shortvideo_generate_voice` | `shortvideo voice --script s.txt --out vo.wav` |
 
 ---
 
@@ -82,7 +84,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 - **Top Header (`y = 212..390`):** 2-line bold condensed sans-serif hook title (`74px`, White `#FFFFFF` + Yellow `#FFD400` + supersampled emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, `👊`, `🧠`, `✅`, `❌`).
 - **Center `1:1` Comic Frame (`1080x1080` at `y = 430..1510`):** Shared `master_style_lock` (`1:1` full-bleed still images, bold ink outlines, cozy flat cel-shading).
 - **Bottom Caption Zone (`y = 1554`):** Clean 1–3 word chunks (`56px` Bold, `4px` black stroke): active word `#FFD400`, others `#FFFFFF`, spoken-digit weighted.
-- **Render & Audio Mix:** Fast unique-state `-f concat` I/O + `-movflags +faststart` + `-progress pipe:1`, auto H.264 GPU probe (`h264_mediacodec`/`h264_nvenc`/`h264_qsv`/`h264_amf`) with `libx264` fallback, `voice_fx` EQ (`clarity`/`compress`/`bass`/`radio`), sidechain BGM ducking (`duck_bgm: true`), procedural micro-SFX (`auto_sfx` / `boom`/`whoosh`/`shutter`/`click`/`correct`/`subtle`), `-16 LUFS` (`aac 192k`) normalization, `MM-SS.mmm` timestamp filenames, and manifest/conflict guards on `flow-sync`.
+- **Render & Audio Mix:** Fast unique-state `-f concat` I/O + `-movflags +faststart` + `-progress pipe:1`, 5 rotating `layout_theme` designs (`cinema_dark`, `slate_editorial`, `paper_comic`, `noir_gold`, `full_bleed_panel`), 4 `caption_style` themes (`yellow_white`, `cyan_white`, `mint_white`, `boxed_comic`), 5 `bgm_mood` procedural scores, auto H.264 GPU probe with `libx264` fallback, `voice_fx` EQ (`clarity`/`broadcast`/`warm_story`/`compress`/`bass`/`radio`), sidechain BGM ducking, procedural micro-SFX, `-16 LUFS` normalization, `MM-SS.mmm` filenames, and `shortvideo audit` YPP 10-video anti-template check.
 
 ---
 

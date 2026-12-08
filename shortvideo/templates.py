@@ -229,10 +229,11 @@ PLAYBOOK = {
         "max_dead_air_sec": 0.20,
     },
     "monetization_safety_rules": [
-        "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity.",
-        "Use expressive human or neural voiceover (never flat robotic TTS).",
-        "Keep subtle clean background music under clear voiceover (normalized to -16 LUFS).",
-        "Enable platform AI disclosure labels (YouTube Altered Content / Meta AI Info) when publishing.",
+        "Use 65-100+ director-planned 360-degree keyframes (0.4s-0.85s per beat) with high shot & visual-intent diversity — zero static slow slideshows.",
+        "Pass the 10-Video Diversity Test: rotate layout_theme, caption_style, bgm_mood, narrative_mode, and title structure automatically across consecutive videos.",
+        "Never paraphrase competitor transcripts (Reused Content risk); write from fresh independent facts/angles and check with shortvideo_audit_channel.",
+        "Use expressive varied neural or human voiceover + Voice EQ/SFX/BGM ducking; maintain paid Cartesia Pro ($5/mo+) commercial license when monetizing.",
+        "Stylized 2D cartoon comics typically do not require YouTube's realistic AI disclosure box, but always disclose realistic synthetic people/events.",
     ],
     "packaging_and_seo_rules": [
         "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_hooks before recording.",
@@ -394,14 +395,29 @@ def build_continuity_plan(
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
     anchors: list[dict] | None = None,
+    narrative_mode: str = "auto",
+    seed_text: str | None = None,
 ) -> dict:
-    """Create a phrase-locked film-director 'What If Scenarios' shot list combining 5 modes, 3-bucket refs, and 360° camera rotation."""
+    """Create a phrase-locked film-director 'What If Scenarios' shot list with varied narrative pacing, 3-bucket refs, and 360° camera rotation."""
+    from .diversity import NARRATIVE_MODES, choose_varied_presets
+
     resolved_duration, slots, aligned_phrases = _subdivide_speech_spans(
         speech_segments,
         target_frame_sec=target_frame_sec,
         phrases=phrases,
         total_duration=total_duration,
     )
+    resolved_seed = seed_text or " ".join(str(p.get("text", "")) for p in aligned_phrases[:3]) or "SochWhatIf"
+    chosen_narr = (
+        narrative_mode
+        if narrative_mode in NARRATIVE_MODES
+        else choose_varied_presets(resolved_seed, narrative_mode="auto")["narrative_mode"]
+    )
+    narr_cfg = NARRATIVE_MODES[chosen_narr]
+    act2_frac, act3_frac = narr_cfg["act_splits"]
+    ladder_base = int(narr_cfg["ladder_offset"])
+    intent_base = int(narr_cfg["intent_offset"])
+
     subject_handles = []
     prop_handles = []
     style_handles = []
@@ -428,7 +444,7 @@ def build_continuity_plan(
     keyframes = []
     n_worlds = len(world_names)
     prev_world = None
-    ladder_idx = 0
+    ladder_idx = ladder_base
     mode_lookup = {m["mode"]: m for m in DIRECTOR_MODES}
 
     for pos, slot in enumerate(slots):
@@ -436,17 +452,19 @@ def build_continuity_plan(
         if n_worlds == 1:
             w_idx = 0
         elif n_worlds == 2:
-            w_idx = 0 if frac < 0.68 else 1
+            w_idx = 0 if frac < act3_frac else 1
         else:
-            w_idx = 0 if frac < 0.35 else (1 if frac < 0.68 else 2)
+            w_idx = 0 if frac < act2_frac else (1 if frac < act3_frac else 2)
 
         world_label = world_names[w_idx]
         is_world_entry = pos == 0 or prev_world != world_label
-        is_final_act = (n_worlds == 1 and frac >= 0.68) or (n_worlds >= 2 and w_idx == n_worlds - 1)
+        is_final_act = (n_worlds == 1 and frac >= act3_frac) or (n_worlds >= 2 and w_idx == n_worlds - 1)
 
         if is_world_entry:
-            ladder = SHOT_PROGRESSION_LADDER[0]
-            ladder_idx = 1
+            ladder = SHOT_PROGRESSION_LADDER[(ladder_base + pos) % len(SHOT_PROGRESSION_LADDER)]
+            if keyframes and ladder["shot"] == keyframes[-1]["shot_type"]:
+                ladder = SHOT_PROGRESSION_LADDER[(ladder_base + pos + 1) % len(SHOT_PROGRESSION_LADDER)]
+            ladder_idx = ladder_base + pos + 1
         else:
             ladder = SHOT_PROGRESSION_LADDER[ladder_idx % len(SHOT_PROGRESSION_LADDER)]
             if ladder["shot"] == keyframes[-1]["shot_type"]:
@@ -455,11 +473,11 @@ def build_continuity_plan(
             ladder_idx += 1
 
         if is_final_act:
-            intent_name, include_prop = _FALLOUT_ACT3_CYCLE[pos % len(_FALLOUT_ACT3_CYCLE)]
+            intent_name, include_prop = _FALLOUT_ACT3_CYCLE[(pos + intent_base) % len(_FALLOUT_ACT3_CYCLE)]
             if pos == len(slots) - 1:
                 intent_name, include_prop = "CONTRAST_SCALE", False
         else:
-            intent_name, include_prop = _STORY_INTENT_CYCLE[pos % len(_STORY_INTENT_CYCLE)]
+            intent_name, include_prop = _STORY_INTENT_CYCLE[(pos + intent_base) % len(_STORY_INTENT_CYCLE)]
             if keyframes and keyframes[-1]["include_hero_prop"]:
                 include_prop = False
             if is_world_entry:
@@ -537,6 +555,7 @@ def build_continuity_plan(
 
     return {
         "duration": resolved_duration,
+        "narrative_mode": chosen_narr,
         "world_count": len(world_names),
         "worlds": world_names,
         "frame_count": len(keyframes),
@@ -566,14 +585,23 @@ def build_project_scaffold(
     target_frame_sec: float = 0.6,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
-    voice_fx: str | dict | None = "clarity",
-    auto_sfx: bool = False,
+    voice_fx: str | dict | None = "auto",
+    auto_sfx: bool = True,
     duck_bgm: bool = True,
     encoder: str = "auto",
-    clean_ai_corner_badge: bool = False,
+    clean_ai_corner_badge: bool = True,
     bgm_path: str | None = None,
+    layout_theme: str = "auto",
+    caption_style: str = "auto",
+    bgm_mood: str = "auto",
+    narrative_mode: str = "auto",
+    header_kicker: str | None = None,
+    projects_dir: Path | None = None,
 ) -> dict:
-    """Create a phrase-locked project.json supporting MM-SS.mmm filename timestamps, Voice EQ, ducking, badge clean, and auto SFX."""
+    """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
+    from .diversity import NARRATIVE_MODES, choose_varied_presets
+    from .flow_bridge import discover_timestamped_scenes
+
     resolved_duration, slots, out_phrases = _subdivide_speech_spans(
         speech_segments,
         target_frame_sec=target_frame_sec,
@@ -581,7 +609,20 @@ def build_project_scaffold(
         total_duration=total_duration,
     )
 
-    from .flow_bridge import discover_timestamped_scenes
+    scan_dir = projects_dir or Path(scenes_dir).resolve().parent.parent
+    varied = choose_varied_presets(
+        seed_text=f"{line1_text} {line2_text}",
+        projects_dir=scan_dir,
+        layout_theme=layout_theme,
+        caption_style=caption_style,
+        bgm_mood=bgm_mood,
+        narrative_mode=narrative_mode,
+        voice_fx=voice_fx if isinstance(voice_fx, str) else "clarity",
+    )
+    act_splits = NARRATIVE_MODES[varied["narrative_mode"]]["act_splits"]
+    resolved_vfx = varied["voice_fx"] if isinstance(voice_fx, str) or voice_fx is None else voice_fx
+    if voice_fx in ("none", ""):
+        resolved_vfx = "none"
 
     stamped_scenes = discover_timestamped_scenes(Path(scenes_dir), resolved_duration)
     if stamped_scenes:
@@ -595,13 +636,20 @@ def build_project_scaffold(
             [{"text": line2_text, "color": "YELLOW"}],
         ],
         "watermark": watermark,
+        "layout_theme": varied["layout_theme"],
+        "caption_style": varied["caption_style"],
+        "bgm_mood": varied["bgm_mood"],
+        "narrative_mode": varied["narrative_mode"],
         "audio_path": audio_path,
         "scenes_dir": scenes_dir,
         "duration": resolved_duration,
-        "act_switches": [round(resolved_duration * 0.45, 2), round(resolved_duration * 0.73, 2)],
+        "act_switches": [
+            round(resolved_duration * act_splits[0], 2),
+            round(resolved_duration * act_splits[1], 2),
+        ],
         "bgm_volume": 0.65,
         "duck_bgm": bool(duck_bgm),
-        "voice_fx": voice_fx or "none",
+        "voice_fx": resolved_vfx or "none",
         "auto_sfx": bool(auto_sfx),
         "encoder": str(encoder or "auto"),
         "clean_ai_corner_badge": bool(clean_ai_corner_badge),
@@ -609,6 +657,8 @@ def build_project_scaffold(
         "scenes": scenes,
         "phrases": out_phrases,
     }
+    if header_kicker:
+        cfg["header_kicker"] = header_kicker
     if bgm_path:
         cfg["bgm_path"] = bgm_path
     return cfg

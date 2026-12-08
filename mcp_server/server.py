@@ -11,10 +11,12 @@ from shortvideo.audio import (
     split_script_into_phrases,
     tighten_pauses,
 )
+from shortvideo.diversity import audit_channel_compliance
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from shortvideo.voice import generate_cartesia_voiceover
 from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -85,6 +87,10 @@ TOOLS = [
                     "description": "Optional list of ordered spoken strings or pre-timed {start, end, text} objects to lock cuts cleanly to spoken sentences.",
                 },
                 "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or Whisper/Cartesia .json transcript for exact phrase timestamps."},
+                "narrative_mode": {
+                    "type": "string",
+                    "description": "Narrative pacing structure ('auto' to rotate automatically, or domino_cascade/countdown_clock/myth_vs_reality/parallel_worlds/case_investigation).",
+                },
                 "anchors": {
                     "type": "array",
                     "description": "Optional 3-bucket anchor specs ({handle, description, kind: character|prop|subject|scene|style}) for per-beat reference routing.",
@@ -114,11 +120,16 @@ TOOLS = [
                 "script_text": {"type": "string", "description": "Optional voiceover script text to align directly to audio captions and scene cuts."},
                 "phrases": {"type": "array", "description": "Optional ordered spoken strings or {start, end, text} phrase dicts."},
                 "captions_path": {"type": "string", "description": "Optional .srt, .vtt, or transcript .json path for exact spoken timestamps."},
-                "voice_fx": {"description": "Voice EQ preset ('clarity', 'compress', 'bass', 'radio', 'none') or {effect, strength}. Default 'clarity'."},
-                "auto_sfx": {"type": "boolean", "description": "Auto-place subtle procedural micro-SFX on '?'/'!'/act switches (default false)."},
+                "voice_fx": {"description": "Voice EQ preset ('auto', 'clarity', 'broadcast', 'warm_story', 'compress', 'bass', 'radio', 'none'). Default 'auto'."},
+                "layout_theme": {"type": "string", "description": "Visual theme ('auto' to avoid 10-video template clones, or cinema_dark/slate_editorial/paper_comic/noir_gold/full_bleed_panel)."},
+                "caption_style": {"type": "string", "description": "Caption palette ('auto', 'yellow_white', 'cyan_white', 'mint_white', 'boxed_comic')."},
+                "bgm_mood": {"type": "string", "description": "Background music mood ('auto', 'suspense_piano', 'urgent_pulse', 'cosmic_ambient', 'clockwork_mystery', 'dramatic_orchestral')."},
+                "narrative_mode": {"type": "string", "description": "Narrative pacing mode ('auto' or specific mode)."},
+                "header_kicker": {"type": "string", "description": "Optional small kicker badge above top header."},
+                "auto_sfx": {"type": "boolean", "description": "Auto-place subtle procedural micro-SFX on '?'/'!'/act switches (default true)."},
                 "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
-                "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default false)."},
+                "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default true)."},
                 "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
@@ -285,6 +296,49 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_audit_channel",
+        "description": (
+            "Run pre-upload YouTube YPP anti-template and Reused Content compliance check across up to 10 recent sibling "
+            "projects: inspects layout/BGM/caption/narrative diversity, Swap-the-Title similarity, script overlap, and AI persona risks."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "config_path": {"type": "string", "description": "Path to target project.json to audit."},
+                "projects_dir": {"type": "string", "description": "Optional parent folder containing sibling *_project directories."},
+                "reference_transcripts": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional reference/competitor transcripts to check for >22% 3-gram paraphrasing overlap.",
+                },
+            },
+            "required": ["config_path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_generate_voice",
+        "description": (
+            "Generate expressive phrase-by-phrase Cartesia AI narration WAV with natural punctuation pauses and "
+            "sample-accurate timestamps JSON (reads CARTESIA_API_KEY env var unless api_key is passed; requires Pro+ for commercial use)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script_text": {"type": "string", "description": "Full voiceover script text."},
+                "output_wav": {"type": "string", "description": "Output WAV file path."},
+                "output_phrases_path": {"type": "string", "description": "Optional path to write exact timed phrases JSON."},
+                "voice_id": {"type": "string", "description": "Cartesia voice UUID (defaults to Hindi Rohan)."},
+                "language": {"type": "string", "description": "BCP-47 language code (default 'hi')."},
+                "style": {"type": "string", "enum": ["storyteller", "urgent", "mysterious", "dramatic", "documentary"]},
+                "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-2')."},
+                "api_key": {"type": "string", "description": "Optional Cartesia API key (prefer CARTESIA_API_KEY env var)."},
+            },
+            "required": ["script_text", "output_wav"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -334,6 +388,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             phrases=timed_phrases,
             total_duration=ana["duration"],
             anchors=args.get("anchors"),
+            narrative_mode=str(args.get("narrative_mode", "auto")),
         )
         out_plan = args.get("output_plan_path")
         if out_plan:
@@ -349,17 +404,24 @@ def handle_tool_call(name: str, args: dict) -> dict:
         scaf_common = dict(
             watermark=args.get("watermark", DEFAULT_WATERMARK),
             target_frame_sec=float(args.get("target_frame_sec", 0.6)),
-            voice_fx=args.get("voice_fx", "clarity"),
-            auto_sfx=bool(args.get("auto_sfx", False)),
+            voice_fx=args.get("voice_fx", "auto"),
+            auto_sfx=bool(args.get("auto_sfx", True)),
             duck_bgm=bool(args.get("duck_bgm", True)),
             encoder=str(args.get("encoder", "auto")),
-            clean_ai_corner_badge=bool(args.get("clean_ai_corner_badge", False)),
+            clean_ai_corner_badge=bool(args.get("clean_ai_corner_badge", True)),
             bgm_path=args.get("bgm_path"),
+            layout_theme=str(args.get("layout_theme", "auto")),
+            caption_style=str(args.get("caption_style", "auto")),
+            bgm_mood=str(args.get("bgm_mood", "auto")),
+            narrative_mode=str(args.get("narrative_mode", "auto")),
+            header_kicker=args.get("header_kicker"),
         )
         if plan_path:
             plan_obj = load_plan_dict(Path(plan_path))
             kfs = plan_obj.get("keyframes", [])
             resolved_phrases = timed_phrases or plan_obj.get("aligned_phrases")
+            if not args.get("narrative_mode") or args.get("narrative_mode") == "auto":
+                scaf_common["narrative_mode"] = plan_obj.get("narrative_mode", "auto")
             cfg = build_project_scaffold(
                 args.get("line1_text", "Hook Line One"),
                 args.get("line2_text", "Hook Line Two"),
@@ -466,6 +528,25 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if source is None:
             raise ValueError("Either videos array or json_path is required")
         return rank_outliers(source, min_multiple=float(args.get("min_multiple", 1.5)))
+
+    if name == "shortvideo_audit_channel":
+        return audit_channel_compliance(
+            Path(args["config_path"]).resolve(),
+            projects_dir=Path(args["projects_dir"]).resolve() if args.get("projects_dir") else None,
+            reference_transcripts=args.get("reference_transcripts"),
+        )
+
+    if name == "shortvideo_generate_voice":
+        return generate_cartesia_voiceover(
+            args["script_text"],
+            Path(args["output_wav"]),
+            api_key=args.get("api_key"),
+            voice_id=args.get("voice_id"),
+            language=args.get("language", "hi"),
+            style=args.get("style", "storyteller"),
+            model_id=args.get("model_id", "sonic-2"),
+            out_phrases_json=Path(args["output_phrases_path"]) if args.get("output_phrases_path") else None,
+        )
 
     raise ValueError(f"Unknown tool: {name}")
 

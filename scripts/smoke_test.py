@@ -66,6 +66,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outliers", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
         {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel", "arguments": {"config_path": str(cfg_path)}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -77,9 +78,9 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 12, f"Expected 12 MCP responses, got {len(lines)}"
+    assert len(lines) == 13, f"Expected 13 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 13, f"Expected 13 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 15, f"Expected 15 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_score_hooks",
@@ -90,6 +91,8 @@ def test_mcp_stdio(
         "shortvideo_prepare_flow_job",
         "shortvideo_sync_flow_media",
         "shortvideo_render_video",
+        "shortvideo_audit_channel",
+        "shortvideo_generate_voice",
     ):
         assert req_name in tool_names, f"Missing tool: {req_name}"
 
@@ -146,7 +149,12 @@ def test_mcp_stdio(
     assert not lines[11]["result"]["isError"], lines[11]
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
 
-    # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + corner badge
+    assert not lines[12]["result"]["isError"], lines[12]
+    audit_mcp = json.loads(lines[12]["result"]["content"][0]["text"])
+    assert "monetization_readiness_score" in audit_mcp and audit_mcp["risk_level"] in ("low", "medium", "high")
+
+    # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + diversity + voice stitcher
+    from shortvideo.diversity import audit_channel_compliance, choose_varied_presets
     from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
     from shortvideo.renderer import (
         _find_caption_state,
@@ -157,13 +165,71 @@ def test_mcp_stdio(
     )
     from shortvideo.sfx import build_voice_fx_filter
     from shortvideo.templates import build_project_scaffold
+    from shortvideo.voice import stitch_phrase_wavs
     from shortvideo.watermark import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
 
     assert parse_timestamp_filename("00-02.500.png") == 2.5
     assert parse_timestamp_filename("01-15.250.png") == 75.25
     assert parse_timestamp_filename("00-03.png") == 3.0
     assert build_voice_fx_filter("clarity").startswith("equalizer=f=3200")
+    assert "acompressor=" in build_voice_fx_filter("broadcast")
+    assert "bass=" in build_voice_fx_filter("warm_story")
     assert detect_h264_encoder("auto") in ("libx264", "h264_mediacodec", "h264_nvenc", "h264_qsv", "h264_amf")
+
+    # Voice phrase stitcher check (exact millisecond timing + punctuation pause)
+    v_res = stitch_phrase_wavs(
+        [("Kya hoga?", b"\x00\x00" * 22050), ("Dekho abhi!", b"\x00\x00" * 22050)],
+        cfg_path.parent / "stitched_voice.wav",
+        sample_rate=44100,
+    )
+    assert v_res["phrase_count"] == 2 and v_res["phrases"][0]["start"] == 0.1
+    assert v_res["phrases"][1]["start"] > v_res["phrases"][0]["end"]
+
+    # Anti-template preset rotation & YPP compliance audit check
+    hist_dir = cfg_path.parent / "history_projects"
+    ep1_dir = hist_dir / "ep1_project"
+    ep1_dir.mkdir(parents=True, exist_ok=True)
+    ep1_cfg = json.loads(cfg_path.read_text())
+    ep1_cfg["layout_theme"] = "cinema_dark"
+    ep1_cfg["bgm_mood"] = "suspense_piano"
+    ep1_cfg["caption_style"] = "yellow_white"
+    ep1_cfg["narrative_mode"] = "domino_cascade"
+    ep1_cfg["phrases"][0]["text"] = "First spoken clause happens now and second visual beat follows right after."
+    (ep1_dir / "project.json").write_text(json.dumps(ep1_cfg), encoding="utf-8")
+
+    varied = choose_varied_presets("What if Earth lost gravity for 5 seconds?", projects_dir=hist_dir)
+    assert varied["layout_theme"] != "cinema_dark" and varied["bgm_mood"] != "suspense_piano"
+
+    reused_audit = audit_channel_compliance(
+        ep1_dir / "project.json",
+        projects_dir=hist_dir,
+        reference_transcripts=[
+            "First spoken clause happens now and second visual beat follows right after in this exact sequence.",
+        ],
+    )
+    assert reused_audit["monetization_readiness_score"] < 100
+    assert any("Reused Content Risk" in e for e in reused_audit["errors"]), reused_audit
+
+    # Multi-layout paper_comic + boxed_comic + cosmic_ambient + full_bleed_panel (4:5) render tests
+    paper_cfg = json.loads(cfg_path.read_text())
+    paper_cfg["layout_theme"] = "paper_comic"
+    paper_cfg["caption_style"] = "boxed_comic"
+    paper_cfg["bgm_mood"] = "cosmic_ambient"
+    paper_cfg["header_kicker"] = "WHAT IF"
+    paper_cfg_path = cfg_path.parent / "paper_project.json"
+    paper_cfg_path.write_text(json.dumps(paper_cfg, indent=2), encoding="utf-8")
+    paper_res = build_video(paper_cfg_path, cfg_path.parent / "paper_out.mp4")
+    assert paper_res["layout_theme"] == "paper_comic" and paper_res["bgm_mood"] == "cosmic_ambient"
+    assert (cfg_path.parent / "paper_out.mp4").stat().st_size > 10000
+
+    bleed_panel_cfg = json.loads(cfg_path.read_text())
+    bleed_panel_cfg["layout_theme"] = "full_bleed_panel"
+    bleed_panel_cfg["caption_style"] = "mint_white"
+    bleed_panel_cfg["bgm_mood"] = "urgent_pulse"
+    bp_path = cfg_path.parent / "bleed_panel_project.json"
+    bp_path.write_text(json.dumps(bleed_panel_cfg, indent=2), encoding="utf-8")
+    bp_res = build_video(bp_path, cfg_path.parent / "bleed_panel_out.mp4")
+    assert bp_res["layout_theme"] == "full_bleed_panel" and (cfg_path.parent / "bleed_panel_out.mp4").stat().st_size > 10000
 
     ts_dir = cfg_path.parent / "ts_scenes"
     ts_dir.mkdir(parents=True, exist_ok=True)
