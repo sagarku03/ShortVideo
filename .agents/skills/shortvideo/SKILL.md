@@ -28,7 +28,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (20 MCP Tools & CLI Commands)
+## 2. Available Tools (24 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -36,9 +36,11 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | :--- | :--- | :--- |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
+| Mine viewer comments (Part-2/questions/objections) | `shortvideo_mine_comments` | `shortvideo mine-comments --file comments.json` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (32-45s, <=14w, ABT & Peak-End) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
 | Fact-check claims (Wikipedia/OpenAlex) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt` |
+| Scan Yellow-Icon ad-suitability & EDSA framing | `shortvideo_check_ad_suitability` | `shortvideo check-ads --config project.json` |
 | Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
@@ -46,10 +48,12 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Prepare ready AntiGem Google Flow payloads | `shortvideo_prepare_flow_job` | `shortvideo flow-prep --plan plan.json --out flow_jobs.json` |
 | Headless Gemini API backup scene generator | `shortvideo_generate_scenes` | `shortvideo gen-scenes --plan plan.json --scenes-dir ./scenes` |
 | Sync, Visual-QA check & `~/flow-media` -> `scenes/` | `shortvideo_sync_flow_media` | `shortvideo flow-sync --scenes-dir ./scenes` |
+| Audit dHash similarity, 32-bin palette & FFmpeg `eq` grade | `shortvideo_check_visual_continuity` | `shortvideo check-continuity --config project.json --harmonize` |
+| Simulate 0.5s scroll-stop saliency & WCAG contrast | `shortvideo_check_scroll_stop` | `shortvideo check-scroll --config project.json` |
 | Remove corner AI sparkle watermark (NCC + reverse alpha) | `shortvideo_sync_flow_media` (`clean_corner_badge=true`) | `shortvideo clean-wm --dir ./scenes` |
 | Scaffold safe-zone `1.2s-2.5s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
 | Validate assets, Visual QA, unique cuts & sync | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
-| Render `1080x1920` MP4 + `.srt` + `_cover.png` + SEO pack | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
+| Render `1080x1920` looping MP4 + `.srt` + `_cover.png` + SEO pack | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
 | Checkpoint & resume interrupted episode folders | `shortvideo_episode_state` | `shortvideo episode-state --dir <ep_dir>` |
 | Analyze YouTube Studio `retention.csv` & update memory | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
 | Rank niche outliers & update `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |

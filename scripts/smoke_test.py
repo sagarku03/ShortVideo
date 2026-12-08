@@ -50,6 +50,7 @@ def test_mcp_stdio(
     synced_dir: Path,
     retention_csv: Path,
     outliers_json: Path,
+    comments_json: Path,
     out_mp4: Path,
 ):
     """Verify MCP JSON-RPC initialize, 13 tools/list, playbook, growth tools, plan, flow bridge, validate, and render."""
@@ -71,6 +72,10 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
         {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
         {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_episode_state", "arguments": {"episode_dir": str(cfg_path.parent)}}},
+        {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "shortvideo_check_ad_suitability", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "shortvideo_check_visual_continuity", "arguments": {"config_path": str(cfg_path), "harmonize": True, "out_dir": str(cfg_path.parent / "harmonized_scenes")}}},
+        {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "shortvideo_check_scroll_stop", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "shortvideo_mine_comments", "arguments": {"comments_path": str(comments_json), "top_n": 5}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -82,15 +87,19 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 17, f"Expected 17 MCP responses, got {len(lines)}"
+    assert len(lines) == 21, f"Expected 21 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 20, f"Expected 20 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 24, f"Expected 24 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_discover_topics",
         "shortvideo_fact_check_script",
         "shortvideo_episode_state",
         "shortvideo_generate_scenes",
+        "shortvideo_check_ad_suitability",
+        "shortvideo_check_visual_continuity",
+        "shortvideo_check_scroll_stop",
+        "shortvideo_mine_comments",
         "shortvideo_score_hooks",
         "shortvideo_score_script",
         "shortvideo_lint_packaging",
@@ -160,6 +169,8 @@ def test_mcp_stdio(
     assert out_mp4.exists() and out_mp4.stat().st_size > 10000
     # Upgrade #3 & #6 checks: 48kHz/-14 LUFS audio target + .srt, _cover.png, and _publish_pack.json export bundle
     assert "-14 LUFS" in ren_mcp.get("audio_target", "")
+    assert ren_mcp.get("bgm_loop_mode") == "parabolic_acrossfade", ren_mcp
+    assert ren_mcp.get("visual_loop_seam_frames", 0) >= 2, ren_mcp
     assert Path(ren_mcp["srt_path"]).exists() and Path(ren_mcp["cover_path"]).exists() and Path(ren_mcp["publish_pack_path"]).exists()
 
     assert not lines[12]["result"]["isError"], lines[12]
@@ -185,6 +196,42 @@ def test_mcp_stdio(
     assert not lines[16]["result"]["isError"], lines[16]
     ep_mcp = json.loads(lines[16]["result"]["content"][0]["text"])
     assert ep_mcp["progress_pct"] >= 10 and ep_mcp["next_stage"]
+
+    assert not lines[17]["result"]["isError"], lines[17]
+    ads_mcp = json.loads(lines[17]["result"]["content"][0]["text"])
+    assert ads_mcp["icon_prediction"] == "GREEN_DOLLAR_LIKELY" and ads_mcp["ad_suitability_score"] >= 85
+
+    assert not lines[18]["result"]["isError"], lines[18]
+    vc_mcp = json.loads(lines[18]["result"]["content"][0]["text"])
+    assert vc_mcp["scene_count"] >= 2 and "continuity_score" in vc_mcp and (cfg_path.parent / "harmonized_scenes").exists()
+
+    assert not lines[19]["result"]["isError"], lines[19]
+    ss_mcp = json.loads(lines[19]["result"]["content"][0]["text"])
+    assert 0 <= ss_mcp["scroll_stop_score"] <= 100 and ss_mcp["contrast_checks"]["min_header_wcag"] >= 4.5
+
+    assert not lines[20]["result"]["isError"], lines[20]
+    mc_mcp = json.loads(lines[20]["result"]["content"][0]["text"])
+    assert mc_mcp["actionable_comments"] >= 3 and mc_mcp["follow_up_topics"], mc_mcp
+    assert any(t["lane"] == "AUDIENCE_DEMAND" for t in mc_mcp["follow_up_topics"])
+
+    # Verify Yellow-Icon warning branch + AUDIENCE_DEMAND comment integration into discover_topics
+    from shortvideo.monetization import check_ad_suitability
+    from shortvideo.topics import discover_topics
+
+    risky_ads = check_ad_suitability(
+        script_text="In this gruesome bloodbath gore slaughter, how people died.",
+        title="Bloodbath Slaughter Mystery",
+        header_text="GRAPHIC HORROR",
+    )
+    assert risky_ads["icon_prediction"] != "GREEN_DOLLAR_LIKELY" and risky_ads["flag_count"] >= 1
+
+    comm_topics = discover_topics(
+        mode="comments",
+        include_live_trends=False,
+        comments_path=comments_json,
+        count=10,
+    )
+    assert any(c["lane"] == "AUDIENCE_DEMAND" for c in comm_topics["candidates"]), comm_topics
 
     # Unit checks for 3-way topic routing, Visual QA grid detector, De-esser EQ, riser SFX, subtle_drift & channel memory
     from shortvideo.factcheck import audit_script_loop
@@ -738,7 +785,17 @@ def main():
             ]),
             encoding="utf-8",
         )
-        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, out_mp4)
+        comments_json = tmp / "comments.json"
+        comments_json.write_text(
+            json.dumps([
+                {"text": "Part 2 banao please! What if gravity returned suddenly after 10 seconds?", "likes": 120, "replies": 9},
+                {"text": "Kya ho agar suraj 1 minute ke liye gayab ho jaye?", "likes": 85, "replies": 4},
+                {"text": "Bro this is actually wrong, air pressure wouldn't vanish instantaneously!", "likes": 42, "replies": 7},
+                {"text": "Nice video", "likes": 2, "replies": 0},
+            ]),
+            encoding="utf-8",
+        )
+        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, comments_json, out_mp4)
 
 
 if __name__ == "__main__":

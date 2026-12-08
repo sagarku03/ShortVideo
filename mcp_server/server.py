@@ -11,14 +11,18 @@ from shortvideo.audio import (
     split_script_into_phrases,
     tighten_pauses,
 )
+from shortvideo.comments import mine_comments
 from shortvideo.diversity import audit_channel_compliance
 from shortvideo.factcheck import audit_script_loop
 from shortvideo.flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import inspect_episode_state, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
+from shortvideo.scroll_stop import check_scroll_stop
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from shortvideo.topics import discover_topics
+from shortvideo.visual_continuity import check_visual_continuity
 from shortvideo.voice import generate_cartesia_voiceover
 from . import __version__
 
@@ -376,12 +380,13 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "mode": {"type": "string", "enum": ["auto", "trending", "evergreen", "outliers"], "description": "Topic discovery mode (default 'auto' hybrid mix)."},
+                "mode": {"type": "string", "enum": ["auto", "trending", "evergreen", "outliers", "comments"], "description": "Topic discovery mode (default 'auto' hybrid mix)."},
                 "topic": {"type": "string", "description": "Optional explicit user topic to evaluate & package directly instead of auto-discovering."},
                 "geo": {"type": "string", "description": "Country code for live Google Trends (default 'IN')."},
                 "count": {"type": "integer", "description": "Number of top calibrated & MMR-diversified topics to return (e.g. 5 or 10-20, max 25)."},
                 "projects_dir": {"type": "string", "description": "Optional folder of prior *_project directories to avoid repeating past topics."},
                 "outliers_path": {"type": "string", "description": "Optional path to collected competitor videos JSON."},
+                "comments_path": {"type": "string", "description": "Optional path to exported viewer comments (.json/.csv/.txt) to convert Part-2/question demand into AUDIENCE_DEMAND candidates."},
                 "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, Wikimedia, and YT Autocomplete signals (default true)."},
                 "seed_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional extra search queries for live YouTube Autocomplete."},
             },
@@ -441,6 +446,77 @@ TOOLS = [
                 "api_key": {"type": "string", "description": "Optional GEMINI_API_KEY (prefer environment variable)."},
             },
             "required": ["plan_path", "scenes_dir"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_check_ad_suitability",
+        "description": (
+            "Scan script, title, and header against YouTube Advertiser-Friendly Yellow-Icon risk categories, "
+            "detect EDSA educational framing, recommend safe alternatives, and output Studio self-certification guidance."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script_text": {"type": "string", "description": "Spoken script text to scan."},
+                "title": {"type": "string", "description": "Video title to check."},
+                "header_text": {"type": "string", "description": "Top 2-line header text to check."},
+                "config_path": {"type": "string", "description": "Optional project.json path to extract title_lines + phrases automatically."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_check_visual_continuity",
+        "description": (
+            "Audit sequential scenes using 64-bit dHash near-duplicate detection, 32-bin RGB palette histogram drift, "
+            "exposure jumps, and optional FFmpeg eq palette harmonization."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenes_dir": {"type": "string", "description": "Directory of scene_001.png ... scene_NNN.png images."},
+                "config_path": {"type": "string", "description": "Optional project.json path to use ordered active scenes."},
+                "harmonize": {"type": "boolean", "description": "Run FFmpeg eq brightness/contrast/saturation normalization on outlier scenes (default false)."},
+                "out_dir": {"type": "string", "description": "Optional output directory for harmonized scenes."},
+                "in_place": {"type": "boolean", "description": "Overwrite outlier scenes in place when harmonize=true (default false)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_check_scroll_stop",
+        "description": (
+            "Simulate 0.5s mobile scroll-stop thumb strength: center-45% visual saliency, 216px thumbnail edge clarity, "
+            "WCAG header text contrast, and YouTube Dark vs Instagram Light feed legibility."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "config_path": {"type": "string", "description": "Optional project.json path (analyzes scenes[0] + title_lines + layout_theme)."},
+                "image_path": {"type": "string", "description": "Optional direct path to Scene 1 or Cover PNG/JPG."},
+                "title_lines": {"type": "array", "items": {"type": "string"}, "description": "Optional 2-line top header strings."},
+                "layout_theme": {"type": "string", "description": "Theme preset (default 'cinema_dark')."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_mine_comments",
+        "description": (
+            "Mine audience comments (inline list, .json/.csv/.txt export, or YouTube Data API video_id) for viewer questions, "
+            "Part-2 sequel demand, and myth objections into ranked What-If follow-up topic candidates."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "comments": {"type": "array", "description": "Optional inline list of comment strings or {text, likes, replies} objects."},
+                "comments_path": {"type": "string", "description": "Optional path to .json, .csv, or .txt comments export."},
+                "video_id": {"type": "string", "description": "Optional YouTube video ID to fetch commentThreads (requires YOUTUBE_API_KEY)."},
+                "api_key": {"type": "string", "description": "Optional YouTube Data API key."},
+                "max_results": {"type": "integer", "description": "Max YouTube comments to fetch when video_id is passed (default 50)."},
+                "top_n": {"type": "integer", "description": "Max follow-up topic clusters to return (default 10)."},
+            },
             "additionalProperties": False,
         },
     },
@@ -677,6 +753,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             count=int(args.get("count", 5)),
             projects_dir=Path(args["projects_dir"]).resolve() if args.get("projects_dir") else None,
             outliers_path=Path(args["outliers_path"]).resolve() if args.get("outliers_path") else None,
+            comments_path=Path(args["comments_path"]).resolve() if args.get("comments_path") else None,
             include_live_trends=bool(args.get("include_live_trends", True)),
             seed_keywords=args.get("seed_keywords"),
             topic=args.get("topic"),
@@ -706,6 +783,41 @@ def handle_tool_call(name: str, args: dict) -> dict:
             Path(args["scenes_dir"]).resolve(),
             api_key=args.get("api_key"),
             model=args.get("model", "gemini-nano-banana-2.1"),
+        )
+
+    if name == "shortvideo_check_ad_suitability":
+        return check_ad_suitability(
+            script_text=args.get("script_text"),
+            title=args.get("title"),
+            header_text=args.get("header_text"),
+            config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
+        )
+
+    if name == "shortvideo_check_visual_continuity":
+        return check_visual_continuity(
+            scenes_dir=Path(args["scenes_dir"]).resolve() if args.get("scenes_dir") else None,
+            config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
+            harmonize=bool(args.get("harmonize", False)),
+            out_dir=Path(args["out_dir"]).resolve() if args.get("out_dir") else None,
+            in_place=bool(args.get("in_place", False)),
+        )
+
+    if name == "shortvideo_check_scroll_stop":
+        return check_scroll_stop(
+            config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
+            image_path=Path(args["image_path"]).resolve() if args.get("image_path") else None,
+            title_lines=args.get("title_lines"),
+            layout_theme=str(args.get("layout_theme", "cinema_dark")),
+        )
+
+    if name == "shortvideo_mine_comments":
+        return mine_comments(
+            comments=args.get("comments"),
+            comments_path=Path(args["comments_path"]).resolve() if args.get("comments_path") else None,
+            video_id=args.get("video_id"),
+            api_key=args.get("api_key"),
+            max_results=int(args.get("max_results", 50)),
+            top_n=int(args.get("top_n", 10)),
         )
 
     raise ValueError(f"Unknown tool: {name}")

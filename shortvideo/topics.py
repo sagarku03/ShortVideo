@@ -916,6 +916,9 @@ def score_topic_candidate(
     traffic = int(candidate.get("source_traffic", 0) or 0)
     if lane == "TREND_HYBRID":
         velocity_score = min(95, 76 + (12 if traffic >= 50000 else (8 if traffic >= 10000 else 4)))
+    elif lane == "AUDIENCE_DEMAND":
+        sig_strength = float(candidate.get("signal_strength", 10.0) or 10.0)
+        velocity_score = min(95, 80 + (12 if sig_strength >= 50.0 else (7 if sig_strength >= 15.0 else 3)))
     elif lane == "OUTLIER":
         velocity_score = 86
     else:
@@ -1068,6 +1071,7 @@ def discover_topics(
     count: int = 5,
     projects_dir: Path | None = None,
     outliers_path: Path | None = None,
+    comments_path: Path | None = None,
     include_live_trends: bool = True,
     seed_trends: list[dict] | None = None,
     seed_keywords: list[str] | None = None,
@@ -1096,11 +1100,12 @@ def discover_topics(
             ],
         }
     candidates: list[dict] = []
-    live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "outliers": []}
+    live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "outliers": [], "comments": []}
 
     want_trends = mode in ("auto", "trending")
     want_evergreen = mode in ("auto", "evergreen")
     want_outliers = mode in ("auto", "outliers") or bool(outliers_path)
+    want_comments = mode in ("auto", "comments") or bool(comments_path)
 
     if want_trends:
         trend_items: list[dict] = list(seed_trends or [])
@@ -1148,6 +1153,18 @@ def discover_topics(
         except Exception:
             pass
 
+    if want_comments and comments_path and Path(comments_path).exists():
+        try:
+            from shortvideo.comments import mine_comments
+
+            mined = mine_comments(comments_path=Path(comments_path), top_n=6)
+            live_signals["comments"] = mined.get("follow_up_topics", [])
+            for item in mined.get("follow_up_topics", []):
+                if _is_safe_whatif_entity(item.get("topic", "")):
+                    candidates.append(item)
+        except Exception:
+            pass
+
     if want_evergreen or not candidates:
         for row in EVERGREEN_WHATIF_BANK:
             item = dict(row)
@@ -1172,7 +1189,7 @@ def discover_topics(
     top_n = _mmr_select_diverse(scored, limit_n, mode)
     winner = top_n[0] if top_n else None
 
-    lane_counts = {"TREND_HYBRID": 0, "EVERGREEN": 0, "OUTLIER": 0}
+    lane_counts = {"TREND_HYBRID": 0, "EVERGREEN": 0, "OUTLIER": 0, "AUDIENCE_DEMAND": 0}
     for r in top_n:
         lane_counts[r["lane"]] = lane_counts.get(r["lane"], 0) + 1
 
@@ -1190,6 +1207,7 @@ def discover_topics(
             "wikimedia_count": len(live_signals["wikimedia"]),
             "autocomplete_count": len(live_signals["autocomplete"]),
             "outliers_count": len(live_signals["outliers"]),
+            "audience_comments_count": len(live_signals["comments"]),
             "sample_live_trends": [x.get("query") for x in live_signals["google_trends"][:6]],
         },
         "next_step_autopilot": [

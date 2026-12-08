@@ -934,6 +934,32 @@ def _run_ffmpeg_with_progress(
     return round(last_sec, 3)
 
 
+def _make_parabolic_loop_bgm(bgm_source: Path, out_wav: Path, duration: float, seam_sec: float = 0.25) -> Path:
+    """Apply zero-click FFmpeg parabolic acrossfade loop wrap from tail overrun onto start."""
+    seam = min(max(0.06, seam_sec), max(0.06, duration * 0.18))
+    fc = (
+        f"[0:a]aresample=48000,asplit=2[a1][a2];"
+        f"[a1]atrim=start={duration:.6f}:duration={seam:.6f},asetpts=PTS-STARTPTS[tail];"
+        f"[a2]atrim=start=0:duration={duration:.6f},asetpts=PTS-STARTPTS[body];"
+        f"[tail][body]acrossfade=d={seam:.6f}:c1=par:c2=par[bgm_loop]"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-stream_loop", "-1",
+        "-i", str(bgm_source),
+        "-filter_complex", fc,
+        "-map", "[bgm_loop]",
+        "-ar", "48000",
+        "-ac", "2",
+        str(out_wav),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 0 and out_wav.exists() and out_wav.stat().st_size > 44:
+        return out_wav
+    return bgm_source
+
+
 def _concat_silent_video(
     encoder: str,
     preset: str,
@@ -952,12 +978,26 @@ def _concat_silent_video(
     caption_y: int = 1446,
     sub_font_path: str | None = None,
     motion_mode: str = "still",
-) -> int:
+    seamless_loop: bool = True,
+    loop_seam_sec: float = 0.15,
+) -> tuple[int, int]:
     """Render each unique scene+word state once as fast uncompressed PPM and assemble via FFmpeg -f concat."""
     seg_dir = tmp_dir / "concat_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
     state_paths: dict[tuple, Path] = {}
     runs: list[tuple[Path, int]] = []
+
+    first_sc_file = active_scenes[0]["file"] if active_scenes else None
+    last_sc_file = active_scenes[-1]["file"] if active_scenes else None
+    can_seam = (
+        seamless_loop
+        and loop_seam_sec > 0.0
+        and first_sc_file
+        and last_sc_file
+        and first_sc_file != last_sc_file
+        and total_frames >= int(round(FPS * 1.2))
+    )
+    seam_frames = max(2, min(int(round(loop_seam_sec * FPS)), max(2, total_frames // 8))) if can_seam else 0
 
     scene_idx = 0
     chunk_ptr = 0
@@ -970,11 +1010,23 @@ def _concat_silent_video(
             scene_idx += 1
         sc_file = active_scenes[scene_idx]["file"]
         chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
-        state_key = (sc_file, c_idx, w_idx)
+
+        blend_alpha = 0.0
+        if seam_frames > 0 and f_idx >= (total_frames - seam_frames) and sc_file == last_sc_file:
+            k = f_idx - (total_frames - seam_frames)
+            u = (k + 1) / (seam_frames + 1)
+            blend_alpha = round(3.0 * u * u - 2.0 * u * u * u, 3)
+
+        state_key = (sc_file, c_idx, w_idx, blend_alpha)
 
         if state_key not in state_paths:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (panel_x, panel_y))
+            panel_im = (
+                Image.blend(scene_cache[sc_file], scene_cache[first_sc_file], blend_alpha)
+                if blend_alpha > 0.0
+                else scene_cache[sc_file]
+            )
+            canvas.paste(panel_im, (panel_x, panel_y))
             if c_idx is not None:
                 _render_caption_group(
                     canvas, chunks[c_idx][2], w_idx, sub_font,
@@ -1027,7 +1079,7 @@ def _concat_silent_video(
         _run_ffmpeg_with_progress(concat_cmd, dur_sec, stage="video")
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"ffmpeg concat video render ({encoder}) failed: {(exc.stderr or '')[-300:]}") from exc
-    return len(state_paths)
+    return len(state_paths), seam_frames
 
 
 def build_video(
@@ -1103,11 +1155,15 @@ def build_video(
     if motion_mode not in ("still", "subtle_drift"):
         motion_mode = "still"
 
+    loop_seam_sec = float(cfg.get("loop_seam_sec", 0.15)) if seamless_loop else 0.0
+    bgm_loop_seam_sec = float(cfg.get("bgm_loop_seam_sec", 0.25))
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
         bgm_wav = tmp / "bgm_clean.wav"
+        bgm_loop_wav = tmp / "bgm_parabolic_loop.wav"
         temp_video = tmp / "video_silent.mp4"
 
         custom_bgm = cfg.get("bgm_path")
@@ -1118,6 +1174,13 @@ def build_video(
         else:
             generate_clean_bgm_wav(bgm_wav, duration, act_switches, seamless_loop=seamless_loop, bgm_mood=bgm_mood)
             bgm_source = bgm_wav
+
+        bgm_loop_mode = "linear_fade"
+        if seamless_loop and duration >= 1.0:
+            looped = _make_parabolic_loop_bgm(bgm_source, bgm_loop_wav, duration, seam_sec=bgm_loop_seam_sec)
+            if looped == bgm_loop_wav:
+                bgm_source = bgm_loop_wav
+                bgm_loop_mode = "parabolic_acrossfade"
 
         scene_cache = load_scene_images(
             active_scenes,
@@ -1153,20 +1216,23 @@ def build_video(
         total_frames = int(round(duration * FPS))
         render_mode = "concat_ppm"
         unique_segments = 0
+        visual_loop_seam_frames = 0
         try:
-            unique_segments = _concat_silent_video(
+            unique_segments, visual_loop_seam_frames = _concat_silent_video(
                 encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
                 panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                 sub_font_path=sub_font_path, motion_mode=motion_mode,
+                seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
             )
         except RuntimeError:
             if encoder_used != "libx264":
                 encoder_used = "libx264"
                 try:
-                    unique_segments = _concat_silent_video(
+                    unique_segments, visual_loop_seam_frames = _concat_silent_video(
                         encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
                         panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                         sub_font_path=sub_font_path, motion_mode=motion_mode,
+                        seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
                     )
                 except RuntimeError:
                     render_mode = "pipe"
@@ -1276,6 +1342,9 @@ def build_video(
         "caption_style": caption_style,
         "bgm_mood": bgm_mood,
         "faststart": True,
+        "seamless_loop": seamless_loop,
+        "bgm_loop_mode": bgm_loop_mode,
+        "visual_loop_seam_frames": visual_loop_seam_frames,
         "encoder_used": encoder_used,
         "voice_fx": voice_fx_spec if voice_fx_filter else "none",
         "duck_bgm": duck_bgm,

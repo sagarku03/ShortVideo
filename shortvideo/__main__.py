@@ -13,14 +13,18 @@ from .audio import (
     split_script_into_phrases,
     tighten_pauses,
 )
+from .comments import mine_comments
 from .diversity import audit_channel_compliance
-from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from .factcheck import audit_script_loop
+from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from .monetization import check_ad_suitability
 from .orchestrator import inspect_episode_state, save_episode_checkpoint
 from .renderer import build_video, validate_project
+from .scroll_stop import check_scroll_stop
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from .topics import discover_topics
+from .visual_continuity import check_visual_continuity
 from .voice import format_storytelling_script, generate_cartesia_voiceover
 from .watermark import batch_clean_watermarks
 
@@ -119,11 +123,12 @@ def main():
     p_script.add_argument("--mode", choices=["shorts", "long"], default="shorts")
 
     p_top = sub.add_parser("topics", help="Autonomously discover & rank Trending-Hybrid, Evergreen, and Outlier What-If topics")
-    p_top.add_argument("--mode", choices=["auto", "trending", "evergreen", "outliers"], default="auto")
+    p_top.add_argument("--mode", choices=["auto", "trending", "evergreen", "outliers", "comments"], default="auto")
     p_top.add_argument("--geo", default="IN", help="Google Trends country code (default IN)")
     p_top.add_argument("--count", type=int, default=5)
     p_top.add_argument("--projects-dir", default=None, help="Optional folder of prior *_project dirs to avoid repeats")
     p_top.add_argument("--outliers-json", default=None, help="Optional collected competitor videos JSON")
+    p_top.add_argument("--comments-json", default=None, help="Optional viewer comments .json/.csv/.txt to mine AUDIENCE_DEMAND topics")
     p_top.add_argument("--topic", default=None, help="Optional explicit user topic to evaluate instead of auto-discovering")
     p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local Evergreen/Outlier bank only")
 
@@ -185,6 +190,33 @@ def main():
     p_gs.add_argument("--scenes-dir", required=True)
     p_gs.add_argument("--model", default="gemini-nano-banana-2.1")
     p_gs.add_argument("--api-key", default=None)
+
+    p_ads = sub.add_parser("check-ads", help="Scan script + title/header for YouTube Yellow-Icon ad-suitability triggers & EDSA framing")
+    p_ads.add_argument("--script", default=None, help="Script file path or inline script text")
+    p_ads.add_argument("--title", default=None)
+    p_ads.add_argument("--header", default=None)
+    p_ads.add_argument("--config", default=None, help="Optional project.json path")
+
+    p_vc = sub.add_parser("check-continuity", help="Audit dHash similarity, 32-bin RGB palette drift, and optionally FFmpeg-harmonize scenes")
+    p_vc.add_argument("--scenes-dir", default=None)
+    p_vc.add_argument("--config", default=None)
+    p_vc.add_argument("--harmonize", action="store_true", help="Apply FFmpeg eq brightness/contrast/saturation normalization to outlier scenes")
+    p_vc.add_argument("--out-dir", default=None)
+    p_vc.add_argument("--in-place", action="store_true")
+
+    p_ss = sub.add_parser("check-scroll", help="Simulate 0.5s scroll-stop saliency, WCAG header contrast, and Dark/Light UI readability")
+    p_ss.add_argument("--config", default=None)
+    p_ss.add_argument("--image", default=None, help="Optional Scene 1 or Cover image path")
+    p_ss.add_argument("--line1", default=None)
+    p_ss.add_argument("--line2", default=None)
+    p_ss.add_argument("--theme", default="cinema_dark")
+
+    p_mc = sub.add_parser("mine-comments", help="Harvest viewer questions, Part-2 demand & objections into ranked What-If topics")
+    p_mc.add_argument("--file", default=None, help="Comments .json/.csv/.txt file")
+    p_mc.add_argument("--video-id", default=None, help="Optional YouTube video ID (uses YOUTUBE_API_KEY)")
+    p_mc.add_argument("--api-key", default=None)
+    p_mc.add_argument("--max-results", type=int, default=50)
+    p_mc.add_argument("--top", type=int, default=10)
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
@@ -350,6 +382,7 @@ def main():
             count=args.count,
             projects_dir=Path(args.projects_dir).resolve() if args.projects_dir else None,
             outliers_path=Path(args.outliers_json).resolve() if args.outliers_json else None,
+            comments_path=Path(args.comments_json).resolve() if args.comments_json else None,
             include_live_trends=not args.offline,
             topic=args.topic,
         )
@@ -418,6 +451,42 @@ def main():
     elif args.cmd == "gen-scenes":
         plan_obj = load_plan_dict(Path(args.plan))
         res = generate_scenes_gemini_api(plan_obj, Path(args.scenes_dir), api_key=args.api_key, model=args.model)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "check-ads":
+        raw_script = (Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script) if args.script else None
+        res = check_ad_suitability(
+            script_text=raw_script,
+            title=args.title,
+            header_text=args.header,
+            config_path=Path(args.config).resolve() if args.config else None,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "check-continuity":
+        res = check_visual_continuity(
+            scenes_dir=Path(args.scenes_dir).resolve() if args.scenes_dir else None,
+            config_path=Path(args.config).resolve() if args.config else None,
+            harmonize=args.harmonize,
+            out_dir=Path(args.out_dir).resolve() if args.out_dir else None,
+            in_place=args.in_place,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "check-scroll":
+        t_lines = [x for x in (args.line1, args.line2) if x] or None
+        res = check_scroll_stop(
+            config_path=Path(args.config).resolve() if args.config else None,
+            image_path=Path(args.image).resolve() if args.image else None,
+            title_lines=t_lines,
+            layout_theme=args.theme,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "mine-comments":
+        res = mine_comments(
+            comments_path=Path(args.file).resolve() if args.file else None,
+            video_id=args.video_id,
+            api_key=args.api_key,
+            max_results=args.max_results,
+            top_n=args.top,
+        )
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()

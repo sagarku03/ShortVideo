@@ -16,12 +16,14 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 20 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 24 tools:
   - `shortvideo_get_playbook`
-  - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, or 10-20 MMR-diversified suggestions)*
+  - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions)*
+  - `shortvideo_mine_comments` *(Harvests viewer questions, Part-2 sequel demand, & myth objections from exports or YouTube Data API)*
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
   - `shortvideo_score_script` *(full-script retention auditor: 32–45s window, <=14w CLT syntax, <8s payoff, 12–15s ABT re-hook, Peak-End loop)*
   - `shortvideo_fact_check_script` *(FActScore + CRITIC atomic claim verification loop via Wikipedia REST, Wikidata & OpenAlex until `APPROVED_FINAL`)*
+  - `shortvideo_check_ad_suitability` *(YPP Yellow-Icon trigger scanner + EDSA educational framing + Studio Self-Certification guide)*
   - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
@@ -29,9 +31,11 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
   - `shortvideo_generate_scenes` *(Headless Gemini Interactions API fallback scene generator)*
   - `shortvideo_sync_flow_media` *(Auto-validate, Visual QA check, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
+  - `shortvideo_check_visual_continuity` *(64-bit dHash similarity + 32-bin RGB histogram drift + FFmpeg `eq` palette harmonizer)*
+  - `shortvideo_check_scroll_stop` *(0.5s center-45% saliency, 216px thumbnail clarity, WCAG header contrast, & Dark/Light UI simulator)*
   - `shortvideo_scaffold_project` *(Auto-rotating themes, safe-zone captions, BGM moods, De-essed Voice EQ & `subtle_drift` option)*
   - `shortvideo_validate_project` *(Strictly enforces unique non-repeated scenes, Visual QA blank/2x2 grid checks, & sync)*
-  - `shortvideo_render_video` *(Fast uncompressed `.ppm` concat + `BT.709` + `-14 LUFS @ 48 kHz` + auto `.srt`, `_cover.png` & SEO pack)*
+  - `shortvideo_render_video` *(Fast `.ppm` concat + `0.15s` Scene-Last→Scene-1 loop cross-dissolve + parabolic zero-click BGM loop + `BT.709` + `-14 LUFS @ 48 kHz` + auto `.srt`, `_cover.png` & SEO pack)*
   - `shortvideo_episode_state` *(Checkpoint & crash-safe resume tracker per episode folder)*
   - `shortvideo_analyze_retention` *(YouTube Studio CSV diagnostics + closed-loop channel memory update)*
   - `shortvideo_rank_outliers` *(Channel-median outlier tracker + closed-loop memory tuning)*
