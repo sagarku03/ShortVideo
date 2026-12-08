@@ -28,13 +28,14 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (16 MCP Tools & CLI Commands)
+## 2. Available Tools (17 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
 | Purpose | MCP Tool | CLI Command |
 | :--- | :--- | :--- |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
+| Auto-discover & score live Trending + Evergreen topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (32-45s, <=14w, ABT & Peak-End) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
 | Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
@@ -90,8 +91,13 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ---
 
-## 6. End-to-End Fast Director Pipeline (~10–15 Min Target)
+## 6. End-to-End Autonomous Director Pipeline (`~10–15 Min`, Zero Manual Steps)
 
+> **Full Autopilot Trigger:** When the user simply asks *"ShortVideo MCP server use karke video bana do"* (with NO topic given), execute **Stage 0 → Stage 5** autonomously from start to finish:
+
+0. **Autonomous Topic Discovery (`shortvideo_discover_topics`):**
+   - Call `shortvideo_discover_topics(mode="auto", geo="IN")` (pass `projects_dir` if prior episode folders exist so already-made topics are skipped).
+   - It automatically harvests live **Google Trends RSS (`IN` + `US`)**, **Wikimedia Pageviews**, and **YouTube Autocomplete**, converts safe rising trends into **News-Pegged Evergreen What-Ifs** (`TREND_HYBRID`), mixes curated high-TAM **Evergreen** & **Outlier** angles, filters out psychology/tragedy risks, and picks the `#1` **`selected_topic`** complete with Title, Top Header, Hook options, and World Bibles.
 1. **What-If Hook Lab + 4-Act Pro Retention Script (`32–45s`, `95–135 words`) & Voiceover:**
    - Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish formulas, validate hooks with `shortvideo_score_hooks(..., closing_line="...")`, lint packaging (`shortvideo_lint_packaging`), **and audit the full script with `shortvideo_score_script`** (`verdict >= 78`, zero `>=15 word` working-memory overload clauses, `< 8s` micro-payoff, `12–15s` ABT twist, satisfied Peak-End).
    - **Pro Retention Script Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**

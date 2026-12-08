@@ -18,6 +18,7 @@ from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from .topics import discover_topics
 from .voice import generate_cartesia_voiceover
 from .watermark import batch_clean_watermarks
 
@@ -113,6 +114,14 @@ def main():
     p_script.add_argument("--wpm", type=float, default=170.0)
     p_script.add_argument("--closing", default=None, help="Optional closing line override")
     p_script.add_argument("--mode", choices=["shorts", "long"], default="shorts")
+
+    p_top = sub.add_parser("topics", help="Autonomously discover & rank Trending-Hybrid, Evergreen, and Outlier What-If topics")
+    p_top.add_argument("--mode", choices=["auto", "trending", "evergreen", "outliers"], default="auto")
+    p_top.add_argument("--geo", default="IN", help="Google Trends country code (default IN)")
+    p_top.add_argument("--count", type=int, default=5)
+    p_top.add_argument("--projects-dir", default=None, help="Optional folder of prior *_project dirs to avoid repeats")
+    p_top.add_argument("--outliers-json", default=None, help="Optional collected competitor videos JSON")
+    p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local Evergreen/Outlier bank only")
 
     p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
     p_pkg.add_argument("--title", required=True)
@@ -304,6 +313,16 @@ def main():
     elif args.cmd == "score-script":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(score_script(raw_script, wpm=args.wpm, closing_line=args.closing, mode=args.mode), indent=2, ensure_ascii=False))
+    elif args.cmd == "topics":
+        res = discover_topics(
+            mode=args.mode,
+            geo=args.geo,
+            count=args.count,
+            projects_dir=Path(args.projects_dir).resolve() if args.projects_dir else None,
+            outliers_path=Path(args.outliers_json).resolve() if args.outliers_json else None,
+            include_live_trends=not args.offline,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "package":
         print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
     elif args.cmd == "retention":

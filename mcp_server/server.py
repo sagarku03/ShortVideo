@@ -16,6 +16,7 @@ from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_m
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from shortvideo.topics import discover_topics
 from shortvideo.voice import generate_cartesia_voiceover
 from . import __version__
 
@@ -362,6 +363,26 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_discover_topics",
+        "description": (
+            "Autonomously discover, filter, score, and select the #1 What-If video topic using live Google Trends RSS (IN/Global), "
+            "Wikimedia Pageviews, YouTube Autocomplete, curated high-TAM Evergreen pillars, and past-project deduplication."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mode": {"type": "string", "enum": ["auto", "trending", "evergreen", "outliers"], "description": "Topic discovery mode (default 'auto' hybrid mix)."},
+                "geo": {"type": "string", "description": "Country code for live Google Trends (default 'IN')."},
+                "count": {"type": "integer", "description": "Number of top ranked topic candidates to return (default 5)."},
+                "projects_dir": {"type": "string", "description": "Optional folder of prior *_project directories to avoid repeating past topics."},
+                "outliers_path": {"type": "string", "description": "Optional path to collected competitor videos JSON."},
+                "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, Wikimedia, and YT Autocomplete signals (default true)."},
+                "seed_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional extra search queries for live YouTube Autocomplete."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -584,6 +605,17 @@ def handle_tool_call(name: str, args: dict) -> dict:
             wpm=float(args.get("wpm", 170.0)),
             closing_line=args.get("closing_line"),
             mode=args.get("mode", "shorts"),
+        )
+
+    if name == "shortvideo_discover_topics":
+        return discover_topics(
+            mode=args.get("mode", "auto"),
+            geo=args.get("geo", "IN"),
+            count=int(args.get("count", 5)),
+            projects_dir=Path(args["projects_dir"]).resolve() if args.get("projects_dir") else None,
+            outliers_path=Path(args["outliers_path"]).resolve() if args.get("outliers_path") else None,
+            include_live_trends=bool(args.get("include_live_trends", True)),
+            seed_keywords=args.get("seed_keywords"),
         )
 
     raise ValueError(f"Unknown tool: {name}")

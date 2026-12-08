@@ -68,6 +68,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 5}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -79,11 +80,12 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 14, f"Expected 14 MCP responses, got {len(lines)}"
+    assert len(lines) == 15, f"Expected 15 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 16, f"Expected 16 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 17, f"Expected 17 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
+        "shortvideo_discover_topics",
         "shortvideo_score_hooks",
         "shortvideo_score_script",
         "shortvideo_lint_packaging",
@@ -159,8 +161,26 @@ def test_mcp_stdio(
     sc_mcp = json.loads(lines[13]["result"]["content"][0]["text"])
     assert sc_mcp["has_mid_rehook"] and not sc_mcp["list_fatigue_detected"] and sc_mcp["verdict"] >= 60
 
+    assert not lines[14]["result"]["isError"], lines[14]
+    top_mcp = json.loads(lines[14]["result"]["content"][0]["text"])
+    assert top_mcp["selected_topic"]["viral_score"] >= 70 and len(top_mcp["candidates"]) == 5
+    assert any(c["lane"] == "OUTLIER" for c in top_mcp["candidates"])
+
     # Unit checks for script retention rules: long sentence (>14w), ABT list fatigue, abrupt cutoff warning
     from shortvideo.growth import check_loop_bridge, score_script
+    from shortvideo.topics import _trend_to_whatif_candidate, discover_topics, score_topic_candidate
+    tr_ok = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Gold Rate India", "traffic_num": 50000})
+    assert tr_ok and tr_ok["lane"] == "TREND_HYBRID" and tr_ok["category"] == "economy"
+    tr_bad = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Morning Dopamine Mindset Trick"})
+    assert tr_bad is None
+    td_res = discover_topics(
+        mode="trending",
+        include_live_trends=False,
+        seed_trends=[{"source": "google_trends_IN", "query": "UPI Server Outage India", "traffic_num": 100000}],
+    )
+    assert td_res["selected_topic"]["lane"] == "TREND_HYBRID" and td_res["selected_topic"]["viral_score"] >= 75
+    scored_bad_topic = score_topic_candidate({"topic": "Morning dopamine psychology lecture for mindset"})
+    assert scored_bad_topic["viral_score"] <= 20
     abrupt = check_loop_bridge("Agar oxygen chali jaye toh kya hoga?", "Aur sabse bada sawal yeh hai ki")
     assert abrupt["loop_style"] == "abrupt_mid_sentence" and not abrupt["peak_end_satisfied"] and abrupt["issues"]
     long_list_script = (
