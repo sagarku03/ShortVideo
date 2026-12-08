@@ -16,11 +16,12 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 17 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 18 tools:
   - `shortvideo_get_playbook`
-  - `shortvideo_discover_topics` *(Autonomous Trending-Hybrid + Evergreen + Outlier topic selector with live Google Trends RSS, Wikimedia & YT Suggest)*
+  - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, or 10-20 MMR-diversified suggestions)*
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
   - `shortvideo_score_script` *(full-script retention auditor: 32–45s window, <=14w CLT syntax, <8s payoff, 12–15s ABT re-hook, Peak-End loop)*
+  - `shortvideo_fact_check_script` *(FActScore + CRITIC atomic claim verification loop via Wikipedia REST, Wikidata & OpenAlex until `APPROVED_FINAL`)*
   - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
@@ -33,7 +34,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_analyze_retention` *(YouTube Studio CSV Hook Leak / Cliff / Slide diagnostics)*
   - `shortvideo_rank_outliers` *(Channel-median outlier tracker & formula classifier)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
-  - `shortvideo_generate_voice` *(Cartesia `/tts/sse` word-timestamped narration WAV generator)*
+  - `shortvideo_generate_voice` *(Cartesia Sonic-3 continuous expressive narration with inline SSML emotions/breaks & word timestamps)*
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`

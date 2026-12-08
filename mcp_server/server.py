@@ -12,6 +12,7 @@ from shortvideo.audio import (
     tighten_pauses,
 )
 from shortvideo.diversity import audit_channel_compliance
+from shortvideo.factcheck import audit_script_loop
 from shortvideo.flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from shortvideo.renderer import build_video, validate_project
@@ -338,7 +339,8 @@ TOOLS = [
                 "voice_id": {"type": "string", "description": "Cartesia voice UUID (defaults to Hindi Rohan)."},
                 "language": {"type": "string", "description": "BCP-47 language code (default 'hi')."},
                 "style": {"type": "string", "enum": ["storyteller", "urgent", "mysterious", "dramatic", "documentary"]},
-                "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-2')."},
+                "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-3' with inline SSML emotion/break guidance)."},
+                "continuous": {"type": "boolean", "description": "Synthesize entire annotated script in one continuous context request for natural prosody (default true)."},
                 "api_key": {"type": "string", "description": "Optional Cartesia API key (prefer CARTESIA_API_KEY env var)."},
             },
             "required": ["script_text", "output_wav"],
@@ -366,20 +368,42 @@ TOOLS = [
     {
         "name": "shortvideo_discover_topics",
         "description": (
-            "Autonomously discover, filter, score, and select the #1 What-If video topic using live Google Trends RSS (IN/Global), "
-            "Wikimedia Pageviews, YouTube Autocomplete, curated high-TAM Evergreen pillars, and past-project deduplication."
+            "3-way What-If topic tool: (A) evaluate an explicit user-provided 'topic', (B) auto-pick the #1 Trending-Hybrid/Evergreen/Outlier topic, "
+            "or (C) suggest 10-20 MMR-diversified calibrated scored topics via Google Trends RSS, Wikimedia, and YouTube Suggest."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "mode": {"type": "string", "enum": ["auto", "trending", "evergreen", "outliers"], "description": "Topic discovery mode (default 'auto' hybrid mix)."},
+                "topic": {"type": "string", "description": "Optional explicit user topic to evaluate & package directly instead of auto-discovering."},
                 "geo": {"type": "string", "description": "Country code for live Google Trends (default 'IN')."},
-                "count": {"type": "integer", "description": "Number of top ranked topic candidates to return (default 5)."},
+                "count": {"type": "integer", "description": "Number of top calibrated & MMR-diversified topics to return (e.g. 5 or 10-20, max 25)."},
                 "projects_dir": {"type": "string", "description": "Optional folder of prior *_project directories to avoid repeating past topics."},
                 "outliers_path": {"type": "string", "description": "Optional path to collected competitor videos JSON."},
                 "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, Wikimedia, and YT Autocomplete signals (default true)."},
                 "seed_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional extra search queries for live YouTube Autocomplete."},
             },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_fact_check_script",
+        "description": (
+            "Run FActScore + CRITIC atomic claim fact-checker using live Wikipedia REST, Wikidata, and OpenAlex research "
+            "alongside retention checks. Repeat Check->Fix->Re-Check iterations until loop_status == 'APPROVED_FINAL'."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script_text": {"type": "string", "description": "Full What-If script text to audit."},
+                "topic": {"type": "string", "description": "Optional topic premise for entity/timeline alignment."},
+                "iteration": {"type": "integer", "description": "Current verification loop pass (1, 2, 3...)."},
+                "max_iterations": {"type": "integer", "description": "Max self-correction passes (default 4)."},
+                "wpm": {"type": "number", "description": "Assumed speaking speed WPM (default 170)."},
+                "closing_line": {"type": "string", "description": "Optional closing line override."},
+                "include_web_research": {"type": "boolean", "description": "Query live Wikipedia/Wikidata/OpenAlex references (default true)."},
+            },
+            "required": ["script_text"],
             "additionalProperties": False,
         },
     },
@@ -595,8 +619,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             voice_id=args.get("voice_id"),
             language=args.get("language", "hi"),
             style=args.get("style", "storyteller"),
-            model_id=args.get("model_id", "sonic-2"),
+            model_id=args.get("model_id", "sonic-3"),
             out_phrases_json=Path(args["output_phrases_path"]) if args.get("output_phrases_path") else None,
+            continuous=bool(args.get("continuous", True)),
         )
 
     if name == "shortvideo_score_script":
@@ -616,6 +641,18 @@ def handle_tool_call(name: str, args: dict) -> dict:
             outliers_path=Path(args["outliers_path"]).resolve() if args.get("outliers_path") else None,
             include_live_trends=bool(args.get("include_live_trends", True)),
             seed_keywords=args.get("seed_keywords"),
+            topic=args.get("topic"),
+        )
+
+    if name == "shortvideo_fact_check_script":
+        return audit_script_loop(
+            args["script_text"],
+            topic=args.get("topic"),
+            iteration=int(args.get("iteration", 1)),
+            max_iterations=int(args.get("max_iterations", 4)),
+            wpm=float(args.get("wpm", 170.0)),
+            closing_line=args.get("closing_line"),
+            include_web_research=bool(args.get("include_web_research", True)),
         )
 
     raise ValueError(f"Unknown tool: {name}")

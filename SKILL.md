@@ -28,16 +28,17 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (17 MCP Tools & CLI Commands)
+## 2. Available Tools (18 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
 | Purpose | MCP Tool | CLI Command |
 | :--- | :--- | :--- |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
-| Auto-discover & score live Trending + Evergreen topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto` |
+| Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (32-45s, <=14w, ABT & Peak-End) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
+| Fact-check claims (Wikipedia/OpenAlex) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt` |
 | Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
@@ -93,20 +94,25 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 6. End-to-End Autonomous Director Pipeline (`~10–15 Min`, Zero Manual Steps)
 
-> **Full Autopilot Trigger:** When the user simply asks *"ShortVideo MCP server use karke video bana do"* (with NO topic given), execute **Stage 0 → Stage 5** autonomously from start to finish:
+> **3-Way Autonomous Trigger in Any Chat:**
+> - **Case A — User gives a specific topic** (e.g. *"What if oxygen vanished?"*): Keep user's topic, call `shortvideo_discover_topics(topic="...")` once to score/package it, then execute Stages 1 → 5 directly.
+> - **Case B — User gives NO topic** (*"ShortVideo MCP use karke video bana do"*): Execute **Stage 0 → Stage 5** autonomously from start to finish.
+> - **Case C — User asks for 10–20 topic ideas** (*"Suggest 15 topics"*): Call `shortvideo_discover_topics(mode="auto", count=15)` and present the MMR-diversified, realistically calibrated ranked list (`S_TIER`/`A_TIER`/`B_TIER`).
 
 0. **Autonomous Topic Discovery (`shortvideo_discover_topics`):**
-   - Call `shortvideo_discover_topics(mode="auto", geo="IN")` (pass `projects_dir` if prior episode folders exist so already-made topics are skipped).
-   - It automatically harvests live **Google Trends RSS (`IN` + `US`)**, **Wikimedia Pageviews**, and **YouTube Autocomplete**, converts safe rising trends into **News-Pegged Evergreen What-Ifs** (`TREND_HYBRID`), mixes curated high-TAM **Evergreen** & **Outlier** angles, filters out psychology/tragedy risks, and picks the `#1` **`selected_topic`** complete with Title, Top Header, Hook options, and World Bibles.
-1. **What-If Hook Lab + 4-Act Pro Retention Script (`32–45s`, `95–135 words`) & Voiceover:**
-   - Generate 5 opening `"What If"` hook options off the 21 bilingual EN/Hinglish formulas, validate hooks with `shortvideo_score_hooks(..., closing_line="...")`, lint packaging (`shortvideo_lint_packaging`), **and audit the full script with `shortvideo_score_script`** (`verdict >= 78`, zero `>=15 word` working-memory overload clauses, `< 8s` micro-payoff, `12–15s` ABT twist, satisfied Peak-End).
+   - Call `shortvideo_discover_topics(mode="auto", geo="IN")` (or pass `topic=...` if user gave one, or `count=15..20` for brainstorm suggestions).
+   - It automatically harvests live **Google Trends RSS (`IN` + `US`)**, **Wikimedia Pageviews**, and **YouTube Autocomplete**, converts safe rising trends into **News-Pegged Evergreen What-Ifs** (`TREND_HYBRID`), mixes MMR-diversified **Evergreen** & **Outlier** angles, skips past repeats, and calibrates scores honestly (`0–100`).
+1. **Iterative Self-Correcting Fact-Check + Retention Script Loop (`shortvideo_fact_check_script`):**
+   - Write a `32–45s` (`95–135 words`, `<=14w/sentence`, `<8s` micro-payoff, `12–15s` Re-Hook, Satisfied Peak-End loop) ABT script and validate hooks (`shortvideo_score_hooks`) + packaging (`shortvideo_lint_packaging`).
+   - **Mandatory Check → Fix → Re-Check Loop:** Call `shortvideo_fact_check_script(script_text=..., topic=..., iteration=1)` which runs FActScore/CRITIC atomic claim verification against live **Wikipedia REST, Wikidata & OpenAlex** sources plus retention gates. While `loop_status != "APPROVED_FINAL"`, fix every flagged inaccuracy or bloat issue and re-call with `iteration=2, 3...` until zero errors remain!
    - **Pro Retention Script Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
      - **Length & Syntax Lock:** Aim for **`32–45s` (`95–135 words` @ ~170 WPM, max `<=55s`)** and keep every spoken phrase **`<=14 words`** (`6–12` words ideal) without *"And... And..."* list fatigue.
      1. **`0–3s` In Media Res + `"Aap/You"` Hook:** Jump straight into the counterfactual flip in second-person perspective (`0` greetings, concrete scale in frame 1).
      2. **`3–8s` First Micro-Payoff + Misconception Flip:** Shatter the obvious assumption inside 8 seconds with a visible concrete number/domino (*"Lagta hai sirf X hoga — par pehle 5 second mein hi..."*).
      3. **`12–26s` ABT Causal Domino Chain + Mid Re-Hook (`12–15s`):** Connect consequences via *And → But → Therefore* (`Par`/`Isliye`), hitting a crisp pattern-interrupt twist around `12–15s` (*"Lekin asli tabahi tab shuru hoti hai jab..."*).
      4. **`26–42s` Satisfied Peak-End Climax + Conceptual Loop:** Land a complete, rewarding climax punchline (NO frustrating incomplete mid-sentence `"yeh hai ki"` cutoff and NO Subscribe/Like CTA), followed optionally by a clean conceptual callback into Frame 1 (`seamless_loop: true`).
-2. **Preserve Reveal Pauses, Tighten Dead Silences & Align Audio:** `shortvideo_generate_voice` preserves `0.25s–0.30s` dramatic beat pauses on reveals/twists (`?`/`!`); if using external audio, run `shortvideo_tighten_audio` (compresses silences `>0.25s` without rushing twists).
+2. **Expressive Cartesia Sonic-3 Storytelling Voiceover (`shortvideo_generate_voice`):**
+   - Write clean punctuation (`.`, `?`, `!`, `—`, `...`) — NEVER hack artificial commas. By default `shortvideo_generate_voice` uses **`model_id="sonic-3"` in continuous whole-script prosody mode**, injecting official inline SSML tags (`<emotion value="curious"/>`, `"amazed"`, `"anxious"`, `"alarmed"`, `"contemplative"`, `<break time="280ms"/>`, `<speed ratio="0.96"/>`) across sentences so breath arcs, pacing, and emotion flow like a human storyteller while still writing exact millisecond `phrases.json` timestamps! If using external audio, run `shortvideo_tighten_audio`.
 3. **Generate Phrase-Locked Director Shot List (`shortvideo_plan_continuity`):** Always pass **`script_text`**, **`phrases`**, or **`captions_path`** (`.srt`/`.vtt`/`.json`) + optional 3-bucket **`anchors`** (`subject` / `scene` / `style`) so every beat is subdivided strictly inside its spoken phrase window (`cross_phrase_bleed_cuts == 0`) with explicit `[SPOKEN NOW]` + per-beat `subject_refs` / `forbidden_refs` locks.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**
    - Pick readable `1.2s–2.5s` medium pacing (default `target_frame_sec = 1.65` -> ~`32–46` beats for a 60s Short, `>=0.90s` human comprehension floor) and generate **100% unique artwork for every single beat** (`len(generated_images) == len(scenes)`), passing ONLY per-beat `prompt_refs` from `shortvideo_prepare_flow_job` and depicting ONLY what is spoken in `[SPOKEN NOW]`. **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**

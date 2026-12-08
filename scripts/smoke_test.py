@@ -68,7 +68,8 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
-        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 5}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
+        {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -80,12 +81,13 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 15, f"Expected 15 MCP responses, got {len(lines)}"
+    assert len(lines) == 16, f"Expected 16 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 17, f"Expected 17 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 18, f"Expected 18 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_discover_topics",
+        "shortvideo_fact_check_script",
         "shortvideo_score_hooks",
         "shortvideo_score_script",
         "shortvideo_lint_packaging",
@@ -163,12 +165,33 @@ def test_mcp_stdio(
 
     assert not lines[14]["result"]["isError"], lines[14]
     top_mcp = json.loads(lines[14]["result"]["content"][0]["text"])
-    assert top_mcp["selected_topic"]["viral_score"] >= 70 and len(top_mcp["candidates"]) == 5
+    assert top_mcp["selected_topic"]["viral_score"] >= 70 and len(top_mcp["candidates"]) == 15
     assert any(c["lane"] == "OUTLIER" for c in top_mcp["candidates"])
+    # Verify anti-inflation calibrated spread across 15 topics
+    scores_15 = [c["viral_score"] for c in top_mcp["candidates"]]
+    assert max(scores_15) < 97 and (max(scores_15) - min(scores_15)) >= 5, f"Scores look uncalibrated: {scores_15}"
 
-    # Unit checks for script retention rules: long sentence (>14w), ABT list fatigue, abrupt cutoff warning
+    assert not lines[15]["result"]["isError"], lines[15]
+    fc_mcp = json.loads(lines[15]["result"]["content"][0]["text"])
+    assert fc_mcp["atomic_claims_count"] >= 2 and "loop_status" in fc_mcp
+
+    # Unit checks for 3-way topic routing, Sonic-3 SSML formatting, fact-check retry loop & retention rules
+    from shortvideo.factcheck import audit_script_loop
     from shortvideo.growth import check_loop_bridge, score_script
     from shortvideo.topics import _trend_to_whatif_candidate, discover_topics, score_topic_candidate
+    from shortvideo.voice import format_storytelling_script
+
+    ut_res = discover_topics(topic="Agar oxygen 5 second ke liye gayab ho jaye toh kya hoga")
+    assert ut_res["mode"] == "user_provided" and ut_res["selected_topic"]["lane"] == "USER_TOPIC"
+
+    fc_bad = audit_script_loop(
+        "Subscribe karo! 100% insaan 0 seconds mein bilkul khatam aur positive mindset zaroori hai.",
+        include_web_research=False,
+    )
+    assert fc_bad["loop_status"] == "RETRY_REQUIRED" and not fc_bad["approved_for_voice"] and fc_bad["blocking_issues"]
+
+    ssml_res = format_storytelling_script("Kya hoga agar chand ruk jaye? Lekin asli tabahi tab hogi! Socho phir.", style="storyteller", model_id="sonic-3")
+    assert ssml_res["uses_ssml"] and '<emotion value="curious"/>' in ssml_res["continuous_transcript"] and '<break time="280ms"/>' in ssml_res["continuous_transcript"]
     tr_ok = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Gold Rate India", "traffic_num": 50000})
     assert tr_ok and tr_ok["lane"] == "TREND_HYBRID" and tr_ok["category"] == "economy"
     tr_bad = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Morning Dopamine Mindset Trick"})

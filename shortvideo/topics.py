@@ -401,8 +401,232 @@ EVERGREEN_WHATIF_BANK = [
             "World 1: Bright Office Job Interview Room With Red Lie Indicator Above Desk (crisp comedy tension)",
             "World 2: Global Summit Table & Bustling Family Room In Awkward Silence (high contrast shadows)",
         ],
-        "tam_score": 93,
+        "tam_score": 91,
         "novelty_angle": "Concrete institutional/social-contract dominoes in interviews, trade & diplomacy",
+    },
+    {
+        "topic": "Agar Duniya Ka Saara Plastic Kal Ek Second Mein Gayab Ho Jaye Toh Hospital Aur Ghar Kaise Chalenge?",
+        "category": "technology",
+        "title": "Saara Plastic Gayab Ho Jaye Toh?",
+        "line1": "IF ALL PLASTIC",
+        "line2": "VANISHED TODAY? ⚠️",
+        "hooks": [
+            "Aapko lagta hai saara plastic gayab hone se prithvi saaf ho jayegi — par 60 second mein hospitals aur bijli kaise rukegi?",
+        ],
+        "worlds": [
+            "World 1: Sudden Plastic-Free Kitchen & Crumbled Food Containers (warm morning contrast)",
+            "World 2: Hospital ICU & Naked Copper Power Wires Without Insulation (cool medical crisis tone)",
+        ],
+        "tam_score": 88,
+        "novelty_angle": "Contrarian twist: syringes, IV drips, wire insulation & car dashboards vanish instantly",
+    },
+    {
+        "topic": "Agar 1849 Mein Kohinoor Kabhi Bharat Se Bahar Na Gaya Hota Toh Aaj Kahan Hota?",
+        "category": "history",
+        "title": "Kohinoor Kabhi Na Jata Toh?",
+        "line1": "IF KOHINOOR NEVER",
+        "line2": "LEFT INDIA IN 1849? 💎",
+        "hooks": [
+            "Agar 1849 mein Kohinoor Lahore se kabhi London gaya hi na hota, toh aaj 2026 mein woh kis vault mein hota?",
+        ],
+        "worlds": [
+            "World 1: 1849 Royal Sikh Darbar Treasure Vault In Lahore (warm brass & torchlight)",
+            "World 2: 2026 Indian National Museum Vault Security Display (cool slate glass reflection)",
+        ],
+        "tam_score": 86,
+        "novelty_angle": "Traces 1849 Treaty of Lahore custody chain into post-1947 Partition split claims",
+    },
+    {
+        "topic": "Agar Bharat Mein Kal Se Har School Aur College Sirf AI Teachers Padhayein Toh Kya Hoga?",
+        "category": "technology",
+        "title": "School Mein Sirf AI Teacher?",
+        "line1": "IF SCHOOLS HAD",
+        "line2": "ONLY AI TEACHERS? 🤖",
+        "hooks": [
+            "Agar kal se har classroom mein insaan teacher hata kar AI hologram laga diya jaye, toh 6 mahine mein kya badlega?",
+        ],
+        "worlds": [
+            "World 1: Colorful Indian Classroom With Hologram Screen At Blackboard (bright crisp daylight)",
+            "World 2: Empty Playground & Identical Exam Answer Sheets Stacked High (cool sterile blue)",
+        ],
+        "tam_score": 85,
+        "novelty_angle": "Personalized 1-on-1 pace vs collapse of social empathy & copycat memorization",
+    },
+    {
+        "topic": "Agar Kal Se Duniya Ka Saara Cement Aur Concrete Ret Ban Jaye Toh Cities Kitni Der Tikengi?",
+        "category": "earth_nature",
+        "title": "Cement Ret Ban Jaye Toh?",
+        "line1": "IF ALL CONCRETE",
+        "line2": "TURNED TO SAND? 🏙️",
+        "hooks": [
+            "Agar aaj raat duniya ka saara concrete aur cement achanak ret ban jaye, toh 5 second baad kya khada bachega?",
+        ],
+        "worlds": [
+            "World 1: Skyline High-Rise Crumbling Into Fine Dust Clouds (stark amber chaos)",
+            "World 2: Old Bamboo, Wood & Stone Village Cottages Standing Safe (earthy warm calm)",
+        ],
+        "tam_score": 84,
+        "novelty_angle": "Highlights why dams, bridges & skyscrapers vanish while wooden/stone houses survive",
+    },
+    {
+        "topic": "Agar Duniya Ke Sabhi Nuclear Weapons Ek Saath Samundar Ki Sabse Gehri Khai Mein Phode Jayein?",
+        "category": "science_space",
+        "title": "Mariana Trench Mein Nuke?",
+        "line1": "IF EVERY NUKE HIT",
+        "line2": "MARIANA TRENCH? 💀",
+        "hooks": [
+            "Agar insaan apne saare 12,000 nuclear bombs 11 km gehri Mariana Trench mein phod de, toh kya Prithvi toot jayegi?",
+        ],
+        "worlds": [
+            "World 1: Pitch-Black 11km Ocean Abyss With Sinking Metallic Payload (abyssal teal)",
+            "World 2: Calm Surface Pacific Wave Swell & Atmospheric Vapor Plume (crisp oceanic slate)",
+        ],
+        "tam_score": 83,
+        "novelty_angle": "Hydrostatic pressure crushes the fireball within 1 second — surprising anti-apocalypse physics",
+    },
+    {
+        "topic": "Agar Kal Se Har Cigarette Aur Junk Food Ka Taste Paani Jaisa Bina Swad Ho Jaye?",
+        "category": "economy",
+        "title": "Junk Food Bina Swad Ho Jaye?",
+        "line1": "IF JUNK FOOD TASTED",
+        "line2": "LIKE PLAIN WATER? 🍔",
+        "hooks": [
+            "Agar aaj se burger, pizza aur cold drink ka swad bilkul sada paani jaisa ho jaye, toh kitni billion-dollar industries band hongi?",
+        ],
+        "worlds": [
+            "World 1: Shocked Diner Staring At Tasteless Fast-Food Burger (warm diner neon)",
+            "World 2: Empty Mega Mall Food Court & Healthcare Boom Charts (clean crisp emerald)",
+        ],
+        "tam_score": 82,
+        "novelty_angle": "Tracks trilliion-dollar snack supply chain shock & 40% drop in lifestyle hospital visits",
+    },
+    {
+        "topic": "Agar Suez Canal Aur Strait of Hormuz 60 Din Ek Saath Band Ho Jayein Toh Bharat Mein Kya Mehnga Hoga?",
+        "category": "geopolitics",
+        "title": "2 Sea Routes Block Ho Jayein?",
+        "line1": "IF SUEZ & HORMUZ",
+        "line2": "SHUT FOR 60 DAYS? 🚢",
+        "hooks": [
+            "Agar aaj duniya ki do sabse chhoti samundari galiyan 60 din band ho jayein, toh aapki rasoi ka budget kaise double hoga?",
+        ],
+        "worlds": [
+            "World 1: Jammed Red Sea Bottleneck Aerial Satellite View (teal sea & crimson lines)",
+            "World 2: Indian Kitchen Spice Jar, Cooking Oil Shelf & Rising Price Tag (amber alarm glow)",
+        ],
+        "tam_score": 81,
+        "novelty_angle": "Chokepoint economics connecting Cape of Good Hope detour directly to cooking oil & fertilizer",
+    },
+    {
+        "topic": "Agar Aapke Ghar Ki Bijli Aur Battery Ek Hafte Ke Liye Poori Duniya Mein Zero Ho Jaye?",
+        "category": "technology",
+        "title": "Duniya 7 Din Bina Bijli?",
+        "line1": "IF ALL ELECTRICITY",
+        "line2": "DIED FOR 7 DAYS? 🔋",
+        "hooks": [
+            "Agar kal shaam 6 baje duniya ki har battery aur power plant ek saath band ho jaye, toh teesre din paani kahan se aayega?",
+        ],
+        "worlds": [
+            "World 1: Darkened Metropolitan Skyline With Glowing Candle Windows (deep midnight navy)",
+            "World 2: Dry High-Rise Water Tap & Silent Electric Pump Room (dusty grey urgency)",
+        ],
+        "tam_score": 90,
+        "novelty_angle": "Day-3 hidden crisis isn't light — electric water pumps stop filling overhead city tanks",
+    },
+    {
+        "topic": "Agar Duniya Mein Sabko Pata Chal Jaye Ki Woh Exact Kis Din Marega?",
+        "category": "science_space",
+        "title": "Apni Death Date Pata Ho Toh?",
+        "line1": "IF EVERYONE KNEW",
+        "line2": "THEIR EXACT DATE? ⏳",
+        "hooks": [
+            "Agar aapke phone par aaj ek countdown aa jaye jo aapka aakhiri din bataye, toh banks aur insurance ka kya hoga?",
+        ],
+        "worlds": [
+            "World 1: Glowing Countdown Timer Reflection On Office Commuter Glasses (moody teal)",
+            "World 2: Panicked Bank Loan Counter Refusing 30-Year Mortgages (dramatic red-amber contrast)",
+        ],
+        "tam_score": 87,
+        "novelty_angle": "Avoids preachy philosophy — tracks cold credit-market, insurance & retirement system collapse",
+    },
+    {
+        "topic": "Agar Antarctica Ki Saari Barf Ek Hafte Mein Pighal Jaye Toh Bharat Ka Kaunsa Shehar Sabse Pehle Doobega?",
+        "category": "earth_nature",
+        "title": "Antarctica Pighle Toh India?",
+        "line1": "IF ANTARCTICA MELTED",
+        "line2": "ALL AT ONCE? 🧊",
+        "hooks": [
+            "Agar Antarctica ki 3 kilometer moti barf pighal jaye, toh samundar kitna oopar uthega aur Bharat ka map kaise badlega?",
+        ],
+        "worlds": [
+            "World 1: Giant Glaciers Crashing Into Ocean Under Bright Polar Sun (icy sapphire)",
+            "World 2: 60-Meter Rising Coastline Map Showing Submerged Mumbai & Kolkata Ports (slate alarm)",
+        ],
+        "tam_score": 89,
+        "novelty_angle": "Concrete 58–60m sea-level geometry redrawing Indian port infrastructure",
+    },
+    {
+        "topic": "Agar 1947 Mein Railways Aur Telegraph Network Kabhi Bana Hi Na Hota Toh Bharat Kaisa Hota?",
+        "category": "history",
+        "title": "India Mein Railways Na Hoti Toh?",
+        "line1": "WHAT IF INDIA HAD",
+        "line2": "NO RAILWAYS? 🚂",
+        "hooks": [
+            "Agar 1853 mein Bharat mein pehli train kabhi chali hi na hoti, toh aaj Delhi se Mumbai pahunchne mein kitne din lagte?",
+        ],
+        "worlds": [
+            "World 1: 1853 Coastal Pier Without Iron Tracks & Horse Carriages (warm sepia illustration)",
+            "World 2: Alternate 2026 Hyper-Highway Express Grid & Dense Cargo Canals (crisp daylight)",
+        ],
+        "tam_score": 78,
+        "novelty_angle": "Explores how bullock/river corridors vs early highway-aviation growth might have evolved",
+    },
+    {
+        "topic": "Agar Kal Se Har Gaadi Aur Bike Ki Top Speed Sirf 20 km/h Lock Ho Jaye Toh?",
+        "category": "economy",
+        "title": "Top Speed 20 km/h Lock Ho Jaye?",
+        "line1": "IF MAX SPEED LOCKED",
+        "line2": "AT 20 KM/H? 🚗",
+        "hooks": [
+            "Agar kal se duniya ki har car, train aur truck ki speed 20 km/h par lock ho jaye, toh pehle din kitni zindagiyan bachengi — aur kitni rukengi?",
+        ],
+        "worlds": [
+            "World 1: Bumper-to-Bumper Snail-Pace Expressway Under Hot Sun (muted ochre)",
+            "World 2: Spoiled Fruit Truck Stalled Hours Outside City Gate (urgent twilight contrast)",
+        ],
+        "tam_score": 77,
+        "novelty_angle": "Accidents drop 90%, yet emergency ambulances & perishable milk/veggie supply fails",
+    },
+    {
+        "topic": "Agar Insaanon Ke Paas Aaj Se Sirf 1,000 Shabd Bolne Ki Daily Limit Ho Jaye Toh?",
+        "category": "technology",
+        "title": "Roz Sirf 1000 Shabd Ki Limit?",
+        "line1": "IF YOU ONLY HAD",
+        "line2": "1,000 WORDS A DAY? 🗣️",
+        "hooks": [
+            "Agar aaj se har insaan ko din mein sirf 1,000 shabd bolne ka quota mile, toh kaunsi jobs ek din mein band hongi?",
+        ],
+        "worlds": [
+            "World 1: Neon Word-Counter Wristband Blinking '12 LEFT' In Meeting Room (crisp comic contrast)",
+            "World 2: Quiet Bustling Sign-Language & Text-Only Courtroom Bench (cool editorial slate)",
+        ],
+        "tam_score": 80,
+        "novelty_angle": "Voice-word economy replacing calls, sales pitches & podcasts with micro-text treaties",
+    },
+    {
+        "topic": "Agar Prithvi Par Din 24 Ghante Ki Jagah Sirf 6 Ghante Ka Ho Jaye Toh Kya Badlega?",
+        "category": "science_space",
+        "title": "Din Sirf 6 Ghante Ka Ho Jaye?",
+        "line1": "IF EARTH SPUN 4X",
+        "line2": "FASTER TODAY? 🌪️",
+        "hooks": [
+            "Agar Prithvi aaj apni speed se 4 guna tez ghoomne lage aur din sirf 6 ghante ka ho jaye, toh hawaon ki raftaar kya hogi?",
+        ],
+        "worlds": [
+            "World 1: Sun Racing Across Sky At 4x Blur Over Indian Rooftop (vibrant golden horizon)",
+            "World 2: Permanent Equatorial Super-Hurricanes Whipping Coastal Cities (storm indigo)",
+        ],
+        "tam_score": 82,
+        "novelty_angle": "Fast day-night cycle seems fun until Coriolis super-cyclones flatten the equator",
     },
 ]
 
@@ -654,7 +878,7 @@ def _past_overlap_ratio(candidate_text: str, past_history: dict) -> tuple[float,
 
 
 def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> dict:
-    """Score one What-If topic candidate across 5 research-backed viral dimensions (0-100)."""
+    """Calibrated 5-pillar topic scorer (0-100) avoiding false score inflation across candidate lists."""
     topic = str(candidate.get("topic", "")).strip()
     hooks = [h for h in (candidate.get("hooks") or [topic]) if h and h.strip()]
     title = str(candidate.get("title") or topic[:40]).strip()
@@ -666,48 +890,54 @@ def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> 
     pkg = lint_packaging(title, header_text=header_full)
     toks = _extract_tokens(f"{topic} {' '.join(hooks)}")
 
-    # 1. Counterfactual Curiosity & Info Gap (Loewenstein + Roese)
-    c_hits = len(CURIOSITY_RE.findall(f"{topic} {hooks[0]}"))
-    n_nums = len(CONCRETE_RE.findall(f"{topic} {hooks[0]}"))
-    curiosity_score = min(100, max(35, round(best_hook_res["verdict"] * 0.65 + c_hits * 12 + (12 if n_nums else 0))))
+    # 1. Counterfactual Curiosity & Info Gap (Loewenstein + Roese) — calibrated curve (avoid 100 saturation)
+    c_hits = min(3, len(CURIOSITY_RE.findall(f"{topic} {hooks[0]}")))
+    n_nums = min(2, len(CONCRETE_RE.findall(f"{topic} {hooks[0]}")))
+    curiosity_score = min(95, max(28, round(best_hook_res["verdict"] * 0.56 + 22 + c_hits * 7 + n_nums * 6)))
 
     # 2. STEPPS Arousal + Mosseri DM Sends-per-Reach Shareability
-    arousal_hits = sum(1 for t in toks if t in _AROUSAL_SHARE_WORDS)
-    you_hits = len(YOU_RE.findall(f"{topic} {' '.join(hooks)}"))
-    stake_hits = len(STAKE_RE.findall(f"{topic} {' '.join(hooks)}"))
-    share_score = min(100, max(35, 42 + arousal_hits * 13 + min(24, you_hits * 10) + min(20, stake_hits * 10)))
+    arousal_hits = min(3, sum(1 for t in set(toks) if t in _AROUSAL_SHARE_WORDS))
+    you_hits = min(2, len(YOU_RE.findall(f"{topic} {' '.join(hooks)}")))
+    stake_hits = min(2, len(STAKE_RE.findall(f"{topic} {' '.join(hooks)}")))
+    share_score = min(94, max(30, 38 + arousal_hits * 11 + you_hits * 9 + stake_hits * 8))
 
     # 3. Total Addressable Market (Paddy Galloway TAM)
-    tam_hits = sum(1 for t in toks if t in _TAM_HIGH_WORDS)
-    base_tam = int(candidate.get("tam_score", 72))
-    tam_score = min(100, max(40, round(base_tam * 0.72 + min(28, tam_hits * 9))))
+    tam_hits = min(3, sum(1 for t in set(toks) if t in _TAM_HIGH_WORDS))
+    base_tam = int(candidate.get("tam_score", 68))
+    tam_score = min(95, max(32, round(base_tam * 0.78 + tam_hits * 7)))
 
     # 4. Trend Velocity + Evergreen Shelf-Life
     lane = str(candidate.get("lane", "EVERGREEN"))
     traffic = int(candidate.get("source_traffic", 0) or 0)
     if lane == "TREND_HYBRID":
-        velocity_score = min(100, 82 + (14 if traffic >= 20000 else (8 if traffic >= 2000 else 4)))
+        velocity_score = min(95, 76 + (12 if traffic >= 50000 else (8 if traffic >= 10000 else 4)))
     elif lane == "OUTLIER":
-        velocity_score = 90
+        velocity_score = 86
     else:
-        velocity_score = 84
+        # Differentiate timeless evergreen shelf-life slightly by novelty angle richness
+        has_micro_angle = bool(candidate.get("novelty_angle")) and len(str(candidate.get("novelty_angle", ""))) >= 35
+        velocity_score = 80 if has_micro_angle else 68
 
     # 5. @SochWhatIf Niche Lock + Anti-Cannibalization + YPP Ad Safety
-    safety_score = 96
+    safety_score = 92
     issues = []
     if not _is_safe_whatif_entity(f"{topic} {title}"):
         safety_score = 10
         issues.append("Violates @SochWhatIf Niche Lock or YPP Sensitive Events safety.")
-    if pkg["score"] < 70:
-        safety_score -= 14
-        issues.extend(pkg.get("issues", []))
+    if pkg["score"] < 85:
+        safety_score -= max(6, round((85 - pkg["score"]) * 0.45))
+        for p_iss in pkg.get("issues", []):
+            issues.append(p_iss["message"] if isinstance(p_iss, dict) else str(p_iss))
 
     overlap_ratio, overlap_summary = _past_overlap_ratio(f"{topic} {title}", past_history or {})
     if overlap_ratio >= 0.45:
         safety_score -= 48
         issues.append(f"Overlaps prior channel video ({overlap_ratio:.0%}): {overlap_summary}")
+    elif overlap_ratio >= 0.28:
+        safety_score -= 16
+        issues.append(f"Partial overlap with prior channel video ({overlap_ratio:.0%}): {overlap_summary}")
 
-    safety_score = max(0, min(100, safety_score))
+    safety_score = max(0, min(96, safety_score))
 
     dims = {
         "CURIOSITY_GAP": curiosity_score,
@@ -720,6 +950,8 @@ def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> 
     viral_score = round(0.65 * (sum(vals) / len(vals)) + 0.35 * min(vals))
     if not _is_safe_whatif_entity(f"{topic} {title}"):
         viral_score = min(viral_score, 20)
+
+    tier = "S_TIER" if viral_score >= 85 else ("A_TIER" if viral_score >= 74 else ("B_TIER" if viral_score >= 60 else "WEAK"))
 
     return {
         "topic": topic,
@@ -737,8 +969,84 @@ def score_topic_candidate(candidate: dict, past_history: dict | None = None) -> 
         "past_overlap_ratio": overlap_ratio,
         "dimensions": dims,
         "viral_score": viral_score,
+        "tier": tier,
         "issues": list(dict.fromkeys(issues)),
     }
+
+
+def _evaluate_explicit_user_topic(raw_topic: str, past_history: dict) -> dict:
+    """Package and honestly score an explicit topic provided by the user without replacing it."""
+    clean = raw_topic.strip()
+    converted = _trend_to_whatif_candidate({"source": "user_topic", "query": clean, "traffic_num": 0})
+    if converted:
+        converted["lane"] = "USER_TOPIC"
+        converted["source_signal"] = "user_prompt"
+        converted["novelty_angle"] = f"User-selected premise evaluated for hook strength, TAM, and YPP safety."
+        return score_topic_candidate(converted, past_history=past_history)
+
+    short_t = _clean_short_entity(clean, max_len=36)
+    title = (short_t + "?") if (len(short_t) < 39 and not short_t.endswith(("?", "!", "."))) else short_t[:40]
+    upper_w = _clean_short_entity(clean, max_len=16).upper()
+    cand = {
+        "topic": clean if clean.endswith(("?", "!")) else f"{clean}?",
+        "category": "science_space",
+        "lane": "USER_TOPIC",
+        "title": title,
+        "line1": "WHAT IF",
+        "line2": f"{upper_w}?" if upper_w else "THIS HAPPENS?",
+        "hooks": [clean],
+        "worlds": [
+            f"World 1: Immediate Everyday Reality Of '{short_t}' (bright crisp comic scene)",
+            f"World 2: Second-Order Global Domino Fallout After '{short_t}' (dramatic contrast lighting)",
+        ],
+        "source_signal": "user_prompt",
+        "tam_score": 76,
+        "novelty_angle": "User-chosen premise evaluated cleanly for hook/packaging/safety.",
+    }
+    return score_topic_candidate(cand, past_history=past_history)
+
+
+def _mmr_select_diverse(scored: list[dict], limit_n: int, mode: str) -> list[dict]:
+    """Select top-N topics using Maximal Marginal Relevance (MMR) to prevent homogeneous lists."""
+    if not scored:
+        return []
+    if len(scored) <= limit_n:
+        return scored
+
+    selected: list[dict] = []
+    remaining = list(scored)
+
+    if mode == "auto" and limit_n >= 3:
+        for lane_pref in ("TREND_HYBRID", "OUTLIER", "EVERGREEN"):
+            idx = next((i for i, r in enumerate(remaining) if r["lane"] == lane_pref and r["viral_score"] >= 58), None)
+            if idx is not None and len(selected) < limit_n:
+                selected.append(remaining.pop(idx))
+
+    while remaining and len(selected) < limit_n:
+        if not selected:
+            selected.append(remaining.pop(0))
+            continue
+        best_idx = 0
+        best_mmr = -1e9
+        for i, cand in enumerate(remaining):
+            c_toks = {t for t in _extract_tokens(f"{cand['topic']} {cand['title']}") if len(t) >= 4}
+            max_sim = 0.0
+            same_cat_pen = 0.0
+            for prev in selected:
+                p_toks = {t for t in _extract_tokens(f"{prev['topic']} {prev['title']}") if len(t) >= 4}
+                if c_toks and p_toks:
+                    sim = len(c_toks & p_toks) / max(1, len(c_toks | p_toks))
+                    max_sim = max(max_sim, sim)
+                if prev.get("category") == cand.get("category"):
+                    same_cat_pen += 2.5
+            mmr = (0.72 * cand["viral_score"]) - (0.28 * (max_sim * 100.0)) - min(10.0, same_cat_pen)
+            if mmr > best_mmr:
+                best_mmr = mmr
+                best_idx = i
+        selected.append(remaining.pop(best_idx))
+
+    selected.sort(key=lambda r: (-r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
+    return selected
 
 
 def discover_topics(
@@ -750,9 +1058,29 @@ def discover_topics(
     include_live_trends: bool = True,
     seed_trends: list[dict] | None = None,
     seed_keywords: list[str] | None = None,
+    topic: str | None = None,
 ) -> dict:
-    """Autonomously discover, filter, score, and rank What-If topics for Shorts & Reels."""
+    """Autonomously discover, filter, MMR-diversify, and score What-If topics (supports explicit user topic or 10-20 list suggestions)."""
     past_history = _scan_past_projects(projects_dir)
+
+    if topic and topic.strip():
+        evaluated = _evaluate_explicit_user_topic(topic, past_history)
+        return {
+            "mode": "user_provided",
+            "geo": geo.upper(),
+            "past_projects_scanned": past_history["past_count"],
+            "candidate_pool_size": 1,
+            "recommended_lane": evaluated["lane"],
+            "selected_topic": evaluated,
+            "candidates": [evaluated],
+            "lane_distribution": {"USER_TOPIC": 1},
+            "live_signals_summary": {"skipped_because_user_supplied_topic": True},
+            "next_step_autopilot": [
+                "1. User supplied exact topic — keep it locked and run shortvideo_score_hooks + shortvideo_lint_packaging.",
+                "2. Write 32-45s (95-135w) script and verify via shortvideo_fact_check_script (Check->Fix->Re-Check loop until APPROVED_FINAL).",
+                "3. Synthesize Sonic-3 storytelling voice via shortvideo_generate_voice -> plan -> Flow -> validate -> audit -> render.",
+            ],
+        }
     candidates: list[dict] = []
     live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "outliers": []}
 
@@ -826,25 +1154,8 @@ def discover_topics(
             scored.append(res)
 
     scored.sort(key=lambda r: (-r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
-    limit_n = max(1, int(count))
-    if mode == "auto" and limit_n >= 3:
-        top_n: list[dict] = []
-        used_titles: set[str] = set()
-        # Surface strongest candidate from each available lane (>=60 viral_score) for balanced portfolio discovery
-        for lane_pref in ("TREND_HYBRID", "OUTLIER", "EVERGREEN"):
-            match = next((r for r in scored if r["lane"] == lane_pref and r["viral_score"] >= 60 and r["title"] not in used_titles), None)
-            if match and len(top_n) < limit_n:
-                top_n.append(match)
-                used_titles.add(match["title"])
-        for r in scored:
-            if len(top_n) >= limit_n:
-                break
-            if r["title"] not in used_titles:
-                top_n.append(r)
-                used_titles.add(r["title"])
-        top_n.sort(key=lambda r: (-r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
-    else:
-        top_n = scored[:limit_n]
+    limit_n = max(1, min(25, int(count)))
+    top_n = _mmr_select_diverse(scored, limit_n, mode)
     winner = top_n[0] if top_n else None
 
     lane_counts = {"TREND_HYBRID": 0, "EVERGREEN": 0, "OUTLIER": 0}

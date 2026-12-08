@@ -15,11 +15,12 @@ from .audio import (
 )
 from .diversity import audit_channel_compliance
 from .flow_bridge import load_plan_dict, prepare_flow_job, sync_flow_media
+from .factcheck import audit_script_loop
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from .renderer import build_video, validate_project
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
 from .topics import discover_topics
-from .voice import generate_cartesia_voiceover
+from .voice import format_storytelling_script, generate_cartesia_voiceover
 from .watermark import batch_clean_watermarks
 
 
@@ -121,7 +122,17 @@ def main():
     p_top.add_argument("--count", type=int, default=5)
     p_top.add_argument("--projects-dir", default=None, help="Optional folder of prior *_project dirs to avoid repeats")
     p_top.add_argument("--outliers-json", default=None, help="Optional collected competitor videos JSON")
+    p_top.add_argument("--topic", default=None, help="Optional explicit user topic to evaluate instead of auto-discovering")
     p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local Evergreen/Outlier bank only")
+
+    p_fc = sub.add_parser("fact-check", help="Run FActScore/CRITIC atomic claim audit + authoritative web lookup + self-correction loop gate")
+    p_fc.add_argument("--script", required=True, help="Script file path or inline script text")
+    p_fc.add_argument("--topic", default=None, help="Optional topic premise for cross-check")
+    p_fc.add_argument("--iteration", type=int, default=1)
+    p_fc.add_argument("--max-iterations", type=int, default=4)
+    p_fc.add_argument("--wpm", type=float, default=170.0)
+    p_fc.add_argument("--closing", default=None)
+    p_fc.add_argument("--offline", action="store_true")
 
     p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
     p_pkg.add_argument("--title", required=True)
@@ -154,8 +165,14 @@ def main():
     p_voi.add_argument("--voice-id", default=None, help="Cartesia voice UUID (defaults to Hindi Rohan)")
     p_voi.add_argument("--language", default="hi")
     p_voi.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
-    p_voi.add_argument("--model-id", default="sonic-2")
+    p_voi.add_argument("--model-id", default="sonic-3")
+    p_voi.add_argument("--no-continuous", action="store_true", help="Use phrase-by-phrase synthesis instead of continuous full-context prosody")
     p_voi.add_argument("--api-key", default=None, help="Cartesia API key (or set CARTESIA_API_KEY env var)")
+
+    p_vf = sub.add_parser("voice-format", help="Preview Sonic-3 expressive SSML storytelling markup (<emotion>, <break>) for a script")
+    p_vf.add_argument("--script", required=True, help="Script file path or inline text")
+    p_vf.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
+    p_vf.add_argument("--model-id", default="sonic-3")
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
@@ -321,6 +338,19 @@ def main():
             projects_dir=Path(args.projects_dir).resolve() if args.projects_dir else None,
             outliers_path=Path(args.outliers_json).resolve() if args.outliers_json else None,
             include_live_trends=not args.offline,
+            topic=args.topic,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "fact-check":
+        raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+        res = audit_script_loop(
+            raw_script,
+            topic=args.topic,
+            iteration=args.iteration,
+            max_iterations=args.max_iterations,
+            wpm=args.wpm,
+            closing_line=args.closing,
+            include_web_research=not args.offline,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "package":
@@ -360,8 +390,12 @@ def main():
             style=args.style,
             model_id=args.model_id,
             out_phrases_json=Path(args.out_phrases) if args.out_phrases else None,
+            continuous=not args.no_continuous,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "voice-format":
+        raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+        print(json.dumps(format_storytelling_script(raw_script, style=args.style, model_id=args.model_id), indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}

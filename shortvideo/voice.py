@@ -15,13 +15,128 @@ CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
 CARTESIA_VERSION = "2025-04-16"
 DEFAULT_ROHAN_VOICE_ID = "e07c00bc-4134-4eae-9ea4-1a55fb45746b"
 
+# Cartesia Sonic-3 officially documented emotion & generation_config defaults
 VOICE_STYLE_PRESETS = {
-    "storyteller": {"speed": "normal", "emotion": ["curiosity:medium"], "recommended_fx": "warm_story"},
-    "urgent": {"speed": "fast", "emotion": ["surprise:high", "curiosity:high"], "recommended_fx": "clarity"},
-    "mysterious": {"speed": "slow", "emotion": ["curiosity:high"], "recommended_fx": "broadcast"},
-    "dramatic": {"speed": "normal", "emotion": ["anger:low", "curiosity:high"], "recommended_fx": "broadcast"},
-    "documentary": {"speed": "normal", "emotion": [], "recommended_fx": "clarity"},
+    "storyteller": {
+        "speed": "normal",
+        "speed_ratio": 1.0,
+        "emotion": ["curiosity:medium"],
+        "sonic3_emotion": "curious",
+        "recommended_fx": "warm_story",
+    },
+    "urgent": {
+        "speed": "fast",
+        "speed_ratio": 1.08,
+        "emotion": ["surprise:high", "curiosity:high"],
+        "sonic3_emotion": "excited",
+        "recommended_fx": "clarity",
+    },
+    "mysterious": {
+        "speed": "slow",
+        "speed_ratio": 0.94,
+        "emotion": ["curiosity:high"],
+        "sonic3_emotion": "mysterious",
+        "recommended_fx": "broadcast",
+    },
+    "dramatic": {
+        "speed": "normal",
+        "speed_ratio": 0.98,
+        "emotion": ["anger:low", "curiosity:high"],
+        "sonic3_emotion": "determined",
+        "recommended_fx": "broadcast",
+    },
+    "documentary": {
+        "speed": "normal",
+        "speed_ratio": 1.0,
+        "emotion": [],
+        "sonic3_emotion": "confident",
+        "recommended_fx": "clarity",
+    },
 }
+
+import re
+
+_REHOOK_CUE_RE = re.compile(
+    r"\b(?:lekin|par|magar|asli|tabhi|suddenly|however|but|actually|twist|sach toh)\b",
+    re.I,
+)
+_ALARM_CUE_RE = re.compile(
+    r"\b(?:tabah|crash|flood|band|doob|khaali|khatam|collapse|danger|emergency|alert|freeze|explode)\b",
+    re.I,
+)
+
+
+def clean_manual_punctuation(text: str) -> str:
+    """Strip hacky repeated commas while keeping natural punctuation (periods, ?, !, —, ...) intact."""
+    t = re.sub(r"\s*,\s*,+", ", ", text.strip())
+    t = re.sub(r"\s+([,.?!।])", r"\1", t)
+    t = re.sub(r"\s{2,}", " ", t)
+    return t.strip()
+
+
+def format_storytelling_script(
+    script_text: str,
+    style: str = "storyteller",
+    model_id: str = "sonic-3",
+) -> dict:
+    """Format narration with Cartesia Sonic-3 official inline SSML (<emotion>, <break>, <speed>) and natural pauses."""
+    raw_phrases = split_script_into_phrases(script_text)
+    cleaned_phrases = [clean_manual_punctuation(p) for p in raw_phrases if clean_manual_punctuation(p)]
+    if not cleaned_phrases:
+        return {"phrases": [], "annotated_phrases": [], "continuous_transcript": "", "uses_ssml": False}
+
+    style_key = style.strip().lower()
+    cfg = VOICE_STYLE_PRESETS.get(style_key, VOICE_STYLE_PRESETS["storyteller"])
+    base_emo = cfg["sonic3_emotion"]
+    uses_ssml = str(model_id).startswith("sonic-3")
+
+    if not uses_ssml:
+        return {
+            "phrases": cleaned_phrases,
+            "annotated_phrases": cleaned_phrases,
+            "continuous_transcript": " ".join(cleaned_phrases),
+            "uses_ssml": False,
+        }
+
+    annotated: list[str] = []
+    n = len(cleaned_phrases)
+    for idx, ph in enumerate(cleaned_phrases):
+        # Respect pre-authored SSML if caller already embedded tags
+        if "<emotion" in ph or "<break" in ph:
+            annotated.append(ph)
+            continue
+
+        # Ensure clean terminal punctuation per Cartesia docs (mandatory for natural intonation)
+        if ph[-1] not in ".?!।—":
+            ph_punct = ph + "."
+        else:
+            ph_punct = ph
+
+        if idx == 0:
+            emo = base_emo
+            prefix = f'<emotion value="{emo}"/> '
+        elif idx == n - 1:
+            emo = "contemplative" if style_key in ("storyteller", "mysterious", "documentary") else "determined"
+            prefix = f'<break time="260ms"/><emotion value="{emo}"/><speed ratio="0.96"/> '
+        elif _REHOOK_CUE_RE.search(ph_punct):
+            emo = "alarmed" if _ALARM_CUE_RE.search(ph_punct) else "amazed"
+            prefix = f'<break time="280ms"/><emotion value="{emo}"/> '
+        elif _ALARM_CUE_RE.search(ph_punct):
+            prefix = '<emotion value="anxious"/> '
+        elif ph_punct.endswith("?"):
+            prefix = '<emotion value="curious"/> '
+        else:
+            prefix = ""
+
+        suffix = ' <break time="300ms"/>' if (ph_punct.endswith("?") and idx < n - 1) else ""
+        annotated.append(f"{prefix}{ph_punct}{suffix}".strip())
+
+    return {
+        "phrases": cleaned_phrases,
+        "annotated_phrases": annotated,
+        "continuous_transcript": " ".join(annotated),
+        "uses_ssml": True,
+    }
 
 
 def _pause_seconds_for_phrase(text: str) -> float:
@@ -171,11 +286,56 @@ def parse_cartesia_sse_events(sse_lines: list[str]) -> tuple[bytes, list[dict]]:
             starts = wt.get("start") or []
             ends = wt.get("end") or []
             for w, s, e in zip(words, starts, ends):
-                rel_words.append({"word": str(w), "start": float(s), "end": float(e)})
+                w_str = str(w).strip()
+                # Skip SSML tags if any model emits markup in timestamp tokens
+                if not w_str or (w_str.startswith("<") and w_str.endswith(">")):
+                    continue
+                rel_words.append({"word": w_str, "start": float(s), "end": float(e)})
         elif ev_type == "done":
             break
 
     return b"".join(pcm_chunks), rel_words
+
+
+def _build_cartesia_payload(
+    transcript: str,
+    voice_id: str,
+    language: str,
+    style_cfg: dict,
+    model_id: str,
+    sample_rate: int,
+    container: str,
+    add_timestamps: bool,
+) -> dict:
+    """Build Cartesia payload using Sonic-3 generation_config or legacy Sonic-2 experimental controls."""
+    is_sonic3 = str(model_id).startswith("sonic-3")
+    voice_obj: dict = {"mode": "id", "id": voice_id}
+    if not is_sonic3:
+        voice_obj["__experimental_controls"] = {
+            "speed": style_cfg["speed"],
+            "emotion": style_cfg["emotion"],
+        }
+    payload: dict = {
+        "model_id": model_id,
+        "transcript": transcript,
+        "voice": voice_obj,
+        "output_format": {
+            "container": container,
+            "encoding": "pcm_s16le",
+            "sample_rate": sample_rate,
+        },
+        "language": language,
+    }
+    if is_sonic3:
+        payload["generation_config"] = {
+            "speed": float(style_cfg.get("speed_ratio", 1.0)),
+            "volume": 1.0,
+            "emotion": style_cfg.get("sonic3_emotion", "curious"),
+        }
+    if add_timestamps:
+        payload["add_timestamps"] = True
+        payload["use_normalized_timestamps"] = True
+    return payload
 
 
 def _synthesize_phrase_sse(
@@ -188,25 +348,9 @@ def _synthesize_phrase_sse(
     sample_rate: int,
 ) -> tuple[bytes, list[dict]]:
     """Request Cartesia /tts/sse with add_timestamps=True for sample-exact audio + word timestamps."""
-    voice_obj: dict = {"mode": "id", "id": voice_id}
-    if not str(model_id).startswith("sonic-3"):
-        voice_obj["__experimental_controls"] = {
-            "speed": style_cfg["speed"],
-            "emotion": style_cfg["emotion"],
-        }
-    payload: dict = {
-        "model_id": model_id,
-        "transcript": transcript,
-        "voice": voice_obj,
-        "output_format": {
-            "container": "raw",
-            "encoding": "pcm_s16le",
-            "sample_rate": sample_rate,
-        },
-        "language": language,
-        "add_timestamps": True,
-        "use_normalized_timestamps": True,
-    }
+    payload = _build_cartesia_payload(
+        transcript, voice_id, language, style_cfg, model_id, sample_rate, container="raw", add_timestamps=True
+    )
     req = urllib.request.Request(
         CARTESIA_SSE_ENDPOINT,
         data=json.dumps(payload).encode("utf-8"),
@@ -218,7 +362,7 @@ def _synthesize_phrase_sse(
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=45) as resp:
+    with urllib.request.urlopen(req, timeout=60) as resp:
         raw_text = resp.read().decode("utf-8", "replace")
     return parse_cartesia_sse_events(raw_text.splitlines())
 
@@ -233,24 +377,9 @@ def _synthesize_phrase_bytes(
     sample_rate: int,
 ) -> tuple[int, bytes]:
     """Fallback Cartesia /tts/bytes endpoint returning sample rate and mono PCM audio."""
-    payload = {
-        "model_id": model_id,
-        "transcript": transcript,
-        "voice": {
-            "mode": "id",
-            "id": voice_id,
-            "__experimental_controls": {
-                "speed": style_cfg["speed"],
-                "emotion": style_cfg["emotion"],
-            },
-        },
-        "output_format": {
-            "container": "wav",
-            "encoding": "pcm_s16le",
-            "sample_rate": sample_rate,
-        },
-        "language": language,
-    }
+    payload = _build_cartesia_payload(
+        transcript, voice_id, language, style_cfg, model_id, sample_rate, container="wav", add_timestamps=False
+    )
     req = urllib.request.Request(
         CARTESIA_BYTES_ENDPOINT,
         data=json.dumps(payload).encode("utf-8"),
@@ -265,6 +394,59 @@ def _synthesize_phrase_bytes(
         return _read_wav_pcm(resp.read())
 
 
+def _map_continuous_stream_to_phrases(
+    plain_phrases: list[str],
+    stream_words: list[dict],
+    total_dur: float,
+) -> tuple[list[dict], bool]:
+    """Align full-context Cartesia SSE word_timestamps sequentially back onto clean display phrases."""
+    tokens_per_phrase = [[w for w in p.split() if w.strip()] for p in plain_phrases]
+    total_display = sum(len(tp) for tp in tokens_per_phrase)
+    if not stream_words:
+        return [], False
+
+    out: list[dict] = []
+    if len(stream_words) == total_display:
+        w_cursor = 0
+        for idx, (ph_text, ph_toks) in enumerate(zip(plain_phrases, tokens_per_phrase), start=1):
+            slice_w = stream_words[w_cursor : w_cursor + len(ph_toks)]
+            w_cursor += len(ph_toks)
+            mapped = [
+                {
+                    "word": tok,
+                    "start": round(max(0.0, float(wo["start"])), 3),
+                    "end": round(max(float(wo["start"]) + 0.03, float(wo["end"])), 3),
+                }
+                for tok, wo in zip(ph_toks, slice_w)
+            ]
+            p_start = mapped[0]["start"] if mapped else round(total_dur * ((idx - 1) / max(1, len(plain_phrases))), 3)
+            p_end = mapped[-1]["end"] if mapped else round(total_dur * (idx / max(1, len(plain_phrases))), 3)
+            out.append({"index": idx, "start": p_start, "end": p_end, "text": ph_text, "words": mapped})
+        return out, True
+
+    # Proportional distribution across normalized words when TTS splits/merges digits
+    cursor = 0
+    for idx, (ph_text, ph_toks) in enumerate(zip(plain_phrases, tokens_per_phrase), start=1):
+        share = max(1, round((len(ph_toks) / max(1, total_display)) * len(stream_words)))
+        if idx == len(plain_phrases):
+            slice_w = stream_words[cursor:]
+        else:
+            slice_w = stream_words[cursor : cursor + share]
+        cursor += len(slice_w)
+        if slice_w:
+            p_start = round(float(slice_w[0]["start"]), 3)
+            p_end = round(max(p_start + 0.1, float(slice_w[-1]["end"])), 3)
+            mapped = [
+                {"word": str(wo["word"]), "start": round(float(wo["start"]), 3), "end": round(float(wo["end"]), 3)}
+                for wo in slice_w
+            ]
+            out.append({"index": idx, "start": p_start, "end": p_end, "text": ph_text, "words": mapped})
+        else:
+            prev_end = out[-1]["end"] if out else 0.0
+            out.append({"index": idx, "start": prev_end, "end": round(min(total_dur, prev_end + 0.2), 3), "text": ph_text})
+    return out, False
+
+
 def generate_cartesia_voiceover(
     script_text: str,
     out_wav: Path,
@@ -272,48 +454,100 @@ def generate_cartesia_voiceover(
     voice_id: str | None = None,
     language: str = "hi",
     style: str = "storyteller",
-    model_id: str = "sonic-2",
+    model_id: str = "sonic-3",
     out_phrases_json: Path | None = None,
     sample_rate: int = 44100,
+    continuous: bool = True,
+    annotate_storytelling: bool = True,
 ) -> dict:
-    """Synthesize expressive phrase-by-phrase Cartesia narration and write word-level millisecond timestamps."""
+    """Synthesize continuous expressive Sonic-3 narration (with SSML emotion/break guidance) and exact timestamps."""
     token = (api_key or os.environ.get("CARTESIA_API_KEY", "")).strip()
     if not token:
         raise ValueError(
             "Missing Cartesia API key. Pass api_key or set CARTESIA_API_KEY in environment (never hardcode keys in files)."
         )
 
-    phrases = split_script_into_phrases(script_text)
-    if not phrases:
+    fmt = format_storytelling_script(script_text, style=style, model_id=model_id) if annotate_storytelling else {
+        "phrases": [clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)],
+        "annotated_phrases": [clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)],
+        "continuous_transcript": " ".join(clean_manual_punctuation(p) for p in split_script_into_phrases(script_text)),
+        "uses_ssml": False,
+    }
+    plain_phrases = fmt["phrases"]
+    spoken_phrases = fmt["annotated_phrases"]
+    if not plain_phrases:
         raise ValueError("Script text produced no spoken phrases.")
 
     style_cfg = VOICE_STYLE_PRESETS.get(style.strip().lower(), VOICE_STYLE_PRESETS["storyteller"])
     vid = (voice_id or DEFAULT_ROHAN_VOICE_ID).strip()
-
-    chunks: list[tuple] = []
-    detected_sr = sample_rate
-    sse_words_used = 0
-    for ph in phrases:
-        try:
-            pcm, rel_words = _synthesize_phrase_sse(ph, token, vid, language, style_cfg, model_id, detected_sr)
-            if not pcm:
-                raise ValueError("Empty PCM stream from SSE")
-            if rel_words:
-                sse_words_used += len(rel_words)
-            chunks.append((ph, pcm, rel_words))
-        except Exception:
-            sr, pcm = _synthesize_phrase_bytes(ph, token, vid, language, style_cfg, model_id, detected_sr)
-            detected_sr = sr
-            chunks.append((ph, pcm, None))
-
     out_resolved = out_wav.resolve()
-    res = stitch_phrase_wavs(chunks, out_resolved, sample_rate=detected_sr)
-    # Fill any phrase missing SSE word timestamps via on-device 10ms RMS acoustic onset alignment
-    if any("words" not in p for p in res["phrases"]):
-        res["phrases"] = align_words_in_phrases(out_resolved, res["phrases"])
-        word_source = "cartesia_sse+acoustic_fallback" if sse_words_used else "acoustic_rms_aligner"
-    else:
-        word_source = "cartesia_sse_native"
+    out_resolved.parent.mkdir(parents=True, exist_ok=True)
+
+    res: dict | None = None
+    word_source = "cartesia_sse_native"
+    prosody_mode = "continuous_full_context"
+
+    # Preferred path: single continuous context request so breathing, arc & emotion shifts stay natural
+    if continuous and len(plain_phrases) >= 1:
+        try:
+            pcm, stream_words = _synthesize_phrase_sse(
+                fmt["continuous_transcript"], token, vid, language, style_cfg, model_id, sample_rate
+            )
+            if pcm:
+                even_len = len(pcm) - (len(pcm) % 2)
+                pcm_clean = pcm[:even_len]
+                dur = round((even_len // 2) / float(sample_rate), 3)
+                with wave.open(str(out_resolved), "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(sample_rate)
+                    wf.writeframes(pcm_clean)
+                mapped_phrases, exact = _map_continuous_stream_to_phrases(plain_phrases, stream_words, dur)
+                if not mapped_phrases or any("words" not in p for p in mapped_phrases):
+                    mapped_phrases = align_words_in_phrases(
+                        out_resolved,
+                        mapped_phrases
+                        or [
+                            {"index": i + 1, "start": round(dur * (i / len(plain_phrases)), 3), "end": round(dur * ((i + 1) / len(plain_phrases)), 3), "text": t}
+                            for i, t in enumerate(plain_phrases)
+                        ],
+                    )
+                    word_source = "continuous_sse+acoustic_fallback" if stream_words else "continuous_acoustic_rms"
+                elif not exact:
+                    word_source = "cartesia_sse_normalized_continuous"
+                res = {
+                    "audio_path": str(out_resolved),
+                    "sample_rate": sample_rate,
+                    "duration": dur,
+                    "phrase_count": len(mapped_phrases),
+                    "phrases": mapped_phrases,
+                }
+        except Exception:
+            res = None
+
+    # Fallback path: phrase-by-phrase synthesis + punctuation pause stitching
+    if res is None:
+        prosody_mode = "phrase_stitched_fallback"
+        chunks: list[tuple] = []
+        detected_sr = sample_rate
+        sse_words_used = 0
+        for plain_ph, spoken_ph in zip(plain_phrases, spoken_phrases):
+            try:
+                pcm, rel_words = _synthesize_phrase_sse(spoken_ph, token, vid, language, style_cfg, model_id, detected_sr)
+                if not pcm:
+                    raise ValueError("Empty PCM stream from SSE")
+                if rel_words:
+                    sse_words_used += len(rel_words)
+                chunks.append((plain_ph, pcm, rel_words))
+            except Exception:
+                sr, pcm = _synthesize_phrase_bytes(spoken_ph, token, vid, language, style_cfg, model_id, detected_sr)
+                detected_sr = sr
+                chunks.append((plain_ph, pcm, None))
+
+        res = stitch_phrase_wavs(chunks, out_resolved, sample_rate=detected_sr)
+        if any("words" not in p for p in res["phrases"]):
+            res["phrases"] = align_words_in_phrases(out_resolved, res["phrases"])
+            word_source = "cartesia_sse+acoustic_fallback" if sse_words_used else "acoustic_rms_aligner"
 
     if out_phrases_json is not None:
         pj = out_phrases_json.resolve()
@@ -321,7 +555,11 @@ def generate_cartesia_voiceover(
         pj.write_text(json.dumps(res["phrases"], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         res["phrases_path"] = str(pj)
 
+    res["model_id"] = model_id
     res["style"] = style
+    res["prosody_mode"] = prosody_mode
+    res["uses_ssml_tags"] = fmt["uses_ssml"]
+    res["annotated_transcript_preview"] = fmt["continuous_transcript"][:420]
     res["word_timestamp_source"] = word_source
     res["recommended_voice_fx"] = style_cfg["recommended_fx"]
     res["commercial_license_note"] = (
