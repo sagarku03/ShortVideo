@@ -22,6 +22,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 - **Zero Artificial Video Effects:** Never apply zoom-in, zoom-out, pan, shake, white flash, or synthetic video overlays. Every `1080x1080` square comic image must be shown **clean, crisp, full-frame, and still**.
 - **100% Unique Sequential Frames (ZERO Image Repetition):** Every single `0.4s – 0.85s` cut MUST display a fresh, never-before-seen artwork (`1 cut = 1 unique scene_NNN.png`). Strictly NEVER reuse, loop, or ping-pong the same image twice anywhere in the timeline (`shortvideo_validate_project` rejects duplicate scenes).
+- **Trigger-Word Millisecond Sync (`-33ms` Perceptual Lead, `>=0.30s` Eye Fixation):** Concrete spoken nouns/cities/numbers/actions (e.g., `"Delhi"`, `"Hyderabad"`, `"Chennai"`, `"5 seconds"`) lock directly onto Cartesia `/tts/sse` word timestamps (or 10ms RMS acoustic energy valleys). Each visual snaps `33ms` ahead of word onset (`V > A` human psychophysics window) with a minimum `0.30s` hold so visuals never wander off-topic or lag behind speech.
 - **Think Like a Film Director First (`0.4s – 0.85s` beats):** A 55–65s video needs **65–100+ unique sequential frames**. Do NOT paste the same central trigger object (`hero_prop`) into every frame or repeat the same room angle. Plan **every domino beat** cleanly!
 - **Zero Hero-Prop Spam (`<= 35%` Cap):** Even if the scenario starts around one object or event, NEVER put that single prop in 70% of frames. Only show it when plot action explicitly requires it (`~20–35%` of frames).
 

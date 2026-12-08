@@ -154,18 +154,21 @@ def test_mcp_stdio(
     assert "monetization_readiness_score" in audit_mcp and audit_mcp["risk_level"] in ("low", "medium", "high")
 
     # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + diversity + voice stitcher
+    from shortvideo.audio import align_words_in_phrases
     from shortvideo.diversity import audit_channel_compliance, choose_varied_presets
     from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
     from shortvideo.renderer import (
         _find_caption_state,
         _parse_ffmpeg_progress_line,
         build_video,
+        build_word_chunks,
         detect_h264_encoder,
         validate_project,
     )
     from shortvideo.sfx import build_voice_fx_filter
-    from shortvideo.templates import build_project_scaffold
-    from shortvideo.voice import stitch_phrase_wavs
+    from shortvideo.templates import build_continuity_plan, build_project_scaffold
+    from shortvideo.triggers import extract_visual_triggers
+    from shortvideo.voice import parse_cartesia_sse_events, stitch_phrase_wavs
     from shortvideo.watermark import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
 
     assert parse_timestamp_filename("00-02.500.png") == 2.5
@@ -184,6 +187,104 @@ def test_mcp_stdio(
     )
     assert v_res["phrase_count"] == 2 and v_res["phrases"][0]["start"] == 0.1
     assert v_res["phrases"][1]["start"] > v_res["phrases"][0]["end"]
+
+    # Cartesia /tts/sse parser check (audio PCM + native word_timestamps)
+    import base64 as _b64
+    _fake_pcm = b"\x01\x00" * 882
+    _sse_lines = [
+        f'data: {json.dumps({"type": "chunk", "data": _b64.b64encode(_fake_pcm).decode("ascii")})}',
+        'data: {"type": "timestamps", "word_timestamps": {"words": ["Delhi", "Hyderabad", "Chennai"], "start": [0.12, 0.78, 1.45], "end": [0.58, 1.28, 1.98]}}',
+        "data: [DONE]",
+    ]
+    sse_pcm, sse_words = parse_cartesia_sse_events(_sse_lines)
+    assert sse_pcm == _fake_pcm and [w["word"] for w in sse_words] == ["Delhi", "Hyderabad", "Chennai"]
+    assert sse_words[1]["start"] == 0.78
+
+    # Acoustic 10ms RMS word aligner test on 3 distinct speech bursts (Delhi, Hyderabad, Chennai)
+    tri_wav = cfg_path.parent / "tri_burst.wav"
+    sr_tri = 16000
+    dur_tri = 2.6
+    bursts = [(0.15, 0.65), (0.95, 1.65), (1.90, 2.45)]
+    with wave.open(str(tri_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr_tri)
+        pcm_tri = bytearray()
+        for ii in range(int(sr_tri * dur_tri)):
+            tt = ii / sr_tri
+            amp = 0.40 if any(b0 <= tt <= b1 for b0, b1 in bursts) else 0.002
+            pcm_tri.extend(struct.pack("<h", int(amp * math.sin(2.0 * math.pi * 240.0 * tt) * 32767)))
+        wf.writeframes(bytes(pcm_tri))
+    aligned_tri = align_words_in_phrases(
+        tri_wav,
+        [{"start": 0.0, "end": 2.6, "text": "Delhi Hyderabad Chennai"}],
+    )
+    w_tri = aligned_tri[0]["words"]
+    assert len(w_tri) == 3
+    assert abs(w_tri[0]["start"] - 0.15) <= 0.12, w_tri
+    assert abs(w_tri[1]["start"] - 0.95) <= 0.25, w_tri
+    assert abs(w_tri[2]["start"] - 1.90) <= 0.25, w_tri
+
+    # Trigger-word detection + millisecond continuity locking (-33ms lead, >=0.30s fixation hold)
+    trig_phrase = {
+        "start": 0.0,
+        "end": 3.8,
+        "text": "Agar oxygen gayab ho jaye, toh Delhi, Hyderabad, Chennai sab doob jayenge",
+        "words": [
+            {"word": "Agar", "start": 0.05, "end": 0.25},
+            {"word": "oxygen", "start": 0.28, "end": 0.72},
+            {"word": "gayab", "start": 0.75, "end": 1.05},
+            {"word": "ho", "start": 1.07, "end": 1.20},
+            {"word": "jaye,", "start": 1.22, "end": 1.48},
+            {"word": "toh", "start": 1.52, "end": 1.66},
+            {"word": "Delhi,", "start": 1.70, "end": 2.15},
+            {"word": "Hyderabad,", "start": 2.22, "end": 2.85},
+            {"word": "Chennai", "start": 2.92, "end": 3.40},
+            {"word": "sab", "start": 3.42, "end": 3.55},
+            {"word": "doob", "start": 3.56, "end": 3.68},
+            {"word": "jayenge", "start": 3.69, "end": 3.80},
+        ],
+    }
+    trigs = extract_visual_triggers(trig_phrase["text"], word_timings=trig_phrase["words"])
+    trig_words_found = [t["word"].lower().strip(",.") for t in trigs]
+    assert all(city in trig_words_found for city in ("delhi", "hyderabad", "chennai")), trigs
+    trig_plan = build_continuity_plan(
+        [{"start": 0.0, "end": 3.8}],
+        worlds=["World 1: India Urban Skyline"],
+        target_frame_sec=0.65,
+        phrases=[trig_phrase],
+        total_duration=3.8,
+    )
+    assert trig_plan["trigger_locked_cuts"] >= 3, trig_plan
+    kfs = trig_plan["keyframes"]
+    delhi_kf = next(k for k in kfs if (k.get("trigger_word") or "").lower().startswith("delhi"))
+    hyd_kf = next(k for k in kfs if (k.get("trigger_word") or "").lower().startswith("hyderabad"))
+    che_kf = next(k for k in kfs if (k.get("trigger_word") or "").lower().startswith("chennai"))
+    assert abs(delhi_kf["start"] - (1.70 - 0.033)) <= 0.04, delhi_kf
+    assert abs(hyd_kf["start"] - (2.22 - 0.033)) <= 0.04, hyd_kf
+    assert abs(che_kf["start"] - (2.92 - 0.033)) <= 0.04, che_kf
+    assert all((k["end"] - k["start"]) >= 0.29 for k in kfs), kfs
+    assert "delhi" in delhi_kf["primary_visual_subject"].lower(), delhi_kf
+    assert "delhi" in delhi_kf["prompt_guidance"].lower(), delhi_kf
+    assert "STRICT ANTI-DRIFT" in delhi_kf["prompt_guidance"], delhi_kf
+
+    # Explicit word timestamps respected directly by caption chunker & validate_project reports trigger_locked_cuts
+    wchunks = build_word_chunks([trig_phrase])
+    assert any(tok == "Hyderabad," and abs(ws - 2.22) < 0.01 for _, _, grp in wchunks for tok, ws, _ in grp), wchunks
+    trig_scaf = build_project_scaffold(
+        "Delhi Hyderabad Chennai",
+        "Trigger Sync Test",
+        str(tri_wav),
+        str(cfg_path.parent / "scenes"),
+        [{"start": 0.0, "end": 3.8}],
+        phrases=[trig_phrase],
+        total_duration=3.8,
+    )
+    assert any(s.get("trigger_word") for s in trig_scaf["scenes"]), trig_scaf["scenes"]
+    trig_val_path = cfg_path.parent / "trig_project.json"
+    trig_val_path.write_text(json.dumps(trig_scaf), encoding="utf-8")
+    trig_val = validate_project(trig_val_path)
+    assert trig_val["stats"]["trigger_locked_cuts"] >= 3, trig_val
 
     # Anti-template preset rotation & YPP compliance audit check
     hist_dir = cfg_path.parent / "history_projects"

@@ -1,9 +1,11 @@
 """Audio analysis, pause-tightening, and script-to-audio phrase alignment using ffprobe, ffmpeg, and Python wave."""
 
 import json
+import math
 import re
 import struct
 import subprocess
+import tempfile
 import wave
 from pathlib import Path
 
@@ -157,26 +159,29 @@ def tighten_pauses(
     }
 
 
+def _word_spoken_weight(word: str) -> float:
+    """Estimate acoustic spoken weight of a single word token (digits + syllable vowels + punctuation)."""
+    clean = word.strip(".,?!-\"'()[]।")
+    if re.fullmatch(r"\d{4}", clean):
+        wt = 18.0
+    elif re.fullmatch(r"\d+", clean):
+        wt = max(4.0, len(clean) * 3.8)
+    else:
+        vowels = len(re.findall(r"[aeiouy]+", clean.lower()))
+        wt = max(2.2, len(clean) * 0.72 + vowels * 1.4)
+    if word and word[-1] in ".?!।":
+        wt += 2.6
+    elif word and word[-1] in ",;:":
+        wt += 1.2
+    return wt
+
+
 def _phrase_spoken_weight(text: str) -> float:
     """Estimate spoken duration weight of a phrase (counting digits and punctuation breath cues)."""
     words = text.split()
     if not words:
         return 1.0
-    total = 0.0
-    for w in words:
-        clean = w.strip(".,?!-\"'()[]")
-        if re.fullmatch(r"\d{4}", clean):
-            wt = 18.0
-        elif re.fullmatch(r"\d+", clean):
-            wt = max(4.0, len(clean) * 3.8)
-        else:
-            wt = max(2.5, float(len(clean)))
-        if w and w[-1] in ".?!।":
-            wt += 3.0
-        elif w and w[-1] in ",;:":
-            wt += 1.4
-        total += wt
-    return max(2.5, total)
+    return max(2.5, sum(_word_spoken_weight(w) for w in words))
 
 
 def split_script_into_phrases(script_text: str) -> list[str]:
@@ -210,15 +215,28 @@ def load_caption_phrases(captions_path: str | Path) -> list[dict]:
     if suf == ".json":
         data = json.loads(raw)
         items = data.get("phrases") or data.get("segments") or (data if isinstance(data, list) else [])
-        return [
-            {
+        out = []
+        for it in items:
+            txt = str(it.get("text", "")).strip()
+            if not txt:
+                continue
+            entry = {
                 "start": round(float(it["start"]), 3),
                 "end": round(float(it["end"]), 3),
-                "text": str(it.get("text", "")).strip(),
+                "text": txt,
             }
-            for it in items
-            if str(it.get("text", "")).strip()
-        ]
+            if isinstance(it.get("words"), list) and it["words"]:
+                entry["words"] = [
+                    {
+                        "word": str(w.get("word", w.get("text", ""))).strip(),
+                        "start": round(float(w["start"]), 3),
+                        "end": round(float(w["end"]), 3),
+                    }
+                    for w in it["words"]
+                    if w.get("start") is not None and w.get("end") is not None
+                ]
+            out.append(entry)
+        return out
 
     # SRT / VTT block parsing
     phrases = []
@@ -237,13 +255,148 @@ def load_caption_phrases(captions_path: str | Path) -> list[dict]:
     return phrases
 
 
+def align_words_in_phrases(
+    audio_path: str | Path,
+    phrases: list[dict],
+) -> list[dict]:
+    """Attach word-level {word, start, end} timestamps inside each phrase via 10ms RMS onset/valley forced alignment."""
+    if not phrases:
+        return []
+
+    src = Path(audio_path)
+    need_align = [
+        p for p in phrases
+        if not (isinstance(p.get("words"), list) and len(p["words"]) == len(str(p.get("text", "")).split()))
+    ]
+    if not need_align or not src.exists():
+        return [dict(p) for p in phrases]
+
+    # Convert audio once to lightweight 16 kHz mono PCM WAV for exact fast energy envelope extraction
+    samples: list[int] = []
+    sr = 16000
+    with tempfile.TemporaryDirectory() as td:
+        tmp_wav = Path(td) / "align_16k.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(src), "-ar", str(sr), "-ac", "1", "-c:a", "pcm_s16le", str(tmp_wav)],
+            capture_output=True,
+            check=True,
+        )
+        with wave.open(str(tmp_wav), "rb") as wf:
+            sr = wf.getframerate()
+            raw = wf.readframes(wf.getnframes())
+        samples = list(struct.unpack(f"<{len(raw) // 2}h", raw))
+
+    hop = max(1, int(0.010 * sr))  # 10ms RMS frame step
+    n_frames = len(samples) // hop
+    rms = []
+    for fi in range(n_frames):
+        off = fi * hop
+        frame = samples[off : off + hop]
+        rms.append(math.sqrt(sum(s * s for s in frame) / hop))
+
+    out_phrases: list[dict] = []
+    for ph in phrases:
+        copied = dict(ph)
+        tokens = [w for w in str(ph.get("text", "")).split() if w.strip()]
+        if not tokens:
+            out_phrases.append(copied)
+            continue
+        if isinstance(ph.get("words"), list) and len(ph["words"]) == len(tokens):
+            out_phrases.append(copied)
+            continue
+
+        p_start = float(ph["start"])
+        p_end = max(p_start + 0.05, float(ph["end"]))
+        f0 = max(0, int(p_start * 100))
+        f1 = min(n_frames, max(f0 + 2, int(p_end * 100)))
+        win_rms = rms[f0:f1]
+
+        # Trim edge silence so words start strictly when speech onset begins
+        nonzero = sorted(v for v in win_rms if v > 80.0)
+        med = nonzero[len(nonzero) // 2] if nonzero else 120.0
+        onset_thresh = max(65.0, med * 0.16)
+        speech_idxs = [i for i, v in enumerate(win_rms) if v >= onset_thresh]
+        s0 = (f0 + speech_idxs[0]) * 0.010 if speech_idxs else p_start
+        s1 = (f0 + speech_idxs[-1] + 1) * 0.010 if speech_idxs else p_end
+        s0 = max(p_start, min(p_end - 0.05, s0))
+        s1 = min(p_end, max(s0 + 0.05, s1))
+
+        weights = [_word_spoken_weight(w) for w in tokens]
+        total_w = max(0.001, sum(weights))
+        if len(tokens) == 1:
+            copied["words"] = [{"word": tokens[0], "start": round(s0, 3), "end": round(s1, 3)}]
+            out_phrases.append(copied)
+            continue
+
+        # Detect local low-energy word-boundary valleys (>= 20ms below 30% median energy inside [s0, s1])
+        dip_thresh = max(60.0, med * 0.30)
+        valleys: list[float] = []
+        i_s = max(f0 + 2, int(s0 * 100) + 2)
+        i_e = min(f1 - 2, int(s1 * 100) - 2)
+        k = i_s
+        while k < i_e:
+            if rms[k] < dip_thresh:
+                run_start = k
+                while k < i_e and rms[k] < dip_thresh:
+                    k += 1
+                run_end = k
+                if (run_end - run_start) >= 2:
+                    # Speech for the NEXT word starts as energy exits the dip!
+                    onset_t = min(s1 - 0.03, run_end * 0.010)
+                    if not valleys or (onset_t - valleys[-1]) >= 0.08:
+                        valleys.append(onset_t)
+            else:
+                k += 1
+
+        span_dur = max(0.08, s1 - s0)
+        cum_w = [0.0]
+        for w in weights:
+            cum_w.append(cum_w[-1] + w)
+        exp_t = [s0 + span_dur * (cw / total_w) for cw in cum_w]
+
+        # Snap intermediate word boundaries onto nearby acoustic valleys monotonically
+        bound_times = list(exp_t)
+        bound_times[0] = s0
+        bound_times[-1] = s1
+        last_t = s0
+        used_v = -1
+        for b in range(1, len(tokens)):
+            target_t = exp_t[b]
+            best_v = None
+            best_dist = 0.24  # Snap only within +-240ms of acoustic expectation
+            for vi, vt in enumerate(valleys):
+                if vi <= used_v or vt <= last_t + 0.06:
+                    continue
+                dist = abs(vt - target_t)
+                if dist < best_dist:
+                    best_dist = dist
+                    best_v = vi
+            if best_v is not None and valleys[best_v] < s1 - 0.04:
+                bound_times[b] = valleys[best_v]
+                used_v = best_v
+            else:
+                bound_times[b] = max(last_t + 0.05, min(s1 - 0.03 * (len(tokens) - b), target_t))
+            last_t = bound_times[b]
+
+        word_list = []
+        for idx_w, tok in enumerate(tokens):
+            ws = round(bound_times[idx_w], 3)
+            we = round(max(ws + 0.04, bound_times[idx_w + 1]), 3)
+            word_list.append({"word": tok, "start": ws, "end": we})
+        copied["words"] = word_list
+        out_phrases.append(copied)
+
+    return out_phrases
+
+
 def align_phrases_to_audio(
     audio_path: str | Path,
     phrases: list[str],
     noise_db: str = "-28dB",
     min_silence: float = 0.06,
+    include_words: bool = True,
 ) -> dict:
-    """Align spoken script phrases monotonically to real acoustic pauses in an audio file."""
+    """Align spoken script phrases and word onsets monotonically to real acoustic pauses/valleys in audio."""
     clean_phrases = [str(p).strip() for p in phrases if str(p).strip()]
     duration = get_duration(audio_path)
     if not clean_phrases:
@@ -260,6 +413,8 @@ def align_phrases_to_audio(
     n = len(clean_phrases)
     if n == 1:
         aligned = [{"start": round(first_start, 3), "end": round(last_end, 3), "text": clean_phrases[0]}]
+        if include_words:
+            aligned = align_words_in_phrases(audio_path, aligned)
         return {"audio_path": str(audio_path), "duration": duration, "phrases": aligned}
 
     # Compute cumulative active-speech clock (excludes silences so pauses don't skew word timings)
@@ -420,6 +575,8 @@ def align_phrases_to_audio(
         }
         for idx, (s, e) in enumerate(phrase_bounds)
     ]
+    if include_words:
+        aligned = align_words_in_phrases(audio_path, aligned)
     return {
         "audio_path": str(audio_path),
         "duration": duration,
@@ -432,5 +589,4 @@ def align_phrases_to_audio(
 
 def math_log_ratio(x: float) -> float:
     """Safe natural log helper for speaking-rate ratios."""
-    import math
     return math.log(max(1e-6, x))

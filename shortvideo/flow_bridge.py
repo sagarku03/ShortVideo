@@ -130,12 +130,22 @@ def prepare_flow_job(
             if h not in sub_refs and h not in forb_refs:
                 forb_refs.append(h)
 
-        scene_prompts.append(kf.get("prompt_guidance", "").strip())
+        prompt_text = kf.get("prompt_guidance", "").strip()
+        primary_subject = (kf.get("primary_visual_subject") or "").strip()
+        if primary_subject and primary_subject.lower() not in prompt_text.lower():
+            prompt_text = f"Subject priority: {primary_subject}. {prompt_text}".strip()
+        scene_prompts.append(prompt_text)
         frame_map.append({
             "file": kf.get("file"),
             "start": kf.get("start"),
             "end": kf.get("end"),
             "phrase_index": kf.get("phrase_index"),
+            "trigger_word": kf.get("trigger_word"),
+            "trigger_category": kf.get("trigger_category"),
+            "trigger_time": kf.get("trigger_time"),
+            "sync_lead_ms": kf.get("sync_lead_ms"),
+            "primary_visual_subject": kf.get("primary_visual_subject"),
+            "strict_exclusions": kf.get("strict_exclusions", []),
             "spoken_phrase": kf.get("spoken_phrase"),
             "spoken_text": kf.get("spoken_text"),
             "director_intent": kf.get("director_intent"),

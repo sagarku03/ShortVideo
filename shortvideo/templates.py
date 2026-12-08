@@ -248,6 +248,49 @@ PLAYBOOK = {
 }
 
 
+_SYNC_LEAD_SEC = 0.033  # 1 frame @ 30fps perceptual lead (avoids audio-before-visual lag per PMC3314884)
+_MIN_FIXATION_SEC = 0.300  # Minimum readable fixation hold (9 frames @ 30fps)
+
+
+def _snap_30fps(t: float) -> float:
+    return round(round(float(t) * 30.0) / 30.0, 3)
+
+
+def _estimate_words_for_phrase(text: str, start: float, end: float) -> list[dict]:
+    """Build proportional fallback word timings when native Cartesia/Whisper/RMS words are absent."""
+    from .audio import _word_spoken_weight
+
+    tokens = [w for w in text.split() if w.strip()]
+    if not tokens:
+        return []
+    weights = [_word_spoken_weight(w) for w in tokens]
+    tot = max(0.001, sum(weights))
+    dur = max(0.08, end - start)
+    cur = start
+    out = []
+    for tok, wt in zip(tokens, weights):
+        wd = dur * (wt / tot)
+        out.append({"word": tok, "start": round(cur, 3), "end": round(cur + wd, 3)})
+        cur += wd
+    return out
+
+
+def _words_in_window(word_timings: list[dict], f_start: float, f_end: float, fallback_text: str) -> str:
+    """Return the exact words spoken inside [f_start, f_end] without future-phrase drift."""
+    if not word_timings:
+        return fallback_text
+    picked = []
+    for wt in word_timings:
+        w_mid = (float(wt["start"]) + float(wt["end"])) * 0.5
+        if f_start - 0.04 <= w_mid <= f_end + 0.02:
+            picked.append(str(wt["word"]))
+    if picked:
+        return " ".join(picked)
+    # Closest overlapping word fallback
+    best = min(word_timings, key=lambda wt: abs(((float(wt["start"]) + float(wt["end"])) * 0.5) - (f_start + f_end) * 0.5))
+    return str(best["word"])
+
+
 def _slice_phrase_for_frame(text: str, frame_idx: int, total_frames: int) -> str:
     """Return the approximate spoken sub-clause slice for a frame inside a multi-cut phrase."""
     words = text.split()
@@ -257,10 +300,107 @@ def _slice_phrase_for_frame(text: str, frame_idx: int, total_frames: int) -> str
     end_w = int(((frame_idx + 1) * len(words)) / total_frames)
     if end_w <= start_w:
         end_w = min(len(words), start_w + 1)
-    # Include 1 word context on edges for semantic clarity
     ctx_start = max(0, start_w - (1 if start_w > 0 else 0))
     ctx_end = min(len(words), end_w + (1 if end_w < len(words) else 0))
     return " ".join(words[ctx_start:ctx_end])
+
+
+def _split_span_on_triggers(
+    span_start: float,
+    span_end: float,
+    ph: dict,
+    frame_step: float,
+    explicit_triggers: list[str] | None = None,
+) -> list[dict]:
+    """Partition [span_start, span_end] directly on visual trigger-word onsets with perceptual lead & min hold."""
+    from .triggers import extract_visual_triggers
+
+    p_start = float(ph["start"])
+    p_end = max(p_start + 0.05, float(ph["end"]))
+    raw_words = ph.get("words")
+    tokens = [w for w in str(ph["text"]).split() if w.strip()]
+    if isinstance(raw_words, list) and len(raw_words) == len(tokens) and len(tokens) > 0:
+        word_timings = [
+            {"word": str(w.get("word", tok)), "start": float(w["start"]), "end": float(w["end"])}
+            for w, tok in zip(raw_words, tokens)
+        ]
+    else:
+        word_timings = _estimate_words_for_phrase(ph["text"], p_start, p_end)
+
+    triggers = extract_visual_triggers(ph["text"], word_timings, explicit_triggers=explicit_triggers)
+
+    # First slot starts cleanly at span_start; inherit any immediate opening trigger within MIN_FIXATION_SEC
+    opening_trig = triggers[0] if triggers and (triggers[0]["start"] - span_start) < _MIN_FIXATION_SEC else None
+    anchors: list[tuple[float, dict | None]] = [(span_start, opening_trig)]
+
+    for trig in triggers:
+        if opening_trig is not None and trig is opening_trig:
+            continue
+        t_onset = float(trig["start"])
+        cut_t = _snap_30fps(max(span_start, t_onset - _SYNC_LEAD_SEC))
+        prev_cut = anchors[-1][0]
+        if (cut_t - prev_cut) >= _MIN_FIXATION_SEC and (span_end - cut_t) >= _MIN_FIXATION_SEC:
+            anchors.append((cut_t, trig))
+
+    # Build segments from trigger anchors, subdividing any long stretch > max(0.92s, frame_step * 1.45) cleanly on word edges
+    max_single_hold = max(0.88, frame_step * 1.45)
+    raw_segments: list[dict] = []
+    for ai, (seg_start, trig_meta) in enumerate(anchors):
+        seg_end = anchors[ai + 1][0] if ai < len(anchors) - 1 else span_end
+        sub_dur = seg_end - seg_start
+        if sub_dur <= max_single_hold or sub_dur < _MIN_FIXATION_SEC * 2:
+            raw_segments.append({"start": seg_start, "end": seg_end, "trigger": trig_meta})
+            continue
+
+        n_sub = max(2, int(round(sub_dur / frame_step)))
+        while (sub_dur / n_sub) > 0.88 and n_sub < 20:
+            n_sub += 1
+        while n_sub > 1 and (sub_dur / n_sub) < _MIN_FIXATION_SEC:
+            n_sub -= 1
+
+        step = sub_dur / n_sub
+        prev_t = seg_start
+        for k in range(n_sub):
+            if k == n_sub - 1:
+                cur_end = seg_end
+            else:
+                ideal = seg_start + (k + 1) * step
+                # Snap intermediate cut to closest word boundary if valid inside fixation limits
+                best_wb = min(
+                    (float(wt["start"]) for wt in word_timings),
+                    key=lambda wt_s: abs(wt_s - ideal),
+                    default=ideal,
+                )
+                cand = _snap_30fps(best_wb - _SYNC_LEAD_SEC) if abs(best_wb - ideal) <= 0.16 else _snap_30fps(ideal)
+                if (cand - prev_t) >= _MIN_FIXATION_SEC and (seg_end - cand) >= _MIN_FIXATION_SEC:
+                    cur_end = cand
+                else:
+                    cur_end = _snap_30fps(ideal)
+            if cur_end <= prev_t + 0.05:
+                continue
+            raw_segments.append({
+                "start": prev_t,
+                "end": cur_end,
+                "trigger": trig_meta if k == 0 else None,
+            })
+            prev_t = cur_end
+
+    # Populate spoken_text strictly matching words inside each segment window
+    out_slots: list[dict] = []
+    for k, seg in enumerate(raw_segments):
+        fs = round(float(seg["start"]), 3)
+        fe = round(float(seg["end"]), 3)
+        trig = seg["trigger"]
+        spoken_slice = _words_in_window(word_timings, fs, fe, _slice_phrase_for_frame(ph["text"], k, max(1, len(raw_segments))))
+        out_slots.append({
+            "start": fs,
+            "end": fe,
+            "spoken_text": spoken_slice,
+            "trigger_word": trig["display"] if trig else None,
+            "trigger_category": trig["category"] if trig else None,
+            "trigger_time": trig["start"] if trig else None,
+        })
+    return out_slots
 
 
 def _subdivide_speech_spans(
@@ -268,22 +408,23 @@ def _subdivide_speech_spans(
     target_frame_sec: float = 0.65,
     phrases: list[dict] | None = None,
     total_duration: float | None = None,
+    explicit_triggers: list[str] | None = None,
 ) -> tuple[float, list[dict], list[dict]]:
-    """Subdivide strictly within each phrase/speech span into 0.35s-0.85s scene slots (zero cross-phrase bleed)."""
+    """Subdivide strictly within each phrase/speech span, locking cuts to millisecond trigger-word onsets."""
     frame_step = max(0.35, min(0.85, float(target_frame_sec)))
 
     if phrases:
-        sorted_phrases = sorted(
-            [
-                {
-                    "start": round(float(p["start"]), 3),
-                    "end": round(max(float(p["start"]) + 0.05, float(p["end"])), 3),
-                    "text": str(p.get("text", "")).strip() or "Spoken line",
-                }
-                for p in phrases
-            ],
-            key=lambda p: p["start"],
-        )
+        sorted_phrases = []
+        for p in sorted(phrases, key=lambda it: float(it["start"])):
+            entry = {
+                "start": round(float(p["start"]), 3),
+                "end": round(max(float(p["start"]) + 0.05, float(p["end"])), 3),
+                "text": str(p.get("text", "")).strip() or "Spoken line",
+            }
+            if isinstance(p.get("words"), list) and p["words"]:
+                entry["words"] = p["words"]
+            sorted_phrases.append(entry)
+
         # Ensure consecutive phrases never overlap so scenes stay cleanly inside their own phrase
         for i in range(1, len(sorted_phrases)):
             prev_end = sorted_phrases[i - 1]["end"]
@@ -305,23 +446,19 @@ def _subdivide_speech_spans(
                 if idx < len(sorted_phrases) - 1
                 else resolved_dur
             )
-            span_dur = max(0.35, span_end - span_start)
-            n_frames = max(1, int(round(span_dur / frame_step)))
-            # Cap single frame below 0.90s if span_dur allows
-            while span_dur / n_frames > 0.88 and n_frames < 60:
-                n_frames += 1
-            step = span_dur / n_frames
-            for k in range(n_frames):
-                f_start = span_start + k * step
-                f_end = span_end if k == n_frames - 1 else span_start + (k + 1) * step
+            seg_slots = _split_span_on_triggers(span_start, span_end, ph, frame_step, explicit_triggers=explicit_triggers)
+            for s in seg_slots:
                 slots.append({
                     "index": scene_num,
                     "file": f"scene_{scene_num:03d}.png",
-                    "start": round(f_start, 3),
-                    "end": round(f_end, 3),
+                    "start": s["start"],
+                    "end": s["end"],
                     "phrase_index": idx + 1,
                     "spoken_phrase": ph["text"],
-                    "spoken_text": _slice_phrase_for_frame(ph["text"], k, n_frames),
+                    "spoken_text": s["spoken_text"],
+                    "trigger_word": s["trigger_word"],
+                    "trigger_category": s["trigger_category"],
+                    "trigger_time": s["trigger_time"],
                 })
                 scene_num += 1
         return round(resolved_dur, 3), slots, sorted_phrases
@@ -397,8 +534,9 @@ def build_continuity_plan(
     anchors: list[dict] | None = None,
     narrative_mode: str = "auto",
     seed_text: str | None = None,
+    explicit_triggers: list[str] | None = None,
 ) -> dict:
-    """Create a phrase-locked film-director 'What If Scenarios' shot list with varied narrative pacing, 3-bucket refs, and 360° camera rotation."""
+    """Create a phrase- and trigger-locked film-director shot list with 5 modes, 3-bucket refs, and 360° angles."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
 
     resolved_duration, slots, aligned_phrases = _subdivide_speech_spans(
@@ -406,6 +544,7 @@ def build_continuity_plan(
         target_frame_sec=target_frame_sec,
         phrases=phrases,
         total_duration=total_duration,
+        explicit_triggers=explicit_triggers,
     )
     resolved_seed = seed_text or " ".join(str(p.get("text", "")) for p in aligned_phrases[:3]) or "SochWhatIf"
     chosen_narr = (
@@ -512,6 +651,19 @@ def build_continuity_plan(
             forb_str = ", ".join(f"@{h}" for h in forb_subs) or "none"
             ref_lock_note = f" ALLOWED REFS: [{allowed_str}] | FORBIDDEN IN THIS BEAT: [{forb_str}]."
 
+        trig_w = slot.get("trigger_word")
+        trig_t = slot.get("trigger_time")
+        trig_cat = slot.get("trigger_category")
+        visual_subject = (
+            f"TRIGGER WORD '{trig_w}' ({trig_cat} @ {trig_t:.2f}s): Depict '{trig_w}' unmistakably while illustrating '{slot['spoken_text']}'"
+            if trig_w and trig_t is not None
+            else f"Illustrate ONLY the exact action/object spoken right now: '{slot['spoken_text']}'"
+        )
+        sync_lead_ms = int(round((float(slot["start"]) - float(trig_t)) * 1000)) if trig_t is not None else None
+        strict_excl = (
+            "STRICT ANTI-DRIFT: Never add random animals, birds, pets, or off-topic backgrounds not explicitly named in SPOKEN NOW."
+        )
+
         keyframes.append({
             "file": slot["file"],
             "start": slot["start"],
@@ -519,6 +671,12 @@ def build_continuity_plan(
             "phrase_index": slot["phrase_index"],
             "spoken_phrase": slot["spoken_phrase"],
             "spoken_text": slot["spoken_text"],
+            "trigger_word": trig_w,
+            "trigger_category": trig_cat,
+            "trigger_time": trig_t,
+            "sync_lead_ms": sync_lead_ms,
+            "primary_visual_subject": visual_subject,
+            "strict_exclusions": strict_excl,
             "world": world_label,
             "director_intent": intent_name,
             "subject_focus": mode_meta["subject_focus"],
@@ -537,18 +695,18 @@ def build_continuity_plan(
             ),
             "carryover_motif": carryover,
             "prompt_guidance": (
+                f"{visual_subject}. "
                 f"[SPOKEN NOW ({slot['start']:.2f}s-{slot['end']:.2f}s): \"{slot['spoken_text']}\" | "
                 f"FULL PHRASE: \"{slot['spoken_phrase']}\"] "
                 f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}]{ref_lock_note} "
-                f"AUDIO-VISUAL SYNC LOCK: Illustrate ONLY the exact physical action/concept spoken right now in SPOKEN NOW "
-                f"(never introduce vehicles, locations, or props from earlier or future phrases). "
-                f"World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
+                f"{strict_excl} World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
                 f"{CONTINUITY_PROMPT_SUFFIX}"
             ),
         })
         prev_world = world_label
 
     prop_count = sum(1 for k in keyframes if k["include_hero_prop"])
+    trig_count = sum(1 for k in keyframes if k.get("trigger_word"))
     intent_counts = {}
     for k in keyframes:
         intent_counts[k["director_intent"]] = intent_counts.get(k["director_intent"], 0) + 1
@@ -559,6 +717,7 @@ def build_continuity_plan(
         "world_count": len(world_names),
         "worlds": world_names,
         "frame_count": len(keyframes),
+        "trigger_locked_cuts": trig_count,
         "phrase_count": len(aligned_phrases),
         "phrase_sync_mode": "script_aligned" if phrases else "silence_detected",
         "director_summary": {
@@ -628,7 +787,13 @@ def build_project_scaffold(
     if stamped_scenes:
         scenes = stamped_scenes
     else:
-        scenes = [{"file": s["file"], "start": s["start"], "end": s["end"]} for s in slots]
+        scenes = []
+        for s in slots:
+            sc_obj = {"file": s["file"], "start": s["start"], "end": s["end"]}
+            if s.get("trigger_word"):
+                sc_obj["trigger_word"] = s["trigger_word"]
+                sc_obj["trigger_time"] = s["trigger_time"]
+            scenes.append(sc_obj)
 
     cfg = {
         "title_lines": [

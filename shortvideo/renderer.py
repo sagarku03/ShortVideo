@@ -247,23 +247,34 @@ def _spoken_weight(word: str) -> float:
 
 
 def build_word_chunks(phrases):
-    """Distribute phrase durations across words and group into 1-3 word caption chunks."""
+    """Build 1-3 word caption chunks from exact word timestamps (or fallback acoustic weights)."""
     chunks = []
     for item in phrases:
         t0, t1, text = float(item["start"]), float(item["end"]), item["text"]
-        words = text.split()
-        if not words:
-            continue
-        weights = [_spoken_weight(w) for w in words]
-        total_w = sum(weights)
-        dur = max(0.20, t1 - t0)
-
+        explicit_words = item.get("words") if isinstance(item.get("words"), list) else None
         word_spans = []
-        cur = t0
-        for w, wt in zip(words, weights):
-            wd = dur * (wt / total_w)
-            word_spans.append((w, cur, cur + wd))
-            cur += wd
+        if explicit_words:
+            for wobj in explicit_words:
+                if not isinstance(wobj, dict):
+                    continue
+                w_tok = str(wobj.get("word", "")).strip()
+                if not w_tok:
+                    continue
+                ws = max(t0, float(wobj.get("start", t0)))
+                we = max(ws + 0.02, float(wobj.get("end", ws + 0.05)))
+                word_spans.append((w_tok, round(ws, 3), round(we, 3)))
+        if not word_spans:
+            words = text.split()
+            if not words:
+                continue
+            weights = [_spoken_weight(w) for w in words]
+            total_w = sum(weights)
+            dur = max(0.20, t1 - t0)
+            cur = t0
+            for w, wt in zip(words, weights):
+                wd = dur * (wt / total_w)
+                word_spans.append((w, cur, cur + wd))
+                cur += wd
 
         i = 0
         while i < len(word_spans):
@@ -687,8 +698,16 @@ def validate_project(config_path: Path) -> dict:
             warnings.append(f"Phrase {idx + 1} overlaps Phrase {idx} ({ps:.3f}s < {float(phrases[idx - 1]['end']):.3f}s).")
 
     cross_phrase_bleed_cuts = 0
+    trigger_locked_cuts = 0
+    trigger_drift_warnings = 0
     for sc in scenes:
         ss, se = float(sc["start"]), float(sc["end"])
+        if sc.get("trigger_word"):
+            trigger_locked_cuts += 1
+            if sc.get("trigger_time") is not None:
+                drift = abs(ss - float(sc["trigger_time"]))
+                if drift > 0.15:
+                    trigger_drift_warnings += 1
         for ph in phrases[1:]:
             ps = float(ph["start"])
             if ss + 0.12 < ps < se - 0.12:
@@ -698,6 +717,11 @@ def validate_project(config_path: Path) -> dict:
         warnings.append(
             f"{cross_phrase_bleed_cuts} scene cut(s) bleed across a spoken phrase boundary (>0.12s). "
             "Re-align scenes with script-aware plan_continuity/scaffold so visuals switch cleanly on spoken boundaries."
+        )
+    if trigger_drift_warnings:
+        warnings.append(
+            f"{trigger_drift_warnings} trigger-locked scene cut(s) drift >0.15s from trigger_time. "
+            "Re-run plan_continuity with exact word timestamps so visual cuts snap cleanly onto trigger onsets."
         )
 
     cfg_dur = cfg.get("duration")
@@ -721,6 +745,8 @@ def validate_project(config_path: Path) -> dict:
             "unique_scene_count": len(file_uses),
             "duplicate_scene_count": sum(1 for cuts in file_uses.values() if len(cuts) > 1),
             "cross_phrase_bleed_cuts": cross_phrase_bleed_cuts,
+            "trigger_locked_cuts": trigger_locked_cuts,
+            "trigger_drift_warnings": trigger_drift_warnings,
             "audio_duration_sec": audio_dur,
         }
 

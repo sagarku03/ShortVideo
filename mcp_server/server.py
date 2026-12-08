@@ -95,6 +95,11 @@ TOOLS = [
                     "type": "array",
                     "description": "Optional 3-bucket anchor specs ({handle, description, kind: character|prop|subject|scene|style}) for per-beat reference routing.",
                 },
+                "triggers": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional explicit trigger words/entities (e.g. ['Delhi', 'Hyderabad', 'Chennai']) to force millisecond-locked visual cuts on exact word onset.",
+                },
                 "output_plan_path": {"type": "string", "description": "Optional path to save continuity_plan.json."},
             },
             "required": ["audio_path"],
@@ -389,6 +394,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             total_duration=ana["duration"],
             anchors=args.get("anchors"),
             narrative_mode=str(args.get("narrative_mode", "auto")),
+            explicit_triggers=args.get("triggers"),
         )
         out_plan = args.get("output_plan_path")
         if out_plan:
@@ -434,7 +440,13 @@ def handle_tool_call(name: str, args: dict) -> dict:
             )
             if kfs and not timed_phrases:
                 cfg["scenes"] = [
-                    {"file": k["file"], "start": k["start"], "end": k["end"]}
+                    {
+                        "file": k["file"],
+                        "start": k["start"],
+                        "end": k["end"],
+                        **({"trigger_word": k["trigger_word"]} if k.get("trigger_word") else {}),
+                        **({"trigger_time": k["trigger_time"]} if k.get("trigger_time") is not None else {}),
+                    }
                     for k in kfs
                 ]
         else:

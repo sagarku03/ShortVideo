@@ -49,6 +49,7 @@ def main():
     p_plan.add_argument("--script", default=None, help="Optional script text file to lock beats strictly to spoken sentences")
     p_plan.add_argument("--captions", default=None, help="Optional .srt/.vtt/.json transcript for exact phrase timestamps")
     p_plan.add_argument("--narrative-mode", default="auto", help="Narrative structure ('auto' or domino_cascade/countdown_clock/myth_vs_reality/parallel_worlds/case_investigation)")
+    p_plan.add_argument("--trigger", action="append", dest="triggers", help="Explicit trigger keyword/entity to force a dedicated visual cut on onset (repeatable)")
     p_plan.add_argument("--seed", default=None, help="Optional topic seed for non-repeating preset selection")
     p_plan.add_argument("--out")
 
@@ -174,6 +175,7 @@ def main():
             total_duration=ana["duration"],
             narrative_mode=args.narrative_mode,
             seed_text=args.seed,
+            explicit_triggers=args.triggers,
         )
         txt = json.dumps(plan, indent=2, ensure_ascii=False)
         if args.out:
@@ -222,7 +224,13 @@ def main():
             )
             if plan_obj.get("keyframes") and not timed_phrases:
                 cfg["scenes"] = [
-                    {"file": k["file"], "start": k["start"], "end": k["end"]}
+                    {
+                        "file": k["file"],
+                        "start": k["start"],
+                        "end": k["end"],
+                        **({"trigger_word": k["trigger_word"]} if k.get("trigger_word") else {}),
+                        **({"trigger_time": k["trigger_time"]} if k.get("trigger_time") is not None else {}),
+                    }
                     for k in plan_obj["keyframes"]
                 ]
         else:
