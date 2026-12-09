@@ -28,7 +28,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (24 MCP Tools & CLI Commands)
+## 2. Available Tools (27 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -36,6 +36,9 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | :--- | :--- | :--- |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
+| Check bilingual Hinglish/English duplicate against history | `shortvideo_check_duplicate` | `shortvideo check-duplicate "..."` |
+| List all published & rendered videos in persistent ledger | `shortvideo_list_published` | `shortvideo ledger --status all` |
+| Mark uploaded across IG/YT/FB & push memory (`[skip ci]`) | `shortvideo_mark_published` | `shortvideo mark-published` |
 | Mine viewer comments (Part-2/questions/objections) | `shortvideo_mine_comments` | `shortvideo mine-comments --file comments.json` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (40-70s, 7-yr Hindi, dual re-hooks) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
@@ -128,3 +131,4 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
    - Run `shortvideo_sync_flow_media(..., expected_count=N, clean_corner_badge=True)` after download to verify count integrity, detect numbering gaps, clean any faint corner AI sparkle badge, number `scenes/scene_001.png...`, and clear `~/flow-media/`.
    - Maintain strict **1-to-1 cut mapping** (`scene_001.png -> cut 1`, `scene_002.png -> cut 2`, ..., `scene_NNN.png -> cut N`) so zero scenes ever repeat later in the video.
 5. **Fast Validate & Render:** Run `shortvideo_validate_project` (`valid == true`, `duplicate_scene_count == 0`, `cross_phrase_bleed_cuts == 0`, `flash_scenes_under_0_85s == 0`, `slow_scenes_over_3_5s == 0`), render via `shortvideo_render_video` (auto H.264 encoder probe + `libx264` fallback, `voice_fx`, sidechain BGM ducking, and optional `sfx`), and watch the final MP4 before delivering.
+6. **Post-Upload Memory Sync (`shortvideo_mark_published`):** Whenever the user confirms in chat that the video was uploaded/published (across **Instagram, YouTube, and Facebook**), IMMEDIATELY call `shortvideo_mark_published` (defaults to all 3 platforms) so `registry/published_videos.json` + `/sdcard/Download/ShortVideos/.shortvideo_ledger.json` are locked and git-pushed with `[skip ci]` (never bumping repo `VERSION`). Future installs automatically hydrate this memory via `./install.sh` so published topics never repeat.

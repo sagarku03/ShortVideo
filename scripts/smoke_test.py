@@ -76,6 +76,8 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "shortvideo_check_visual_continuity", "arguments": {"config_path": str(cfg_path), "harmonize": True, "out_dir": str(cfg_path.parent / "harmonized_scenes")}}},
         {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "shortvideo_check_scroll_stop", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "shortvideo_mine_comments", "arguments": {"comments_path": str(comments_json), "top_n": 5}}},
+        {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "shortvideo_list_published", "arguments": {"status": "all"}}},
+        {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "shortvideo_check_duplicate", "arguments": {"topic": "Agar insan 500 saal tak jinda rahe"}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -87,12 +89,15 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 21, f"Expected 21 MCP responses, got {len(lines)}"
+    assert len(lines) == 23, f"Expected 23 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 24, f"Expected 24 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 27, f"Expected 27 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_discover_topics",
+        "shortvideo_mark_published",
+        "shortvideo_list_published",
+        "shortvideo_check_duplicate",
         "shortvideo_fact_check_script",
         "shortvideo_episode_state",
         "shortvideo_generate_scenes",
@@ -214,6 +219,14 @@ def test_mcp_stdio(
     assert mc_mcp["actionable_comments"] >= 3 and mc_mcp["follow_up_topics"], mc_mcp
     assert any(t["lane"] == "AUDIENCE_DEMAND" for t in mc_mcp["follow_up_topics"])
 
+    assert not lines[21]["result"]["isError"], lines[21]
+    lp_mcp = json.loads(lines[21]["result"]["content"][0]["text"])
+    assert lp_mcp["total_tracked"] >= 4 and lp_mcp["published_count"] >= 3, lp_mcp
+
+    assert not lines[22]["result"]["isError"], lines[22]
+    cd_mcp = json.loads(lines[22]["result"]["content"][0]["text"])
+    assert cd_mcp["is_duplicate"] is True and cd_mcp["matched_video"]["canonical_key"] == "humans_500_year_lifespan", cd_mcp
+
     # Verify Yellow-Icon warning branch + AUDIENCE_DEMAND comment integration into discover_topics
     from shortvideo.monetization import check_ad_suitability
     from shortvideo.topics import discover_topics
@@ -271,12 +284,41 @@ def test_mcp_stdio(
     riser_wav = cfg_path.parent / "riser.wav"
     assert synthesize_sfx_preset("riser", riser_wav).exists() and riser_wav.stat().st_size > 1000
 
-    # Test Channel Memory (#10)
+    # Test Channel Memory (#10) + Cross-Platform Persistent Ledger & Bilingual Duplicate Guard
     mem_file = cfg_path.parent / "mem.json"
     record_outlier_learning(out_data, memory_path=mem_file)
     record_retention_learning(ret_data, memory_path=mem_file)
     mem_loaded = load_channel_memory(memory_path=mem_file)
     assert mem_loaded["outlier_runs"] == 1 and mem_loaded["retention_runs"] == 1
+
+    from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published, record_rendered_video
+
+    iso_ledger = cfg_path.parent / "published_videos.json"
+    rec_res = record_rendered_video(
+        topic="What if the Moon moved 2x closer to Earth?",
+        title="Chand 2x Kareeb Aa Jaye Toh?",
+        ledger_path=iso_ledger,
+    )
+    assert rec_res["recorded"] and rec_res["status"] == "rendered", rec_res
+    pub_res = mark_video_published(
+        canonical_key=rec_res["canonical_key"],
+        sync_git=False,
+        ledger_path=iso_ledger,
+    )
+    assert pub_res["status"] == "published" and pub_res["record"]["platforms"] == ["instagram", "youtube", "facebook"], pub_res
+    dup_hi = check_topic_duplicate("Agar chand do guna paas aa jaye toh kya hoga?", ledger_path=iso_ledger)
+    assert dup_hi["is_duplicate"] and dup_hi["matched_video"]["canonical_key"] == rec_res["canonical_key"], dup_hi
+    dup_fresh = check_topic_duplicate("Agar Antarctica ki saari barf pighal jaye?", ledger_path=iso_ledger)
+    assert not dup_fresh["is_duplicate"], dup_fresh
+    lst_res = list_published_videos(status="published", ledger_path=iso_ledger)
+    assert lst_res["published_count"] == 1 and lst_res["platform_counts"]["facebook"] == 1, lst_res
+
+    # Confirm real discover_topics filters out already-published Kohinoor / Oxygen / 500 Years / Tesla topics
+    ev_topics = discover_topics(mode="evergreen", count=25, include_live_trends=False)
+    assert ev_topics["published_ledger_count"] >= 4 and ev_topics["filtered_duplicate_count"] >= 1, ev_topics
+    assert not any("kohinoor" in c["title"].lower() or "500 saal" in c["title"].lower() for c in ev_topics["candidates"]), ev_topics
+    dup_prompt = discover_topics(topic="What if humans lived 500 years?", include_live_trends=False)
+    assert dup_prompt["already_published_warning"] and dup_prompt["selected_topic"]["is_duplicate_published"], dup_prompt
 
     # Test subtle_drift FFmpeg render (#4) + BT.709/48kHz probe via ffprobe (#3)
     drift_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))

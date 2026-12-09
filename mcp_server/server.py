@@ -16,6 +16,7 @@ from shortvideo.diversity import audit_channel_compliance
 from shortvideo.factcheck import audit_script_loop
 from shortvideo.flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import inspect_episode_state, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
@@ -523,6 +524,67 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_mark_published",
+        "description": (
+            "Record a rendered/finished video as PUBLISHED across Instagram, YouTube, and Facebook (all 3 platforms by default), "
+            "write bilingual Hinglish/English duplicate-prevention fingerprints into registry/published_videos.json + /sdcard mirror, "
+            "and automatically git commit+push memory with [skip ci] so repository VERSION never bumps."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "Topic text (optional: omit to auto-mark the latest rendered video in ledger)."},
+                "title": {"type": "string", "description": "Optional video hook title override."},
+                "canonical_key": {"type": "string", "description": "Optional explicit canonical_key."},
+                "config_path": {"type": "string", "description": "Optional path to project.json."},
+                "platforms": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["instagram", "youtube", "facebook"]},
+                    "description": "Published platforms (default: ['instagram', 'youtube', 'facebook']).",
+                },
+                "platform_urls": {
+                    "type": "object",
+                    "description": "Optional dict of URLs per platform, e.g. {'instagram': '...', 'youtube': '...', 'facebook': '...'}.",
+                },
+                "aliases": {"type": "array", "items": {"type": "string"}, "description": "Optional Hinglish/English alternate phrasings to block future duplicates."},
+                "notes": {"type": "string", "description": "Optional notes."},
+                "sync_git": {"type": "boolean", "description": "Auto commit & push registry/published_videos.json with [skip ci] (default true)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_list_published",
+        "description": (
+            "Return all tracked published & rendered videos from the persistent cross-install ledger "
+            "(registry/published_videos.json + /sdcard + ~/.config), including per-platform Instagram/YouTube/Facebook counts."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": ["all", "published", "rendered", "archived"], "description": "Filter status (default 'all')."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_check_duplicate",
+        "description": (
+            "Check whether a candidate Hindi/Hinglish/English topic matches or overlaps any previously published or rendered "
+            "channel video before starting script or image generation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "Candidate topic text in English, Hindi, or Hinglish."},
+                "title": {"type": "string", "description": "Optional candidate title."},
+                "include_rendered": {"type": "boolean", "description": "Also block rendered-but-not-yet-uploaded videos (default true)."},
+            },
+            "required": ["topic"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -825,6 +887,29 @@ def handle_tool_call(name: str, args: dict) -> dict:
             api_key=args.get("api_key"),
             max_results=int(args.get("max_results", 50)),
             top_n=int(args.get("top_n", 10)),
+        )
+
+    if name == "shortvideo_mark_published":
+        return mark_video_published(
+            topic=args.get("topic"),
+            title=args.get("title"),
+            canonical_key=args.get("canonical_key"),
+            config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
+            platforms=args.get("platforms"),
+            platform_urls=args.get("platform_urls"),
+            aliases=args.get("aliases"),
+            notes=args.get("notes"),
+            sync_git=bool(args.get("sync_git", True)),
+        )
+
+    if name == "shortvideo_list_published":
+        return list_published_videos(status=str(args.get("status", "all")))
+
+    if name == "shortvideo_check_duplicate":
+        return check_topic_duplicate(
+            args["topic"],
+            title=str(args.get("title", "")),
+            include_rendered=bool(args.get("include_rendered", True)),
         )
 
     raise ValueError(f"Unknown tool: {name}")

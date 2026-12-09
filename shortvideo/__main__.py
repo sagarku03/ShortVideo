@@ -18,6 +18,7 @@ from .diversity import audit_channel_compliance
 from .factcheck import audit_script_loop
 from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from .ledger import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
 from .monetization import check_ad_suitability
 from .orchestrator import inspect_episode_state, save_episode_checkpoint
 from .renderer import build_video, validate_project
@@ -221,6 +222,28 @@ def main():
     p_mc.add_argument("--api-key", default=None)
     p_mc.add_argument("--max-results", type=int, default=50)
     p_mc.add_argument("--top", type=int, default=10)
+
+    p_mp = sub.add_parser("mark-published", help="Mark a video as uploaded/published across Instagram, YouTube & Facebook and sync GitHub ledger ([skip ci])")
+    p_mp.add_argument("--topic", default=None, help="Topic text (omit to auto-mark latest rendered video)")
+    p_mp.add_argument("--title", default=None, help="Video title override")
+    p_mp.add_argument("--key", default=None, help="Explicit canonical_key")
+    p_mp.add_argument("--config", default=None, help="Optional project.json path")
+    p_mp.add_argument("--platforms", default="instagram,youtube,facebook", help="Comma-separated platforms (default: instagram,youtube,facebook)")
+    p_mp.add_argument("--instagram-url", default=None)
+    p_mp.add_argument("--youtube-url", default=None)
+    p_mp.add_argument("--facebook-url", default=None)
+    p_mp.add_argument("--notes", default=None)
+    p_mp.add_argument("--no-push", action="store_true", help="Update ledger locally without git push")
+
+    p_lg = sub.add_parser("ledger", help="List tracked published and rendered videos from cross-platform persistent ledger")
+    p_lg.add_argument("--status", default="all", choices=["all", "published", "rendered", "archived"])
+
+    p_cd = sub.add_parser("check-duplicate", help="Check if a Hinglish/Hindi/English topic overlaps a previously published video")
+    p_cd.add_argument("topic", help="Candidate topic text")
+    p_cd.add_argument("--title", default="", help="Optional candidate title")
+
+    p_sm = sub.add_parser("sync-memory", help="Sync merged persistent published ledger to GitHub ([skip ci], no version bump)")
+    p_sm.add_argument("--no-push", action="store_true")
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
@@ -496,6 +519,31 @@ def main():
             top_n=args.top,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "mark-published":
+        urls = {}
+        if args.instagram_url:
+            urls["instagram"] = args.instagram_url
+        if args.youtube_url:
+            urls["youtube"] = args.youtube_url
+        if args.facebook_url:
+            urls["facebook"] = args.facebook_url
+        res = mark_video_published(
+            topic=args.topic,
+            title=args.title,
+            canonical_key=args.key,
+            config_path=Path(args.config).resolve() if args.config else None,
+            platforms=args.platforms,
+            platform_urls=urls or None,
+            notes=args.notes,
+            sync_git=not args.no_push,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "ledger":
+        print(json.dumps(list_published_videos(status=args.status), indent=2, ensure_ascii=False))
+    elif args.cmd == "check-duplicate":
+        print(json.dumps(check_topic_duplicate(args.topic, title=args.title), indent=2, ensure_ascii=False))
+    elif args.cmd == "sync-memory":
+        print(json.dumps(sync_ledger_to_github(push=not args.no_push), indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}

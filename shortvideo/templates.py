@@ -256,17 +256,18 @@ PLAYBOOK = {
         "Lint Video Title + Top Header together via shortvideo_lint_packaging so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
         "Audit full script before TTS via shortvideo_score_script (45-66s sweet spot / flexible 40-70s, simple 7-year-old Hindi, <=14w/sentence, dual re-hooks & Peak-End loop).",
         "Put the primary search keyword phrase cleanly inside the first 2 lines of the YouTube/Reel description; keep tags focused and <=15 disambiguation terms.",
-        "Post-publish: inspect retention exports with shortvideo_analyze_retention and niche winners with shortvideo_rank_outliers to iterate hooks.",
+        "Post-publish: when user confirms uploading across Instagram, YouTube, and Facebook, IMMEDIATELY call shortvideo_mark_published to commit registry/published_videos.json with [skip ci] (never bumping version) so future sessions & fresh installs never repeat published topics; also analyze retention.csv via shortvideo_analyze_retention.",
     ],
     "autonomous_autopilot_pipeline": [
-        "Case A (User gives exact topic): Pass topic=... into shortvideo_discover_topics to score & package it immediately; never swap the user's chosen topic.",
-        "Case B (User gives NO topic): Run shortvideo_discover_topics(mode='auto') to harvest Google Trends IN/US + Wikimedia + YT Suggest + Evergreen Bank and pick #1.",
-        "Case C (User asks for 10-20 suggestions): Run shortvideo_discover_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, no inflated 100s).",
+        "Case A (User gives exact topic): Pass topic=... into shortvideo_discover_topics to score & warn if it overlaps a published video; never silently swap user's topic.",
+        "Case B (User gives NO topic): Run shortvideo_discover_topics(mode='auto') — automatically skips all published/rendered videos in registry/published_videos.json + /sdcard + workspace and picks #1 fresh topic.",
+        "Case C (User asks for 10-20 suggestions): Run shortvideo_discover_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, zero published duplicates).",
         "Stage 1 — Iterative Fact-Check + Script Loop: Write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple everyday Hindi) ABT script with dual re-hooks, validate hooks/packaging, then loop shortvideo_fact_check_script (Wikipedia/Wikidata/OpenAlex + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
         "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
         "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
         "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 3') -> Google Flow ('Nano Banana 3' ONLY, never older models) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
-        "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video.",
+        "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video (auto-locks topic locally as 'rendered').",
+        "Stage 6 — Post-Upload Publish Memory Sync: As soon as user confirms uploading the video (across Instagram, YouTube & Facebook), call shortvideo_mark_published to lock status='published' into registry/published_videos.json + /sdcard mirror and git push with [skip ci] (zero VERSION bump).",
     ],
     "cartesia_sonic3_voice_rules": [
         "Always use Hindi Rohan ('4877b818-c7fe-4c89-b1cf-eadf8e23da72') with model_id='sonic-3.6' in continuous full-script mode so vocal prosody and Hindi diction stay sharp across all ~40-70s sentences.",
@@ -799,6 +800,8 @@ def build_project_scaffold(
     motion_mode: str = "still",
     quality: str = "2k",
     fps: int = 60,
+    topic: str | None = None,
+    canonical_key: str | None = None,
 ) -> dict:
     """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
@@ -872,6 +875,10 @@ def build_project_scaffold(
         "phrases": out_phrases,
     }
     # Header kicker badges are intentionally omitted for a clean uncluttered top bar
+    if topic:
+        cfg["topic"] = topic.strip()
+    if canonical_key:
+        cfg["canonical_key"] = canonical_key.strip()
     if bgm_path:
         cfg["bgm_path"] = bgm_path
     return cfg

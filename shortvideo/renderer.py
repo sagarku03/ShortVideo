@@ -1504,9 +1504,19 @@ def build_video(
         pack_path = resolved_output.with_name(f"{resolved_output.stem}_publish_pack.json")
         build_publish_pack(cfg, resolved_output, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
 
+    ledger_info = {"recorded": False}
+    try:
+        from .ledger import record_rendered_video
+
+        ledger_info = record_rendered_video(config_path=config_path, output_path=resolved_output)
+    except Exception as exc:
+        ledger_info = {"recorded": False, "error": str(exc)}
+
     return {
         "output_path": str(resolved_output),
         "output_dir": str(resolved_output.parent),
+        "ledger_recorded": bool(ledger_info.get("recorded")),
+        "canonical_key": ledger_info.get("canonical_key"),
         "quality": quality,
         "duration": round(duration, 3),
         "resolution": f"{width}x{height}",

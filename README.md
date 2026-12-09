@@ -16,9 +16,12 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 24 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 27 tools:
   - `shortvideo_get_playbook`
-  - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions)*
+  - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions with published-video duplicate blocking)*
+  - `shortvideo_check_duplicate` *(Cross-lingual Hindi/Hinglish/English duplicate detector against persistent repo + `/sdcard` published ledger)*
+  - `shortvideo_list_published` *(Lists all published & rendered videos with Instagram/YouTube/Facebook counts)*
+  - `shortvideo_mark_published` *(Marks uploaded across Instagram+YouTube+Facebook & git-pushes `registry/published_videos.json` with `[skip ci]` — zero version bump)*
   - `shortvideo_mine_comments` *(Harvests viewer questions, Part-2 sequel demand, & myth objections from exports or YouTube Data API)*
   - `shortvideo_score_hooks` *(21 bilingual EN/Hinglish hook formulas + 5-property scorer)*
   - `shortvideo_score_script` *(full-script retention auditor: ~45–66s sweet spot / flexible 40–70s, 7-year-old simple everyday Hindi clarity, <=14w CLT syntax, dual re-hooks, Peak-End loop)*
@@ -48,7 +51,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 - **Fast Rendering Engine (`shortvideo/`)**:
   - `2K (1440x2560)` `60fps` mobile-safe (`H.264 High@L5.1 yuv420p` + `AAC 48kHz stereo` -> `/sdcard/Download/ShortVideos/`) Shorts+Reels renderer (`BT.709`, supports `720p/1080p/2k/4k`, uncompressed `.ppm` concat, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
 - **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
-  - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on every push to `main` (supports `[minor]` / `[major]` in commit messages).
+  - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on code pushes to `main` (while skipping `registry/**` / `[skip ci]` published-video memory syncs so publishing videos never triggers unnecessary releases).
 
 ---
 
@@ -100,8 +103,11 @@ shortvideo scaffold \
 # 5. Validate project.json, scene pacing stats & all scene images
 shortvideo validate --config project.json
 
-# 6. Render clean effect-free 9:16 MP4
-shortvideo render --config project.json --output output/final.mp4
+# 6. Render clean effect-free 2K 60fps 9:16 MP4 -> /sdcard/Download/ShortVideos/
+shortvideo render --config project.json
+
+# 7. After uploading across Instagram, YouTube & Facebook, sync persistent memory (zero version bump)
+shortvideo mark-published --config project.json
 ```
 
 ---

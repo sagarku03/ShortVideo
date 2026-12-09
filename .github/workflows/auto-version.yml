@@ -4,14 +4,16 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'registry/**'
 
 permissions:
   contents: write
 
 jobs:
   bump-version:
-    # Prevent infinite loop on automated release commits
-    if: "!startsWith(github.event.head_commit.message, 'chore(release):') && github.actor != 'github-actions[bot]'"
+    # Prevent infinite loop on automated release commits & skip memory ledger commits
+    if: "!startsWith(github.event.head_commit.message, 'chore(release):') && !contains(github.event.head_commit.message, '[skip ci]') && github.actor != 'github-actions[bot]'"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

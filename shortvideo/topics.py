@@ -25,6 +25,7 @@ from .growth import (
     score_hooks,
     score_single_hook,
 )
+from .ledger import check_topic_duplicate, generate_canonical_key, load_published_ledger
 from .memory import load_channel_memory
 
 _HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagarku03/ShortVideo)"}
@@ -824,7 +825,7 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
 
 
 def _scan_past_projects(projects_dir: Path | None = None) -> dict:
-    """Scan prior *_project directories to detect previously used topics/tokens and lane ratios."""
+    """Scan prior project directories + persistent published-video ledger to block repeated topics."""
     search_roots: list[Path] = []
     if projects_dir:
         search_roots.append(Path(projects_dir))
@@ -839,7 +840,7 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
         if not root.exists():
             continue
         for fname in ("project.json", "plan.json"):
-            for p in list(root.glob(f"*_project/{fname}")) + list(root.glob(fname)):
+            for p in list(root.glob(f"*_project/{fname}")) + list(root.glob(f"*_v*/{fname}")) + list(root.glob(f"*/{fname}")) + list(root.glob(fname)):
                 rp = str(p.resolve())
                 if rp in seen_files:
                     continue
@@ -850,6 +851,7 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
                     continue
                 texts = [
                     str(data.get("title", "")),
+                    str(data.get("topic", "")),
                     str(data.get("top_header", "")),
                     str(data.get("line1", "")),
                     str(data.get("line2", "")),
@@ -860,22 +862,42 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
                 if joined:
                     toks = set(_extract_tokens(joined))
                     past_items.append({"path": rp, "summary": joined[:140], "tokens": toks})
-    return {"past_count": len(past_items), "items": past_items}
+
+    ledger = load_published_ledger()
+    ledger_videos = [
+        v for v in (ledger.get("videos") or [])
+        if str(v.get("status", "published")) in ("published", "rendered")
+    ]
+    return {
+        "past_count": len(past_items) + len(ledger_videos),
+        "project_files_count": len(past_items),
+        "ledger_count": len(ledger_videos),
+        "ledger_videos": ledger_videos,
+        "items": past_items,
+    }
 
 
-def _past_overlap_ratio(candidate_text: str, past_history: dict) -> tuple[float, str | None]:
-    c_toks = {t for t in _extract_tokens(candidate_text) if len(t) >= 4}
-    if not c_toks or not past_history.get("items"):
-        return 0.0, None
-    best_r, best_match = 0.0, None
-    for it in past_history["items"]:
-        p_toks = {t for t in it["tokens"] if len(t) >= 4}
-        if not p_toks:
-            continue
-        inter = len(c_toks & p_toks)
-        ratio = inter / max(1, min(len(c_toks), len(p_toks)))
-        if ratio > best_r:
-            best_r, best_match = ratio, it["summary"]
+def _past_overlap_ratio(candidate_text: str, past_history: dict, title: str = "") -> tuple[float, str | None]:
+    # 1. Cross-lingual Hinglish/English semantic duplicate guard against persistent published ledger
+    dup = check_topic_duplicate(candidate_text, title=title)
+    best_r = float(dup.get("similarity", 0.0)) if (dup.get("is_duplicate") or dup.get("is_partial_overlap")) else 0.0
+    best_match = None
+    if dup.get("matched_video") and best_r > 0.0:
+        mv = dup["matched_video"]
+        plats = ",".join(mv.get("platforms") or []) or mv.get("status", "tracked")
+        best_match = f"[{mv.get('status')} | {plats}] {mv.get('title') or mv.get('topic')}"
+
+    # 2. Local project directory overlap check
+    c_toks = {t for t in _extract_tokens(f"{candidate_text} {title}") if len(t) >= 4}
+    if c_toks and past_history.get("items"):
+        for it in past_history["items"]:
+            p_toks = {t for t in it["tokens"] if len(t) >= 4}
+            if not p_toks:
+                continue
+            inter = len(c_toks & p_toks)
+            ratio = inter / max(1, min(len(c_toks), len(p_toks)))
+            if ratio > best_r:
+                best_r, best_match = ratio, it["summary"]
     return round(best_r, 3), best_match
 
 
@@ -938,10 +960,10 @@ def score_topic_candidate(
         for p_iss in pkg.get("issues", []):
             issues.append(p_iss["message"] if isinstance(p_iss, dict) else str(p_iss))
 
-    overlap_ratio, overlap_summary = _past_overlap_ratio(f"{topic} {title}", past_history or {})
+    overlap_ratio, overlap_summary = _past_overlap_ratio(topic, past_history or {}, title=title)
     if overlap_ratio >= 0.45:
         safety_score -= 48
-        issues.append(f"Overlaps prior channel video ({overlap_ratio:.0%}): {overlap_summary}")
+        issues.append(f"DUPLICATE_PUBLISHED ({overlap_ratio:.0%}): {overlap_summary}")
     elif overlap_ratio >= 0.28:
         safety_score -= 16
         issues.append(f"Partial overlap with prior channel video ({overlap_ratio:.0%}): {overlap_summary}")
@@ -971,6 +993,7 @@ def score_topic_candidate(
     tier = "S_TIER" if viral_score >= 85 else ("A_TIER" if viral_score >= 74 else ("B_TIER" if viral_score >= 60 else "WEAK"))
 
     return {
+        "canonical_key": candidate.get("canonical_key") or generate_canonical_key(f"{topic} {title}"),
         "topic": topic,
         "category": candidate.get("category", "science_space"),
         "lane": lane,
@@ -984,6 +1007,8 @@ def score_topic_candidate(
         "novelty_angle": candidate.get("novelty_angle", ""),
         "source_signal": candidate.get("source_signal", "evergreen_bank"),
         "past_overlap_ratio": overlap_ratio,
+        "is_duplicate_published": overlap_ratio >= 0.45,
+        "duplicate_match_summary": overlap_summary,
         "dimensions": dims,
         "viral_score": viral_score,
         "tier": tier,
@@ -1082,13 +1107,26 @@ def discover_topics(
     """Autonomously discover, filter, MMR-diversify, and score What-If topics (supports explicit user topic or 10-20 list suggestions)."""
     past_history = _scan_past_projects(projects_dir)
     channel_mem = load_channel_memory()
+    blocked_summary = [
+        f"{v.get('title') or v.get('topic')} [{v.get('status')}]"
+        for v in (past_history.get("ledger_videos") or [])[:25]
+    ]
 
     if topic and topic.strip():
         evaluated = _evaluate_explicit_user_topic(topic, past_history)
+        dup_warn = None
+        if evaluated.get("is_duplicate_published"):
+            dup_warn = (
+                f"WARNING: Topic overlaps already tracked video ({evaluated.get('duplicate_match_summary')}). "
+                "Confirm a fresh sequel/Part-2 angle or pick a new topic before rendering."
+            )
         return {
             "mode": "user_provided",
             "geo": geo.upper(),
             "past_projects_scanned": past_history["past_count"],
+            "published_ledger_count": past_history["ledger_count"],
+            "already_published_warning": dup_warn,
+            "blocked_published_topics": blocked_summary,
             "candidate_pool_size": 1,
             "recommended_lane": evaluated["lane"],
             "selected_topic": evaluated,
@@ -1096,9 +1134,9 @@ def discover_topics(
             "lane_distribution": {"USER_TOPIC": 1},
             "live_signals_summary": {"skipped_because_user_supplied_topic": True},
             "next_step_autopilot": [
-                "1. User supplied exact topic — keep it locked and run shortvideo_score_hooks + shortvideo_lint_packaging.",
-                "2. Write a 45-66s (flexible 40-70s / 115-205w, simple 7-year-old Bolchal Hindi) script and verify via shortvideo_fact_check_script until APPROVED_FINAL.",
-                "3. Synthesize Hindi Rohan (sonic-3.6) voice via shortvideo_generate_voice -> plan -> Flow -> validate -> audit -> render.",
+                "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
+                "2. Otherwise keep user's locked topic, write a 45-66s (flexible 40-70s / 115-205w, 7-yr Bolchal Hindi) script & run shortvideo_fact_check_script until APPROVED_FINAL.",
+                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 3 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
             ],
         }
     candidates: list[dict] = []
@@ -1174,15 +1212,19 @@ def discover_topics(
             item["source_signal"] = "evergreen_whatif_bank"
             candidates.append(item)
 
-    # Deduplicate candidate titles & score all candidates
+    # Deduplicate candidate titles, hard-block already published/rendered topics, and score survivors
     dedup_seen = set()
     scored = []
+    filtered_duplicates = []
     for c in candidates:
         key = c["title"].lower()
         if key in dedup_seen:
             continue
         dedup_seen.add(key)
         res = score_topic_candidate(c, past_history=past_history, channel_memory=channel_mem)
+        if res.get("is_duplicate_published"):
+            filtered_duplicates.append({"title": res["title"], "match": res.get("duplicate_match_summary")})
+            continue
         if res["viral_score"] > 25:
             scored.append(res)
 
@@ -1199,6 +1241,10 @@ def discover_topics(
         "mode": mode,
         "geo": geo.upper(),
         "past_projects_scanned": past_history["past_count"],
+        "published_ledger_count": past_history["ledger_count"],
+        "filtered_duplicate_count": len(filtered_duplicates),
+        "filtered_duplicates": filtered_duplicates[:15],
+        "blocked_published_topics": blocked_summary,
         "candidate_pool_size": len(scored),
         "recommended_lane": winner["lane"] if winner else "EVERGREEN",
         "selected_topic": winner,
@@ -1214,8 +1260,8 @@ def discover_topics(
         },
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_hooks and shortvideo_lint_packaging.",
-            "2. Write a 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) ABT script around selected_topic and pass shortvideo_score_script (verdict >= 78).",
-            "3. Synthesize Hindi Rohan (sonic-3.6) narration via shortvideo_generate_voice -> shortvideo_plan_continuity (1.2s-2.5s) -> Flow -> shortvideo_sync_flow_media.",
-            "5. Scaffold with auto-rotating presets, verify via shortvideo_validate_project + shortvideo_audit_channel, and render MP4.",
+            "2. Write a 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) ABT script around selected_topic and pass shortvideo_fact_check_script.",
+            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_continuity -> Nano Banana 3 Flow -> validate -> render MP4 to Download/ShortVideos/.",
+            "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_published to commit & push memory without bumping repo version.",
         ],
     }

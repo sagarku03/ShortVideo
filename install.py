@@ -163,6 +163,19 @@ def main():
     if args.register_mcp:
         register_mcp_configs(py)
 
+    try:
+        hyd_res = subprocess.run(
+            [str(py), "-c", "import json; from shortvideo.ledger import hydrate_ledger_on_install; print(json.dumps(hydrate_ledger_on_install()))"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+        )
+        if hyd_res.returncode == 0 and hyd_res.stdout.strip():
+            hyd = json.loads(hyd_res.stdout.strip())
+            print(f"[OK] Hydrated channel memory ledger ({hyd.get('published_count', 0)} published / {hyd.get('hydrated_count', 0)} tracked)")
+    except Exception:
+        pass
+
     print("\n=== MCP Configuration (for any agent) ===")
     print(
         json.dumps(
