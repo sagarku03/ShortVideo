@@ -76,11 +76,14 @@ def _natural_sort_key(path: Path):
     return [int(p) if p.isdigit() else p.lower() for p in parts]
 
 
+DEFAULT_FLOW_IMAGE_MODEL = "Nano Banana 3"
+
+
 def prepare_flow_job(
     plan: dict,
     anchors: list[dict] | None = None,
     project_id: str | None = None,
-    image_model: str = "Nano Banana 2.1",
+    image_model: str = DEFAULT_FLOW_IMAGE_MODEL,
 ) -> dict:
     """Build 3-bucket (Subject/Scene/Style) per-beat Flow payloads from continuity_plan.json."""
     keyframes = plan.get("keyframes", [])
@@ -186,9 +189,9 @@ def prepare_flow_job(
     return {
         "antigem_flow_extension_required": "extension_deepx-google-flow",
         "preflight_steps": [
-            "1. Call deepx_doctor; if Flow opened in Agent Side Panel (settingsTrigger=false), close side panel and toggle Flow Agent off once.",
+            f"1. Call deepx_doctor; ensure Google Flow uses '{image_model}' (always use Nano Banana 3, NEVER old Nano Banana 2.1/2 Lite) via deepx_flow_agent_configure(image_model='{image_model}', media_type='image').",
             "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
-            "3. Ask user generation_mode ('agent' vs 'standard') before invoking deepx_generate.",
+            f"3. Dispatch via deepx_generate(generation_mode='agent', image_model='{image_model}', aspect_ratio='1:1', ...) in parts <=24 items (do NOT downgrade to legacy 2.1/2 Lite).",
             "4. Pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs from other scenes.",
         ],
         "anchors_by_kind": anchors_by_kind,

@@ -209,7 +209,7 @@ TOOLS = [
                     "description": "Character/prop anchor definitions to generate first.",
                 },
                 "project_id": {"type": "string", "description": "Optional Google Flow project ID."},
-                "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 2.1)."},
+                "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 3; do not use legacy 2.1/2 Lite)."},
                 "output_job_path": {"type": "string", "description": "Optional path to save flow_jobs.json."},
             },
             "additionalProperties": False,
@@ -673,7 +673,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             plan,
             anchors=args.get("anchors"),
             project_id=args.get("project_id"),
-            image_model=args.get("image_model", "Nano Banana 2.1"),
+            image_model=args.get("image_model", "Nano Banana 3"),
         )
         out_job = args.get("output_job_path")
         if out_job:

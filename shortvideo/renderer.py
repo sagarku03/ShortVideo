@@ -257,6 +257,32 @@ def parse_color(name: str):
 
 
 _INLINE_EMOJI_CHARS = ("⚡", "💀", "🔥", "💡", "⚠️", "⚠", "👊", "🧠", "✅", "❌")
+_HEADER_ACRONYMS = frozenset({
+    "AI", "UPI", "ISRO", "NASA", "US", "UK", "USA", "UN", "ICU", "ATM", "ATMS",
+    "AQI", "DNA", "TV", "VR", "GDP", "CEO", "2D", "3D", "2K", "4K", "5G", "7G",
+})
+
+
+def _smart_title_case(text: str) -> str:
+    """Convert shouting ALL-CAPS ASCII strings to natural mixed Title Case while preserving acronyms & mixed strings."""
+    s = str(text or "")
+    alpha = [c for c in s if c.isascii() and c.isalpha()]
+    if len(alpha) < 3 or any(c.islower() for c in alpha):
+        return s
+
+    words_out: list[str] = []
+    for tok in s.split():
+        bare = re.sub(r"^[^A-Za-z0-9/]+|[^A-Za-z0-9/]+$", "", tok)
+        base_acr = bare.split("'")[0].upper()
+        if base_acr in _HEADER_ACRONYMS:
+            # Preserve acronym upper while fixing trailing possessive like ATM'S -> ATM's
+            fixed = re.sub(r"'S\b", "'s", tok)
+            words_out.append(fixed)
+        else:
+            conv = re.sub(r"[A-Za-z]+", lambda m: m.group(0).capitalize(), tok)
+            conv = re.sub(r"([A-Za-z])'([A-Z])\b", lambda m: f"{m.group(1)}'{m.group(2).lower()}", conv)
+            words_out.append(conv)
+    return " ".join(words_out)
 
 
 def _expand_header_tokens(tokens: list) -> list[dict]:
@@ -269,7 +295,7 @@ def _expand_header_tokens(tokens: list) -> list[dict]:
         if tok.get("type", "text") == "emoji":
             expanded.append(tok)
             continue
-        txt = str(tok.get("text", ""))
+        txt = _smart_title_case(str(tok.get("text", "")))
         col = tok.get("color", "WHITE")
         parts = re.split(pattern, txt)
         for part in parts:
@@ -291,7 +317,7 @@ def build_static_header(
     kicker_font_path: str | None = None,
     width: int = W,
 ) -> Image.Image:
-    """Render clean 2-line top hook header scaled to target width (1080p/2K/4K, zero kicker clutter)."""
+    """Render clean 2-line Title Case top header anchored close above the comic frame (no kicker clutter)."""
     scale = max(0.5, width / 1080.0)
     resolved_h = int(header_h) if header_h is not None else int(round(368 * scale))
     th = theme or LAYOUT_THEMES["cinema_dark"]
@@ -300,8 +326,9 @@ def build_static_header(
     draw = ImageDraw.Draw(header)
     min_top = int(round(78 * scale))
     block_h = int(round(172 * scale))
-    base_top = max(min_top, (resolved_h - block_h) // 2 + int(round(8 * scale)))
-    line_y = [base_top, base_top + int(round(90 * scale))] if len(title_lines) >= 2 else [base_top + int(round(42 * scale))]
+    bottom_pad = int(round(30 * scale))
+    base_top = max(min_top, resolved_h - block_h - bottom_pad)
+    line_y = [base_top, base_top + int(round(90 * scale))] if len(title_lines) >= 2 else [base_top + int(round(72 * scale))]
     max_line_w = int(round(960 * scale))
     margin_x = int(round(48 * scale))
 

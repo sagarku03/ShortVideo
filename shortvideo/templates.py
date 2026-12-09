@@ -181,7 +181,13 @@ PLAYBOOK = {
         "default_output_dir": "/sdcard/Download/ShortVideos",
         "encoding_profile": "H.264 High@L5.1 yuv420p + BT.709 + AAC 48kHz Stereo (mobile player safe)",
         "background": "#000000",
-        "top_header_box": {"y_range": [283, 520], "font_size": 96, "colors": ["WHITE", "YELLOW"]},
+        "top_header_box": {
+            "y_range": [296, 515],
+            "font_size": 96,
+            "colors": ["WHITE", "YELLOW"],
+            "casing": "Title Case (mixed capital + small letters; never ALL CAPS)",
+        },
+        "flow_image_model": "Nano Banana 3",
         "center_comic_box": {
             "size": "1386x1386",
             "y": 491,
@@ -259,7 +265,7 @@ PLAYBOOK = {
         "Stage 1 — Iterative Fact-Check + Script Loop: Write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple everyday Hindi) ABT script with dual re-hooks, validate hooks/packaging, then loop shortvideo_fact_check_script (Wikipedia/Wikidata/OpenAlex + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
         "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
         "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
-        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job -> Google Flow -> shortvideo_sync_flow_media(clean_corner_badge=True).",
+        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 3') -> Google Flow ('Nano Banana 3' ONLY, never older models) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
         "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video.",
     ],
     "cartesia_sonic3_voice_rules": [
@@ -797,6 +803,7 @@ def build_project_scaffold(
     """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
     from .flow_bridge import discover_timestamped_scenes
+    from .renderer import _smart_title_case
 
     resolved_duration, slots, out_phrases = _subdivide_speech_spans(
         speech_segments,
@@ -834,8 +841,8 @@ def build_project_scaffold(
 
     cfg = {
         "title_lines": [
-            [{"text": line1_text, "color": "WHITE"}],
-            [{"text": line2_text, "color": "YELLOW"}],
+            [{"text": _smart_title_case(line1_text), "color": "WHITE"}],
+            [{"text": _smart_title_case(line2_text), "color": "YELLOW"}],
         ],
         "watermark": watermark,
         "layout_theme": varied["layout_theme"],

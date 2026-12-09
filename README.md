@@ -28,7 +28,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
-  - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge)*
+  - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge — defaults to `Nano Banana 3`, never legacy models)*
   - `shortvideo_generate_scenes` *(Headless Gemini Interactions API fallback scene generator)*
   - `shortvideo_sync_flow_media` *(Auto-validate, Visual QA check, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
   - `shortvideo_check_visual_continuity` *(64-bit dHash similarity + 32-bin RGB histogram drift + FFmpeg `eq` palette harmonizer)*

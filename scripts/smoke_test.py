@@ -553,9 +553,22 @@ def test_mcp_stdio(
     assert (cfg_path.parent / "paper_out.mp4").stat().st_size > 10000
 
     # Verify build_static_header omits kicker pill even if caller passes header_kicker
-    from shortvideo.renderer import build_static_header
-    hdr_a = build_static_header([[{"text": "500 SAAL?", "color": "WHITE"}]], None, header_kicker=None)
-    hdr_b = build_static_header([[{"text": "500 SAAL?", "color": "WHITE"}]], None, header_kicker="WHAT IF KICKER")
+    from shortvideo.renderer import build_static_header, _smart_title_case
+    assert _smart_title_case("500 SAAL JIYENGE") == "500 Saal Jiyenge"
+    assert _smart_title_case("IF INDIA'S UPI") == "If India's UPI"
+    assert _smart_title_case("Toh Kya Hoga?! ⚡") == "Toh Kya Hoga?! ⚡"
+    hdr_a = build_static_header([[{"text": "500 SAAL JIYENGE", "color": "WHITE"}], [{"text": "TOH KYA HOGA?! ⚡", "color": "YELLOW"}]], None, header_kicker=None)
+    hdr_b = build_static_header([[{"text": "500 Saal Jiyenge", "color": "WHITE"}], [{"text": "Toh Kya Hoga?! ⚡", "color": "YELLOW"}]], None, header_kicker="WHAT IF KICKER")
+    assert hdr_a.size == hdr_b.size and hdr_a.tobytes() == hdr_b.tobytes()
+
+    from shortvideo.flow_bridge import prepare_flow_job
+    flow_def = prepare_flow_job({"keyframes": []})
+    assert flow_def["scene_job"]["image_model"] == "Nano Banana 3", flow_def["scene_job"]
+
+    from shortvideo.topics import discover_topics
+    top_chk = discover_topics(topic="What if humans lived 500 years?", include_live_trends=False)
+    sel_t = top_chk["selected_topic"]
+    assert any(c.islower() for c in sel_t["line1"]) and any(c.islower() for c in sel_t["line2"]), sel_t
     assert hdr_a.tobytes() == hdr_b.tobytes(), "Top kicker pill must be completely omitted"
 
     # Verify load_caption_phrases reads raw list JSON files cleanly

@@ -63,8 +63,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:gold|silver|sona|bitcoin|crypto|rupee|dollar|rbi|bank|upi|tax|share market|nifty|sensex|petrol|diesel|fuel)\b",
         "template_hinglish": "Agar {entity} Ki Value Aaj Raat 10x Badh Ya Gir Jaye, Toh Aapke Ghar Ki Savings Ka Kya Hoga?",
         "title_tpl": "Agar {short_entity} 10x Crash Ho Jaye?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "CRASHES 90% TODAY? 💰",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Crashes 90% Today? 💰",
         "worlds": [
             "World 1: Middle-Class Indian Living Room & Local Jewellery/Bank Counter (warm daylight, realistic clutter)",
             "World 2: Chaotic Stock Exchange / Digital Payment Terminal Fallout (cool emergency blue-amber lighting)",
@@ -75,8 +75,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:ai|chatgpt|gemini|openai|google|apple|iphone|android|5g|internet|server|outage|upi|cyber|hacker|drone|chip|semiconductor|tesla|starlink)\b",
         "template_hinglish": "Agar {entity} Technology Achanak 7 Din Ke Liye Poori Duniya Mein Band Ho Jaye, Toh Aapka Pehla Ghanta Kaisa Hoga?",
         "title_tpl": "Agar {short_entity} 7 Din Band Ho Jaye?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "STOPS FOR 7 DAYS? ⚡",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Stops For 7 Days? ⚡",
         "worlds": [
             "World 1: Bustling Indian Metro Commute & Smartphone Street Market (sudden froze screens blackout)",
             "World 2: Darkened Data Center Corridor & Analog Paper Emergency Desk (stark red backup glow)",
@@ -87,8 +87,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:isro|nasa|moon|chand|sun|solar|eclipse|grahan|asteroid|comet|mars|space|satellite|rocket|spacex|black hole|aurora)\b",
         "template_hinglish": "Agar {entity} Apni Jagah Se Sirf 5% Bhi Hil Jaye, Toh Agle 24 Ghante Mein Prithvi Par Kya Dikhega?",
         "title_tpl": "Agar {short_entity} 5% Shift Ho Jaye?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "SHIFTS BY 5% TODAY? 🚀",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Shifts By 5% Today? 🚀",
         "worlds": [
             "World 1: Rooftop Night-Sky Observation Deck in India (deep indigo sky & glowing horizon)",
             "World 2: Global Tide & Weather Control Room Map (stark radar cyan + warning orange)",
@@ -99,8 +99,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:rain|monsoon|heatwave|flood|earthquake|cyclone|glacier|ocean|river|ganga|yamuna|air|aqi|pollution|climate|volcano)\b",
         "template_hinglish": "Agar {entity} Ka Natural Pattern Ek Mahine Ke Liye Ulta Chale, Toh Hamare Shehron Mein Pehli Tabahi Kahan Hogi?",
         "title_tpl": "Agar {short_entity} Ulta Chalne Lage?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "REVERSES THIS MONTH? 🌍",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Reverses This Month? 🌍",
         "worlds": [
             "World 1: Everyday Indian City Street & Riverfront Embankment (dramatic sky shift)",
             "World 2: Satellite Coastal Relief Map & Submerged Highway Perspective (slate storm blue)",
@@ -111,8 +111,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:canal|strait|hormuz|suez|oil|trade|tariff|sanction|passport|visa|border|port|shipping|arctic|un|treaty)\b",
         "template_hinglish": "Agar {entity} Route 30 Din Ke Liye Block Ho Jaye, Toh Aapki Rasoi Se Petrol Pump Tak Kya Badlega?",
         "title_tpl": "Agar {short_entity} 30 Din Block Ho Jaye?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "SHUTS FOR 30 DAYS? ⚠️",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Shuts For 30 Days? ⚠️",
         "worlds": [
             "World 1: Maritime Choke-Point Sea Route With Anchored Cargo Ships (misty teal ocean)",
             "World 2: Local Indian Grocery Market & Fuel Pump Price Board (tense amber evening glow)",
@@ -123,8 +123,8 @@ _DOMAIN_ADAPTERS = [
         "match": r"\b(?:kohinoor|taj mahal|harappa|mughal|british|titanic|library|alexandria|ashoka|empire|ancient|temple|fort|dynasty)\b",
         "template_hinglish": "Agar Itihaas Mein {entity} Ka Ek Faisla Ulta Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Dikhti?",
         "title_tpl": "Agar {short_entity} Itihaas Palat Jaye?",
-        "line1": "WHAT IF {UPPER_ENTITY}",
-        "line2": "NEVER HAPPENED? 🏛️",
+        "line1": "What If {UPPER_ENTITY}",
+        "line2": "Never Happened? 🏛️",
         "worlds": [
             "World 1: Dramatic Historical Turning-Point Hall / Archive (warm parchment & candle/lantern contrast)",
             "World 2: Alternate Present-Day 2026 Modern City Skyline & Museum Vault (crisp museum cool slate)",
@@ -137,8 +137,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Bharat Ka UPI System 7 Din Ke Liye Poori Tarah Band Ho Jaye Toh Kya Hoga?",
         "category": "technology",
         "title": "Agar UPI 7 Din Band Ho Jaye?",
-        "line1": "IF INDIA'S UPI",
-        "line2": "CRASHES FOR 7 DAYS ⚡",
+        "line1": "If India's UPI",
+        "line2": "Crashes For 7 Days ⚡",
         "hooks": [
             "Agar kal subah poore Bharat ka UPI 7 din band ho jaye, toh pehle 2 ghante mein aapke haath mein kya hoga?",
             "Aap sochte ho cash wapas aa jayega — par UPI rukne ke 60 minute baad hi ATMs khaali kyun honge?",
@@ -154,8 +154,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Mein Sabko Unlimited Sona Free Milne Lage Toh Aapke Ghar Ka Gold Kitne Ka Bachega?",
         "category": "economy",
         "title": "Sabko Free Sona Mile Toh?",
-        "line1": "IF GOLD BECOMES",
-        "line2": "100% FREE TODAY? 💰",
+        "line1": "If Gold Becomes",
+        "line2": "100% Free Today? 💰",
         "hooks": [
             "Agar kal aasmaan se sabko unlimited free sona milne lage, toh 48 ghante mein aap ameer honge ya barbaad?",
             "Aapko lagta hai sona sabko ameer karega — par pehle 24 ghante mein hi bread ₹5,000 ki kyun hogi?",
@@ -171,8 +171,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Samundar Ke Neeche Ki Internet Cables Aaj Ek Saath Kat Jayein Toh Kya Hoga?",
         "category": "technology",
         "title": "Ocean Cables Kat Jayein Toh?",
-        "line1": "IF UNDERSEA CABLES",
-        "line2": "SNAP RIGHT NOW? 🌐",
+        "line1": "If Undersea Cables",
+        "line2": "Snap Right Now? 🌐",
         "hooks": [
             "Duniya ka 99% internet satellites nahi samundar ki patli taarein chalati hain — agar aaj sab kat jayein toh kya hoga?",
             "Agar samundar ke neeche ki internet cables aaj kat jayein, toh pehle 10 minute mein aapka phone kya dikhayega?",
@@ -188,8 +188,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Kal Se Aapko Zindagi Bhar Kabhi Neend Na Aaye Toh Aapke Shareer Ka Kya Hoga?",
         "category": "science_space",
         "title": "Agar Neend Gayab Ho Jaye?",
-        "line1": "IF HUMANS NEVER",
-        "line2": "NEEDED SLEEP AGAIN? 🧠",
+        "line1": "If Humans Never",
+        "line2": "Needed Sleep Again? 🧠",
         "hooks": [
             "Agar aaj se aapko zindagi bhar ek minute bhi sone ki zaroorat na pade, toh kya aapko 8 extra ghante free milenge?",
             "Sab sochte hain neend khatam hone se kaam double hoga — par pehle 30 din mein office shift 16 ghante ki kaise hogi?",
@@ -205,8 +205,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Samundar Ka Saara Namak Ek Raat Mein Gayab Ho Jaye Toh Prithvi Ka Kya Hoga?",
         "category": "earth_nature",
         "title": "Samundar Meetha Ho Jaye Toh?",
-        "line1": "IF ALL OCEAN SALT",
-        "line2": "VANISHED TONIGHT? 🌊",
+        "line1": "If All Ocean Salt",
+        "line2": "Vanished Tonight? 🌊",
         "hooks": [
             "Agar aaj raat duniya ke saare samundar meetha paani ban jayein, toh kya peene ke paani ki kami khatam ho jayegi?",
             "Lagta hai samundar meetha hone se sabki pyaas bujhegi — par 72 ghante mein Europe kyun jam jayega?",
@@ -222,8 +222,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Titanic Us Raat Iceberg Se Bach Jaati Toh Aaj 2026 Ki Sea Safety Kaisi Hoti?",
         "category": "history",
         "title": "Titanic Bach Jaati Toh Kya Hota?",
-        "line1": "IF TITANIC MISSED",
-        "line2": "THE ICEBERG? 🚢",
+        "line1": "If Titanic Missed",
+        "line2": "The Iceberg? 🚢",
         "hooks": [
             "Agar 1912 mein Titanic iceberg se takrayi hi na hoti, toh kya aaj aakhiri cruise ships zyada safe hoti?",
             "Titanic ke doobne se 1,500 jaanein gayin — par agar woh bach jaati toh aaj har saal kitne hazaar log doobte?",
@@ -239,8 +239,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ki Saari Nadiyan Aaj Se Ulta Pahaadon Ki Taraf Behne Lagein Toh Kya Hoga?",
         "category": "earth_nature",
         "title": "Nadiyan Ulta Behein Toh?",
-        "line1": "IF EVERY RIVER",
-        "line2": "FLOWED BACKWARDS? 🌊",
+        "line1": "If Every River",
+        "line2": "Flowed Backwards? 🌊",
         "hooks": [
             "Agar kal subah Ganga aur saari nadiyan samundar se pahaadon ki taraf ulta behne lagein, toh pehle kaunsa shehar doobega?",
             "Socho agar har nadi aaj se ulta behne lage — 6 ghante mein aapke ghar ke nal se kya niklega?",
@@ -256,8 +256,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Prithvi Par Gravity Sirf 10 Second Ke Liye 50% Kam Ho Jaye Toh Kya Udega?",
         "category": "science_space",
         "title": "10 Sec Gravity Aadhi Ho Jaye?",
-        "line1": "IF GRAVITY DROPS",
-        "line2": "50% FOR 10 SECONDS? ⚡",
+        "line1": "If Gravity Drops",
+        "line2": "50% For 10 Seconds? ⚡",
         "hooks": [
             "Agar aapke shehar mein gravity sirf 10 second ke liye aadhi ho jaye, toh aapke aas-paas pehli cheez kya udegi?",
             "Lagta hai aadhi gravity mein aap bas ooncha koodoge — par 11th second mein zameen par wapas girte hi kya tootega?",
@@ -273,8 +273,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Kal Se Har Desh Ka Passport Aur Visa System Hamesha Ke Liye Khatam Ho Jaye Toh Kya Hoga?",
         "category": "geopolitics",
         "title": "Saare Passports Khatam Ho Jayein?",
-        "line1": "IF BORDERS & VISAS",
-        "line2": "VANISH TOMORROW? ✈️",
+        "line1": "If Borders & Visas",
+        "line2": "Vanish Tomorrow? ✈️",
         "hooks": [
             "Agar kal se duniya ke saare borders aur visas khatam ho jayein, toh pehle 30 din mein sabse zyada bheed kis shehar mein hogi?",
             "Aapko lagta hai koi bhi kahin bhi bas jayega — par pehle hafte mein hi ghar ka kiraya aur salaries kahan pahunchengi?",
@@ -290,8 +290,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar 1969 Mein Neil Armstrong Chand Par Pahunchne Ke Baad Wapas Na Laut Paate Toh Kya Hota?",
         "category": "history",
         "title": "Apollo 11 Wapas Na Aata Toh?",
-        "line1": "IF APOLLO 11 STAYED",
-        "line2": "ON THE MOON? 🌕",
+        "line1": "If Apollo 11 Stayed",
+        "line2": "On The Moon? 🌕",
         "hooks": [
             "1969 mein agar Apollo 11 ka engine chand par start hi na hota, toh NASA ne pehle se kya secret speech likh rakhi thi?",
             "Agar Neil Armstrong chand se wapas na aate, toh aaj 2026 mein ISRO aur SpaceX ke rockets ban paate ya nahi?",
@@ -307,8 +307,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ki Saari Bees Aur Madhumakkhiyan Kal Gayab Ho Jayein Toh Kya Bachega?",
         "category": "earth_nature",
         "title": "Madhumakkhiyan Gayab Ho Jayein?",
-        "line1": "IF EVERY BEE DIED",
-        "line2": "TOMORROW MORNING? 🐝",
+        "line1": "If Every Bee Died",
+        "line2": "Tomorrow Morning? 🐝",
         "hooks": [
             "Agar kal subah duniya ki saari madhumakkhiyan gayab ho jayein, toh aapko lagta hai sirf shahad khatam hoga?",
             "Lagta hai bees sirf honey banati hain — par 90 din baad aapki thali se kaunse 70% phal aur sabzi gayab honge?",
@@ -324,8 +324,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Aaj Se Har Insaan Ki Umr Fixed 150 Saal Ho Jaye Toh Zindagi Kaisi Badlegi?",
         "category": "economy",
         "title": "Insaan 150 Saal Jeene Lage Toh?",
-        "line1": "IF HUMANS LIVED",
-        "line2": "TO 150 YEARS OLD? ⏳",
+        "line1": "If Humans Lived",
+        "line2": "To 150 Years Old? ⏳",
         "hooks": [
             "Agar kal se har insaan 150 saal jeene lage, toh aapko lagta hai 60 ki umr mein retirement milegi?",
             "150 saal ki umr achi lagti hai — par jab aap 110 saal ke honge, tab aapka retirement age kya hoga?",
@@ -341,8 +341,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ka Sabse Bada Sahara Desert Kal Hara-Bhara Jungle Ban Jaye Toh Amazon Ka Kya Hoga?",
         "category": "earth_nature",
         "title": "Sahara Jungle Bana Toh Amazon Khatam?",
-        "line1": "IF SAHARA TURNED",
-        "line2": "GREEN TOMORROW? 🌴",
+        "line1": "If Sahara Turned",
+        "line2": "Green Tomorrow? 🌴",
         "hooks": [
             "Agar Sahara registan kal poora hara-bhara jungle ban jaye, toh kya Amazon rainforest bach payega?",
             "Aap sochte ho hara Sahara duniya ko thanda karega — par wahi dhool na udne se Amazon kaise sookh jayega?",
@@ -358,8 +358,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ki Saari Oil Aur Petrol Reserves Ek Raat Mein Sookh Jayein Toh Pehle Week Kya Hoga?",
         "category": "economy",
         "title": "Petrol Ek Raat Mein Sookh Jaye Toh?",
-        "line1": "IF ALL OIL DRIED",
-        "line2": "UP OVERNIGHT? ⛽",
+        "line1": "If All Oil Dried",
+        "line2": "Up Overnight? ⛽",
         "hooks": [
             "Agar aaj raat duniya ke saare petrol aur crude oil wells sookh jayein, toh aapko lagta hai sirf gaadiyan rukengi?",
             "Lagta hai electric cars bacha lengi — par bina oil ke 72 ghante mein hospital aur dawaaiyan kaise rukengi?",
@@ -375,8 +375,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Chand Aaj Raat Prithvi Ke Aadhe Raaste Kareeb Aa Jaye Toh Samundar Kahan Pahunchenge?",
         "category": "science_space",
         "title": "Chand 2x Kareeb Aa Jaye Toh?",
-        "line1": "IF THE MOON MOVED",
-        "line2": "TWICE AS CLOSE? 🌕",
+        "line1": "If The Moon Moved",
+        "line2": "Twice As Close? 🌕",
         "hooks": [
             "Agar aaj raat Chand apni jagah se aadhe faasle kareeb aa jaye, toh Mumbai aur Chennai mein raat 12 baje kya dikhega?",
             "Aasmaan mein bada Chand sundar lagega — par uski gravity samundar ki lahron ko 8 guna ooncha kaise uthayegi?",
@@ -392,8 +392,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Har Insaan Ek Doosre Ka Sach Aur Jhooth Maathe Par Padh Sake Toh Society Kitni Der Tikegi?",
         "category": "technology",
         "title": "Har Jhooth Maathe Par Dikhe Toh?",
-        "line1": "IF EVERY LIE SHOWED",
-        "line2": "ON YOUR FOREHEAD? 💡",
+        "line1": "If Every Lie Showed",
+        "line2": "On Your Forehead? 💡",
         "hooks": [
             "Agar kal se aapke jhooth bolte hi maathe par red light jalne lage, toh pehle 10 minute mein aap kis-se baat band karenge?",
             "Sach bolna achha lagta hai — par 24 ghante mein hi courts, interviews aur diplomatic deals kaise tootenge?",
@@ -409,8 +409,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ka Saara Plastic Kal Ek Second Mein Gayab Ho Jaye Toh Hospital Aur Ghar Kaise Chalenge?",
         "category": "technology",
         "title": "Saara Plastic Gayab Ho Jaye Toh?",
-        "line1": "IF ALL PLASTIC",
-        "line2": "VANISHED TODAY? ⚠️",
+        "line1": "If All Plastic",
+        "line2": "Vanished Today? ⚠️",
         "hooks": [
             "Aapko lagta hai saara plastic gayab hone se prithvi saaf ho jayegi — par 60 second mein hospitals aur bijli kaise rukegi?",
         ],
@@ -425,8 +425,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar 1849 Mein Kohinoor Kabhi Bharat Se Bahar Na Gaya Hota Toh Aaj Kahan Hota?",
         "category": "history",
         "title": "Kohinoor Kabhi Na Jata Toh?",
-        "line1": "IF KOHINOOR NEVER",
-        "line2": "LEFT INDIA IN 1849? 💎",
+        "line1": "If Kohinoor Never",
+        "line2": "Left India In 1849? 💎",
         "hooks": [
             "Agar 1849 mein Kohinoor Lahore se kabhi London gaya hi na hota, toh aaj 2026 mein woh kis vault mein hota?",
         ],
@@ -441,8 +441,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Bharat Mein Kal Se Har School Aur College Sirf AI Teachers Padhayein Toh Kya Hoga?",
         "category": "technology",
         "title": "School Mein Sirf AI Teacher?",
-        "line1": "IF SCHOOLS HAD",
-        "line2": "ONLY AI TEACHERS? 🤖",
+        "line1": "If Schools Had",
+        "line2": "Only AI Teachers? 🤖",
         "hooks": [
             "Agar kal se har classroom mein insaan teacher hata kar AI hologram laga diya jaye, toh 6 mahine mein kya badlega?",
         ],
@@ -457,8 +457,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Kal Se Duniya Ka Saara Cement Aur Concrete Ret Ban Jaye Toh Cities Kitni Der Tikengi?",
         "category": "earth_nature",
         "title": "Cement Ret Ban Jaye Toh?",
-        "line1": "IF ALL CONCRETE",
-        "line2": "TURNED TO SAND? 🏙️",
+        "line1": "If All Concrete",
+        "line2": "Turned To Sand? 🏙️",
         "hooks": [
             "Agar aaj raat duniya ka saara concrete aur cement achanak ret ban jaye, toh 5 second baad kya khada bachega?",
         ],
@@ -473,8 +473,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Ke Sabhi Nuclear Weapons Ek Saath Samundar Ki Sabse Gehri Khai Mein Phode Jayein?",
         "category": "science_space",
         "title": "Mariana Trench Mein Nuke?",
-        "line1": "IF EVERY NUKE HIT",
-        "line2": "MARIANA TRENCH? 💀",
+        "line1": "If Every Nuke Hit",
+        "line2": "Mariana Trench? 💀",
         "hooks": [
             "Agar insaan apne saare 12,000 nuclear bombs 11 km gehri Mariana Trench mein phod de, toh kya Prithvi toot jayegi?",
         ],
@@ -489,8 +489,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Kal Se Har Cigarette Aur Junk Food Ka Taste Paani Jaisa Bina Swad Ho Jaye?",
         "category": "economy",
         "title": "Junk Food Bina Swad Ho Jaye?",
-        "line1": "IF JUNK FOOD TASTED",
-        "line2": "LIKE PLAIN WATER? 🍔",
+        "line1": "If Junk Food Tasted",
+        "line2": "Like Plain Water? 🍔",
         "hooks": [
             "Agar aaj se burger, pizza aur cold drink ka swad bilkul sada paani jaisa ho jaye, toh kitni billion-dollar industries band hongi?",
         ],
@@ -505,8 +505,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Suez Canal Aur Strait of Hormuz 60 Din Ek Saath Band Ho Jayein Toh Bharat Mein Kya Mehnga Hoga?",
         "category": "geopolitics",
         "title": "2 Sea Routes Block Ho Jayein?",
-        "line1": "IF SUEZ & HORMUZ",
-        "line2": "SHUT FOR 60 DAYS? 🚢",
+        "line1": "If Suez & Hormuz",
+        "line2": "Shut For 60 Days? 🚢",
         "hooks": [
             "Agar aaj duniya ki do sabse chhoti samundari galiyan 60 din band ho jayein, toh aapki rasoi ka budget kaise double hoga?",
         ],
@@ -521,8 +521,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Aapke Ghar Ki Bijli Aur Battery Ek Hafte Ke Liye Poori Duniya Mein Zero Ho Jaye?",
         "category": "technology",
         "title": "Duniya 7 Din Bina Bijli?",
-        "line1": "IF ALL ELECTRICITY",
-        "line2": "DIED FOR 7 DAYS? 🔋",
+        "line1": "If All Electricity",
+        "line2": "Died For 7 Days? 🔋",
         "hooks": [
             "Agar kal shaam 6 baje duniya ki har battery aur power plant ek saath band ho jaye, toh teesre din paani kahan se aayega?",
         ],
@@ -537,8 +537,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Duniya Mein Sabko Pata Chal Jaye Ki Woh Exact Kis Din Marega?",
         "category": "science_space",
         "title": "Apni Death Date Pata Ho Toh?",
-        "line1": "IF EVERYONE KNEW",
-        "line2": "THEIR EXACT DATE? ⏳",
+        "line1": "If Everyone Knew",
+        "line2": "Their Exact Date? ⏳",
         "hooks": [
             "Agar aapke phone par aaj ek countdown aa jaye jo aapka aakhiri din bataye, toh banks aur insurance ka kya hoga?",
         ],
@@ -553,8 +553,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Antarctica Ki Saari Barf Ek Hafte Mein Pighal Jaye Toh Bharat Ka Kaunsa Shehar Sabse Pehle Doobega?",
         "category": "earth_nature",
         "title": "Antarctica Pighle Toh India?",
-        "line1": "IF ANTARCTICA MELTED",
-        "line2": "ALL AT ONCE? 🧊",
+        "line1": "If Antarctica Melted",
+        "line2": "All At Once? 🧊",
         "hooks": [
             "Agar Antarctica ki 3 kilometer moti barf pighal jaye, toh samundar kitna oopar uthega aur Bharat ka map kaise badlega?",
         ],
@@ -569,8 +569,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar 1947 Mein Railways Aur Telegraph Network Kabhi Bana Hi Na Hota Toh Bharat Kaisa Hota?",
         "category": "history",
         "title": "India Mein Railways Na Hoti Toh?",
-        "line1": "WHAT IF INDIA HAD",
-        "line2": "NO RAILWAYS? 🚂",
+        "line1": "What If India Had",
+        "line2": "No Railways? 🚂",
         "hooks": [
             "Agar 1853 mein Bharat mein pehli train kabhi chali hi na hoti, toh aaj Delhi se Mumbai pahunchne mein kitne din lagte?",
         ],
@@ -585,8 +585,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Kal Se Har Gaadi Aur Bike Ki Top Speed Sirf 20 km/h Lock Ho Jaye Toh?",
         "category": "economy",
         "title": "Top Speed 20 km/h Lock Ho Jaye?",
-        "line1": "IF MAX SPEED LOCKED",
-        "line2": "AT 20 KM/H? 🚗",
+        "line1": "If Max Speed Locked",
+        "line2": "At 20 km/h? 🚗",
         "hooks": [
             "Agar kal se duniya ki har car, train aur truck ki speed 20 km/h par lock ho jaye, toh pehle din kitni zindagiyan bachengi — aur kitni rukengi?",
         ],
@@ -601,8 +601,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Insaanon Ke Paas Aaj Se Sirf 1,000 Shabd Bolne Ki Daily Limit Ho Jaye Toh?",
         "category": "technology",
         "title": "Roz Sirf 1000 Shabd Ki Limit?",
-        "line1": "IF YOU ONLY HAD",
-        "line2": "1,000 WORDS A DAY? 🗣️",
+        "line1": "If You Only Had",
+        "line2": "1,000 Words A Day? 🗣️",
         "hooks": [
             "Agar aaj se har insaan ko din mein sirf 1,000 shabd bolne ka quota mile, toh kaunsi jobs ek din mein band hongi?",
         ],
@@ -617,8 +617,8 @@ EVERGREEN_WHATIF_BANK = [
         "topic": "Agar Prithvi Par Din 24 Ghante Ki Jagah Sirf 6 Ghante Ka Ho Jaye Toh Kya Badlega?",
         "category": "science_space",
         "title": "Din Sirf 6 Ghante Ka Ho Jaye?",
-        "line1": "IF EARTH SPUN 4X",
-        "line2": "FASTER TODAY? 🌪️",
+        "line1": "If Earth Spun 4x",
+        "line2": "Faster Today? 🌪️",
         "hooks": [
             "Agar Prithvi aaj apni speed se 4 guna tez ghoomne lage aur din sirf 6 ghante ka ho jaye, toh hawaon ki raftaar kya hogi?",
         ],
@@ -765,8 +765,9 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
     if not _is_safe_whatif_entity(combined):
         return None
 
+    from .renderer import _smart_title_case
     short_ent = _clean_short_entity(raw_q, max_len=16)
-    upper_ent = short_ent.upper()
+    title_ent = _smart_title_case(short_ent.upper()) if not any(c.islower() for c in short_ent) else short_ent
     matched_adapter = None
     for ad in _DOMAIN_ADAPTERS:
         if re.search(ad["match"], combined, re.I):
@@ -781,7 +782,7 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
     if matched_adapter:
         topic_text = matched_adapter["template_hinglish"].format(entity=raw_q)
         title = matched_adapter["title_tpl"].format(short_entity=short_ent)[:40].strip()
-        line1 = matched_adapter["line1"].format(UPPER_ENTITY=upper_ent)[:22].strip()
+        line1 = _smart_title_case(matched_adapter["line1"].format(UPPER_ENTITY=title_ent)[:22].strip())
         line2 = matched_adapter["line2"]
         cat = matched_adapter["category"]
         worlds = matched_adapter["worlds"]
@@ -793,8 +794,8 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
     else:
         topic_text = raw_q if raw_q.endswith("?") else f"{raw_q}?"
         title = topic_text[:40].strip()
-        line1 = "WHAT IF THIS"
-        line2 = f"HAPPENS IN {upper_ent[:12]}? ⚡"
+        line1 = "What If This"
+        line2 = f"Happens In {title_ent[:12]}? ⚡"
         cat = "science_space"
         worlds = [
             f"World 1: Everyday Scene Impacted By '{raw_q}' (bright crisp comic daylight)",
@@ -1000,16 +1001,17 @@ def _evaluate_explicit_user_topic(raw_topic: str, past_history: dict) -> dict:
         converted["novelty_angle"] = f"User-selected premise evaluated for hook strength, TAM, and YPP safety."
         return score_topic_candidate(converted, past_history=past_history)
 
+    from .renderer import _smart_title_case
     short_t = _clean_short_entity(clean, max_len=36)
     title = (short_t + "?") if (len(short_t) < 39 and not short_t.endswith(("?", "!", "."))) else short_t[:40]
-    upper_w = _clean_short_entity(clean, max_len=16).upper()
+    mixed_w = _smart_title_case(_clean_short_entity(clean, max_len=16).upper())
     cand = {
         "topic": clean if clean.endswith(("?", "!")) else f"{clean}?",
         "category": "science_space",
         "lane": "USER_TOPIC",
         "title": title,
-        "line1": "WHAT IF",
-        "line2": f"{upper_w}?" if upper_w else "THIS HAPPENS?",
+        "line1": "What If",
+        "line2": f"{mixed_w}?" if mixed_w else "This Happens?",
         "hooks": [clean],
         "worlds": [
             f"World 1: Immediate Everyday Reality Of '{short_t}' (bright crisp comic scene)",
