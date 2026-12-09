@@ -720,7 +720,22 @@ def test_mcp_stdio(
     fx_res = build_video(fx_cfg_path, cfg_path.parent / "fx_out.mp4")
     assert fx_res["voice_fx"] == "clarity" and fx_res["duck_bgm"] is True and fx_res["sfx_count"] >= 1
     assert fx_res["render_mode"] == "concat_ppm" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
+    assert fx_res["quality"] == "2k" and fx_res["resolution"] == "1440x2560" and fx_res["fps"] == 60, fx_res
+    assert Image.open(fx_res["cover_path"]).size == (1440, 2560)
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
+
+    from shortvideo.renderer import get_default_output_dir, resolve_render_output_path
+    auto_out = resolve_render_output_path(fx_cfg_path, None)
+    assert auto_out.parent == get_default_output_dir() and auto_out.parent.name == "ShortVideos", auto_out
+    probe_out = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate,channels,sample_rate",
+            "-of", "default=nw=1", str(cfg_path.parent / "fx_out.mp4"),
+        ],
+        text=True,
+    )
+    assert "width=1440" in probe_out and "height=2560" in probe_out and "pix_fmt=yuv420p" in probe_out and "r_frame_rate=60/1" in probe_out and "codec_name=aac" in probe_out, probe_out
 
     # Verify Devanagari caption + width clamp safe-zone render (#1, #2)
     from shortvideo.renderer import _render_caption_group

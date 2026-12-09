@@ -143,6 +143,8 @@ TOOLS = [
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
                 "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default true)."},
                 "motion_mode": {"type": "string", "enum": ["still", "subtle_drift"], "description": "Use 'still' for fast crisp concat render or 'subtle_drift' for 2.5% gentle living Ken-Burns drift."},
+                "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Video resolution preset (default '2k' = 1440x2560 QHD)."},
+                "fps": {"type": "integer", "description": "Video frame rate (default 60)."},
                 "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
@@ -165,18 +167,19 @@ TOOLS = [
     {
         "name": "shortvideo_render_video",
         "description": (
-            "Render a clean, effect-free 1080x1920 30fps MP4 Short/Reel from project.json: full-frame still "
-            "sequential 1:1 scenes (no zoom/pan/shake/overlays), tight White/Yellow header, steady Yellow/White captions, "
-            "and subtle -16 LUFS BGM mix."
+            "Render a mobile-player-safe 2K (1440x2560) 60fps H.264 High@L5.1 MP4 Short/Reel from project.json "
+            "and save by default inside Download/ShortVideos/ (with synced .srt, _cover.png & SEO pack)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "config_path": {"type": "string", "description": "Path to project.json."},
-                "output_path": {"type": "string", "description": "Output MP4 file path."},
+                "output_path": {"type": "string", "description": "Optional output MP4 path or filename (omitting or passing relative name saves in Download/ShortVideos/)."},
+                "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Optional resolution override (default '2k' 1440x2560)."},
+                "fps": {"type": "integer", "description": "Optional FPS override (default 60)."},
                 "max_duration": {"type": "number", "description": "Optional max seconds cap for preview renders."},
             },
-            "required": ["config_path", "output_path"],
+            "required": ["config_path"],
             "additionalProperties": False,
         },
     },
@@ -598,6 +601,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
             narrative_mode=str(args.get("narrative_mode", "auto")),
             header_kicker=args.get("header_kicker"),
             motion_mode=str(args.get("motion_mode", "still")),
+            quality=str(args.get("quality", "2k")),
+            fps=int(args.get("fps", 60)),
         )
         if plan_path:
             plan_obj = load_plan_dict(Path(plan_path))
@@ -650,8 +655,10 @@ def handle_tool_call(name: str, args: dict) -> dict:
     if name == "shortvideo_render_video":
         return build_video(
             Path(args["config_path"]).resolve(),
-            Path(args["output_path"]).resolve(),
+            args.get("output_path"),
             args.get("max_duration"),
+            quality_override=args.get("quality"),
+            fps_override=int(args["fps"]) if args.get("fps") is not None else None,
         )
 
     if name == "shortvideo_prepare_flow_job":

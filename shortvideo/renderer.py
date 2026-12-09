@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,13 +21,87 @@ from .publish import build_cover_frame, build_publish_pack, generate_srt_from_ph
 from .qa import audit_visual_assets
 from .sfx import build_voice_fx_filter, resolve_sfx_clips
 
-W, H = 1080, 1920
-FPS = 30
-SQUARE_SIZE = 1040
-SQUARE_Y = 368
-SAFE_TEXT_MAX_W = 810
-SAFE_RIGHT_BOUND = 895
+QUALITY_PRESETS: dict[str, tuple[int, int]] = {
+    "720p": (720, 1280),
+    "1080p": (1080, 1920),
+    "1080p_hq": (1080, 1920),
+    "2k": (1440, 2560),
+    "4k": (2160, 3840),
+}
+DEFAULT_QUALITY = "2k"
+W, H = QUALITY_PRESETS[DEFAULT_QUALITY]
+FPS = 60
+SQUARE_SIZE = 1386
+SQUARE_Y = 491
+SAFE_TEXT_MAX_W = 1080
+SAFE_RIGHT_BOUND = 1193
+DEFAULT_DOWNLOADS_DIR = Path("/sdcard/Download/ShortVideos")
 _HAS_RAQM = bool(hasattr(ImageFont, "Layout") and _pil_features.check("raqm"))
+
+
+def _even(value: float | int) -> int:
+    return max(2, (int(round(value)) // 2) * 2)
+
+
+def get_default_output_dir() -> Path:
+    """Return mobile Download/ShortVideos folder on Android (or ~/ShortVideos on desktop CI)."""
+    sdcard_dl = Path("/sdcard/Download")
+    target = DEFAULT_DOWNLOADS_DIR if sdcard_dl.is_dir() else (Path.home() / "ShortVideos")
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def _slugify_output_name(cfg: dict | None, config_path: Path) -> str:
+    parts = []
+    for row in (cfg or {}).get("title_lines") or []:
+        if isinstance(row, list):
+            parts.append("".join(str(t.get("text", "")) for t in row if isinstance(t, dict) and t.get("type", "text") == "text"))
+        elif isinstance(row, str):
+            parts.append(row)
+    raw = " ".join(parts).strip() or config_path.parent.name or config_path.stem
+    slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw).strip("_").lower()[:64]
+    return slug or "shortvideo"
+
+
+def resolve_render_output_path(config_path: Path, output_path: str | Path | None = None, cfg: dict | None = None) -> Path:
+    """Resolve rendered MP4 path, defaulting relative/omitted paths into Download/ShortVideos/."""
+    if output_path is not None and str(output_path).strip():
+        raw_p = Path(output_path)
+        if raw_p.is_absolute():
+            return raw_p
+        return get_default_output_dir() / raw_p.name
+    if cfg is None and config_path.exists():
+        try:
+            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+        except Exception:
+            cfg = {}
+    return get_default_output_dir() / f"{_slugify_output_name(cfg, config_path)}.mp4"
+
+
+def resolve_video_profile(
+    cfg: dict | None = None,
+    quality_override: str | None = None,
+    fps_override: int | None = None,
+) -> dict:
+    """Resolve canvas dimensions, scaling multiplier, FPS (default 60), and CRF for 720p/1080p/2k/4k."""
+    c = cfg or {}
+    q_raw = str(quality_override or c.get("quality") or DEFAULT_QUALITY).strip().lower()
+    if q_raw not in QUALITY_PRESETS:
+        q_raw = DEFAULT_QUALITY
+    width, height = QUALITY_PRESETS[q_raw]
+    scale = width / 1080.0
+    fps = int(fps_override if fps_override is not None else c.get("fps", FPS))
+    fps = max(24, min(60, fps))
+    default_crf = 18 if q_raw in ("2k", "4k", "1080p_hq") else 22
+    crf = int(c.get("crf", default_crf))
+    return {
+        "quality": q_raw,
+        "width": width,
+        "height": height,
+        "scale": scale,
+        "fps": fps,
+        "crf": crf,
+    }
 
 WHITE = (255, 255, 255)
 YELLOW = (255, 212, 0)
@@ -181,30 +256,66 @@ def parse_color(name: str):
     return WHITE
 
 
+_INLINE_EMOJI_CHARS = ("⚡", "💀", "🔥", "💡", "⚠️", "⚠", "👊", "🧠", "✅", "❌")
+
+
+def _expand_header_tokens(tokens: list) -> list[dict]:
+    """Split inline supported emoji symbols out of plain text tokens so vector emoji art always renders cleanly."""
+    expanded: list[dict] = []
+    pattern = "(" + "|".join(re.escape(e) for e in _INLINE_EMOJI_CHARS) + ")"
+    for tok in tokens:
+        if not isinstance(tok, dict):
+            continue
+        if tok.get("type", "text") == "emoji":
+            expanded.append(tok)
+            continue
+        txt = str(tok.get("text", ""))
+        col = tok.get("color", "WHITE")
+        parts = re.split(pattern, txt)
+        for part in parts:
+            if not part:
+                continue
+            if part in _INLINE_EMOJI_CHARS:
+                expanded.append({"type": "emoji", "text": part})
+            else:
+                expanded.append({"type": "text", "text": part, "color": col})
+    return expanded
+
+
 def build_static_header(
     title_lines,
     bold_font_path: str | None,
     theme: dict | None = None,
-    header_h: int = SQUARE_Y,
+    header_h: int | None = None,
     header_kicker: str | None = None,
     kicker_font_path: str | None = None,
+    width: int = W,
 ) -> Image.Image:
-    """Render clean 2-line top hook header styled for active layout_theme (no kicker pill clutter)."""
+    """Render clean 2-line top hook header scaled to target width (1080p/2K/4K, zero kicker clutter)."""
+    scale = max(0.5, width / 1080.0)
+    resolved_h = int(header_h) if header_h is not None else int(round(368 * scale))
     th = theme or LAYOUT_THEMES["cinema_dark"]
     bg_rgb = th["bg_rgb"]
-    header = Image.new("RGB", (W, header_h), bg_rgb)
+    header = Image.new("RGB", (width, resolved_h), bg_rgb)
     draw = ImageDraw.Draw(header)
-    base_top = max(78, (header_h - 172) // 2 + 8)
-    line_y = [base_top, base_top + 90] if len(title_lines) >= 2 else [base_top + 42]
+    min_top = int(round(78 * scale))
+    block_h = int(round(172 * scale))
+    base_top = max(min_top, (resolved_h - block_h) // 2 + int(round(8 * scale)))
+    line_y = [base_top, base_top + int(round(90 * scale))] if len(title_lines) >= 2 else [base_top + int(round(42 * scale))]
+    max_line_w = int(round(960 * scale))
+    margin_x = int(round(48 * scale))
 
-    for idx, tokens in enumerate(title_lines[:2]):
+    for idx, raw_tokens in enumerate(title_lines[:2]):
+        tokens = _expand_header_tokens(raw_tokens)
         has_dev = any(re.search(r"[\u0900-\u097f]", str(t.get("text", ""))) for t in tokens if t.get("type", "text") == "text")
         active_font_path = find_font(DEVANAGARI_FONT_CANDIDATES) if has_dev else bold_font_path
         active_font_path = active_font_path or bold_font_path
         text_kwargs = {"layout_engine": ImageFont.Layout.RAQM} if (has_dev and _HAS_RAQM) else {}
 
-        font_sz = 72
-        while font_sz >= 48:
+        font_sz = int(round(72 * scale))
+        min_font_sz = int(round(48 * scale))
+        step_sz = max(4, int(round(6 * scale)))
+        while font_sz >= min_font_sz:
             font = ImageFont.truetype(active_font_path, font_sz, **text_kwargs) if active_font_path else ImageFont.load_default()
             total_w = 0
             rendered_parts = []
@@ -212,7 +323,7 @@ def build_static_header(
                 text = token["text"]
                 kind = token.get("type", "text")
                 if kind == "emoji":
-                    em_img = render_vector_emoji(text, max(44, font_sz - 6))
+                    em_img = render_vector_emoji(text, max(int(round(44 * scale)), font_sz - int(round(6 * scale))))
                     rendered_parts.append(("EMOJI", em_img, em_img.width))
                     total_w += em_img.width
                 else:
@@ -227,15 +338,16 @@ def build_static_header(
                     tw = bbox[2] - bbox[0]
                     rendered_parts.append(("TEXT", (text, color), tw))
                     total_w += tw
-            if total_w <= 960 or not active_font_path:
+            if total_w <= max_line_w or not active_font_path:
                 break
-            font_sz -= 6
+            font_sz -= step_sz
 
-        x = max(48, (W - total_w) // 2)
+        x = max(margin_x, (width - total_w) // 2)
         y = line_y[idx]
+        em_y_off = int(round(6 * scale))
         for kind, payload, pw in rendered_parts:
             if kind == "EMOJI":
-                header.paste(payload, (x, y + 6), payload)
+                header.paste(payload, (x, y + em_y_off), payload)
             else:
                 txt, col = payload
                 draw.text((x, y), txt, font=font, fill=col)
@@ -304,40 +416,49 @@ def _render_caption_group(
     active_idx: int,
     sub_font: ImageFont.FreeTypeFont,
     caption_style: str = "yellow_white",
-    caption_y: int = 1456,
+    caption_y: int | None = None,
     sub_font_path: str | None = None,
 ):
-    """Draw safe-zone-clamped word chunks (<=810px width, right-rail clear, Devanagari RAQM support)."""
+    """Draw borderless safe-zone-clamped word chunks scaled to canvas width (1080p/2K/4K, Devanagari RAQM)."""
     draw = ImageDraw.Draw(frame)
+    canvas_w = frame.width or W
+    scale = max(0.5, canvas_w / 1080.0)
+    resolved_cy = int(caption_y) if caption_y is not None else int(round(1456 * scale))
     cstyle = CAPTION_STYLES.get(caption_style, CAPTION_STYLES["yellow_white"])
     base_rgb = cstyle["base_rgb"]
     active_rgb = cstyle["active_rgb"]
-    box_bg = cstyle.get("box_bg")
 
     words = [g[0] for g in active_chunk]
     has_dev = any(re.search(r"[\u0900-\u097f]", w) for w in words)
     kw_raqm = {"layout_engine": ImageFont.Layout.RAQM} if (has_dev and _HAS_RAQM) else {}
     use_path = (find_font(DEVANAGARI_FONT_CANDIDATES) if has_dev else None) or sub_font_path or getattr(sub_font, "path", None)
 
+    safe_max_w = int(round(810 * scale))
+    safe_right_bound = int(round(895 * scale))
+    min_x = int(round(54 * scale))
+    max_y = int(round(1480 * scale))
+    stroke_w = max(3, int(round(5 * scale)))
+
     active_font = sub_font
-    space_w = 14
+    space_w = int(round(14 * scale))
     widths: list[int] = []
     total_w = 0
-    for f_sz in (54, 48, 42, 36):
+    for base_sz in (54, 48, 42, 36):
+        f_sz = int(round(base_sz * scale))
         if use_path and Path(str(use_path)).exists():
             active_font = ImageFont.truetype(str(use_path), f_sz, **kw_raqm)
         space_w = draw.textbbox((0, 0), " ", font=active_font)[2]
         widths = [draw.textbbox((0, 0), w, font=active_font)[2] for w in words]
         total_w = sum(widths) + space_w * max(0, len(words) - 1)
-        if total_w <= SAFE_TEXT_MAX_W or not use_path:
+        if total_w <= safe_max_w or not use_path:
             break
 
-    # Center horizontally, clamped strictly clear of right-side icon rail (x <= 895), no rounded background box
-    x = max(54, min(SAFE_RIGHT_BOUND - total_w, (W - total_w) // 2))
-    y = min(caption_y, 1480)
+    # Center horizontally, clamped strictly clear of right-side icon rail, borderless outlined text
+    x = max(min_x, min(safe_right_bound - total_w, (canvas_w - total_w) // 2))
+    y = min(resolved_cy, max_y)
     for idx, (w, ww) in enumerate(zip(words, widths)):
         col = active_rgb if idx == active_idx else base_rgb
-        draw.text((x, y), w, font=active_font, fill=col, stroke_width=5, stroke_fill=BLACK)
+        draw.text((x, y), w, font=active_font, fill=col, stroke_width=stroke_w, stroke_fill=BLACK)
         x += ww + space_w
 
 
@@ -397,7 +518,7 @@ def detect_h264_encoder(preferred: str = "auto") -> str:
         if enc not in listed:
             continue
         probe = subprocess.run(
-            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=black:s=128x128:d=0.1:r=30", "-c:v", enc, "-pix_fmt", "yuv420p", "-f", "null", "-"],
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=black:s=360x640:d=0.1:r=30", "-c:v", enc, "-pix_fmt", "yuv420p", "-f", "null", "-"],
             capture_output=True,
             check=False,
         )
@@ -409,9 +530,10 @@ def detect_h264_encoder(preferred: str = "auto") -> str:
     return "libx264"
 
 
-def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "still") -> list[str]:
-    """Build encoder-specific FFmpeg video quality arguments matching YouTube BT.709 + closed GOP specs."""
-    bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-g", "15"]
+def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "still", fps: int = FPS, width: int = W) -> list[str]:
+    """Build encoder-specific FFmpeg video quality arguments matching mobile H.264 High@L5.1 + BT.709 specs."""
+    gop = str(max(15, min(60, int(fps))))
+    bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-g", gop]
     if encoder == "h264_nvenc":
         return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(crf), "-pix_fmt", "yuv420p", *bt709]
     if encoder == "h264_qsv":
@@ -419,8 +541,9 @@ def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "still
     if encoder == "h264_amf":
         return ["-c:v", "h264_amf", "-quality", "balanced", "-pix_fmt", "yuv420p", *bt709]
     if encoder == "h264_mediacodec":
-        return ["-c:v", "h264_mediacodec", "-b:v", "8M", "-pix_fmt", "yuv420p", *bt709]
-    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-bf", "2"]
+        mbps = "24M" if width >= 2160 else ("16M" if width >= 1440 else "10M")
+        return ["-c:v", "h264_mediacodec", "-b:v", mbps, "-level", "5.1", "-pix_fmt", "yuv420p", *bt709]
+    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-profile:v", "high", "-level:v", "5.1", "-bf", "2"]
     if motion_mode == "still":
         args.extend(["-tune", "stillimage"])
     args.extend(["-pix_fmt", "yuv420p", *bt709])
@@ -793,6 +916,16 @@ def validate_project(config_path: Path) -> dict:
     }
 
 
+def _scan_media_file(path: Path) -> None:
+    """Trigger Android MediaStore indexing when available so Gallery/Video Players detect new renders."""
+    scanner = shutil.which("termux-media-scan")
+    if scanner and path.exists():
+        try:
+            subprocess.run([scanner, str(path)], capture_output=True, check=False, timeout=5)
+        except Exception:
+            pass
+
+
 def _pipe_silent_video(
     encoder: str,
     preset: str,
@@ -804,9 +937,15 @@ def _pipe_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
+    panel_x: int = 27,
     panel_y: int = SQUARE_Y,
     caption_style: str = "yellow_white",
-    caption_y: int = 1554,
+    caption_y: int = 1928,
+    sub_font_path: str | None = None,
+    width: int = W,
+    height: int = H,
+    fps: int = FPS,
+    motion_mode: str = "still",
 ):
     """Pipe rendered frames cleanly into FFmpeg silent video stream."""
     ffmpeg_cmd = [
@@ -815,21 +954,21 @@ def _pipe_silent_video(
         "-f", "rawvideo",
         "-vcodec", "rawvideo",
         "-pix_fmt", "rgb24",
-        "-s", f"{W}x{H}",
-        "-r", str(FPS),
+        "-s", f"{width}x{height}",
+        "-r", str(fps),
         "-i", "-",
-        *_encoder_args(encoder, preset, crf),
+        *_encoder_args(encoder, preset, crf, motion_mode=motion_mode, fps=fps, width=width),
         str(temp_video),
     ]
     proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    # Bounded LRU state cache (<= 4 frames ~= 24 MB RAM) skips redundant PIL draws across identical frames
+    # Bounded LRU state cache (<= 4 frames) skips redundant PIL draws across identical frames
     frame_cache: OrderedDict[tuple, bytes] = OrderedDict()
     scene_idx = 0
     chunk_ptr = 0
     broken_pipe = False
     for f_idx in range(total_frames):
-        t = f_idx / FPS
+        t = f_idx / fps
         while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
             scene_idx += 1
 
@@ -840,9 +979,12 @@ def _pipe_silent_video(
         raw = frame_cache.get(state_key)
         if raw is None:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (0, panel_y))
+            canvas.paste(scene_cache[sc_file], (panel_x, panel_y))
             if c_idx is not None:
-                _render_caption_group(canvas, chunks[c_idx][2], w_idx, sub_font, caption_style=caption_style, caption_y=caption_y)
+                _render_caption_group(
+                    canvas, chunks[c_idx][2], w_idx, sub_font,
+                    caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                )
             raw = canvas.tobytes()
             frame_cache[state_key] = raw
             if len(frame_cache) > 4:
@@ -949,14 +1091,17 @@ def _concat_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
-    panel_x: int = 20,
+    panel_x: int = 27,
     panel_y: int = SQUARE_Y,
     caption_style: str = "yellow_white",
-    caption_y: int = 1446,
+    caption_y: int = 1928,
     sub_font_path: str | None = None,
     motion_mode: str = "still",
     seamless_loop: bool = True,
     loop_seam_sec: float = 0.15,
+    width: int = W,
+    height: int = H,
+    fps: int = FPS,
 ) -> tuple[int, int]:
     """Render each unique scene+word state once as fast uncompressed PPM and assemble via FFmpeg -f concat."""
     seg_dir = tmp_dir / "concat_segs"
@@ -972,9 +1117,9 @@ def _concat_silent_video(
         and first_sc_file
         and last_sc_file
         and first_sc_file != last_sc_file
-        and total_frames >= int(round(FPS * 1.2))
+        and total_frames >= int(round(fps * 1.2))
     )
-    seam_frames = max(2, min(int(round(loop_seam_sec * FPS)), max(2, total_frames // 8))) if can_seam else 0
+    seam_frames = max(2, min(int(round(loop_seam_sec * fps)), max(2, total_frames // 8))) if can_seam else 0
 
     scene_idx = 0
     chunk_ptr = 0
@@ -982,7 +1127,7 @@ def _concat_silent_video(
     run_len = 0
 
     for f_idx in range(total_frames):
-        t = f_idx / FPS
+        t = f_idx / fps
         while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
             scene_idx += 1
         sc_file = active_scenes[scene_idx]["file"]
@@ -1028,18 +1173,22 @@ def _concat_silent_video(
     lines = ["ffconcat version 1.0"]
     for seg_path, n_frames in runs:
         lines.append(f"file '{seg_path.as_posix()}'")
-        lines.append(f"duration {n_frames / FPS:.6f}")
+        lines.append(f"duration {n_frames / fps:.6f}")
     if runs:
         # FFmpeg concat demuxer requires trailing file entry without duration so final segment holds cleanly
         lines.append(f"file '{runs[-1][0].as_posix()}'")
     concat_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    dur_sec = total_frames / FPS
-    vf_chain = f"fps={FPS}"
+    dur_sec = total_frames / fps
+    vf_chain = f"fps={fps}"
     if motion_mode == "subtle_drift":
+        drift_w = _even(width * 1.03)
+        drift_h = _even(height * 1.03)
+        ox_max = max(2, (drift_w - width) // 2)
+        oy_max = max(2, (drift_h - height) // 2)
         vf_chain = (
-            f"fps={FPS},scale=1112:1978:flags=lanczos,"
-            f"crop=1080:1920:'16+16*sin(t*0.45)':'29+24*cos(t*0.35)'"
+            f"fps={fps},scale={drift_w}:{drift_h}:flags=lanczos,"
+            f"crop={width}:{height}:'{ox_max}+{ox_max}*sin(t*0.45)':'{oy_max}+{oy_max}*cos(t*0.35)'"
         )
     concat_cmd = [
         "ffmpeg",
@@ -1049,7 +1198,7 @@ def _concat_silent_video(
         "-i", str(concat_txt),
         "-vf", vf_chain,
         "-t", f"{dur_sec:.6f}",
-        *_encoder_args(encoder, preset, crf, motion_mode=motion_mode),
+        *_encoder_args(encoder, preset, crf, motion_mode=motion_mode, fps=fps, width=width),
         str(temp_video),
     ]
     try:
@@ -1061,11 +1210,13 @@ def _concat_silent_video(
 
 def build_video(
     config_path: Path,
-    output_path: Path,
+    output_path: Path | str | None = None,
     max_duration: float | None = None,
     clean_badge_override: bool | None = None,
+    quality_override: str | None = None,
+    fps_override: int | None = None,
 ) -> dict:
-    """Render a clean, effect-free sequential 9:16 MP4 with concat fast-I/O, Voice EQ, ducking, and optional SFX."""
+    """Render a mobile-safe sequential 9:16 2K 60fps MP4 with H.264 High@L5.1, Voice EQ, ducking & SFX."""
     t_start = time.monotonic()
     check = validate_project(config_path)
     if not check["valid"]:
@@ -1073,6 +1224,15 @@ def build_video(
 
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
     cfg_dir = config_path.parent
+    resolved_output = resolve_render_output_path(config_path, output_path, cfg=cfg)
+
+    prof = resolve_video_profile(cfg, quality_override=quality_override, fps_override=fps_override)
+    width = prof["width"]
+    height = prof["height"]
+    scale = prof["scale"]
+    fps = prof["fps"]
+    crf = prof["crf"]
+    quality = prof["quality"]
 
     audio_path = Path(cfg["audio_path"])
     if not audio_path.is_absolute():
@@ -1093,8 +1253,8 @@ def build_video(
 
     bold_font = find_font(BOLD_FONT_CANDIDATES, cfg.get("bold_font"))
     sub_font_path = find_font(SUB_FONT_CANDIDATES, cfg.get("subtitle_font"))
-    sub_font = ImageFont.truetype(sub_font_path, 56) if sub_font_path else ImageFont.load_default()
-    wm_font = ImageFont.truetype(sub_font_path, 28) if sub_font_path else ImageFont.load_default()
+    sub_font = ImageFont.truetype(sub_font_path, int(round(56 * scale))) if sub_font_path else ImageFont.load_default()
+    wm_font = ImageFont.truetype(sub_font_path, max(16, int(round(28 * scale)))) if sub_font_path else ImageFont.load_default()
 
     active_scenes = [sc for sc in cfg["scenes"] if float(sc["start"]) < duration] or cfg["scenes"]
     phrases = cfg["phrases"]
@@ -1105,7 +1265,6 @@ def build_video(
     duck_bgm = bool(cfg.get("duck_bgm", True))
     voice_fx_spec = cfg.get("voice_fx", "none")
     voice_fx_filter = build_voice_fx_filter(voice_fx_spec)
-    crf = int(cfg.get("crf", 22))
     preset = str(cfg.get("preset", "veryfast"))
     requested_enc = str(cfg.get("encoder", "auto"))
     encoder_used = detect_h264_encoder(requested_enc)
@@ -1123,11 +1282,11 @@ def build_video(
     header_kicker = cfg.get("header_kicker")
 
     is_4x5 = th["frame_mode"] == "panel_4x5"
-    panel_w = SQUARE_SIZE
-    panel_x = (W - panel_w) // 2
-    panel_h = 1180 if is_4x5 else SQUARE_SIZE
-    panel_y = 260 if is_4x5 else SQUARE_Y
-    caption_y = 1458 if is_4x5 else 1446
+    panel_w = _even(1040 * scale)
+    panel_x = (width - panel_w) // 2
+    panel_h = _even(1180 * scale) if is_4x5 else panel_w
+    panel_y = int(round((260 if is_4x5 else 368) * scale))
+    caption_y = int(round((1458 if is_4x5 else 1446) * scale))
     motion_mode = str(cfg.get("motion_mode", "still")).strip().lower()
     if motion_mode not in ("still", "subtle_drift"):
         motion_mode = "still"
@@ -1135,7 +1294,7 @@ def build_video(
     loop_seam_sec = float(cfg.get("loop_seam_sec", 0.15)) if seamless_loop else 0.0
     bgm_loop_seam_sec = float(cfg.get("bgm_loop_seam_sec", 0.25))
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    resolved_output.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
@@ -1166,8 +1325,11 @@ def build_video(
             target_w=panel_w,
             target_h=panel_h,
         )
-        b_px = int(th.get("border_px") or 0)
+        b_px = max(1, int(round(int(th.get("border_px") or 0) * scale))) if (th.get("border_px") or 0) > 0 else 0
         b_rgb = th.get("border_rgb")
+        wm_pad_x = int(round(24 * scale))
+        wm_y_off = int(round(72 * scale))
+        wm_stroke = max(2, int(round(3 * scale)))
         if watermark or b_px > 0:
             for fname, sq in scene_cache.items():
                 wd = ImageDraw.Draw(sq)
@@ -1175,8 +1337,8 @@ def build_video(
                     wd.rectangle((0, 0, panel_w - 1, panel_h - 1), outline=b_rgb, width=b_px)
                 if watermark:
                     wb = wd.textbbox((0, 0), watermark, font=wm_font)
-                    wx = max(24, min(panel_w - (wb[2] - wb[0]) - 24, (panel_w - (wb[2] - wb[0])) // 2))
-                    wd.text((wx, panel_h - 72), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=3, stroke_fill=BLACK)
+                    wx = max(wm_pad_x, min(panel_w - (wb[2] - wb[0]) - wm_pad_x, (panel_w - (wb[2] - wb[0])) // 2))
+                    wd.text((wx, panel_h - wm_y_off), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=wm_stroke, stroke_fill=BLACK)
 
         header_img = build_static_header(
             cfg["title_lines"],
@@ -1185,12 +1347,13 @@ def build_video(
             header_h=panel_y,
             header_kicker=header_kicker,
             kicker_font_path=sub_font_path,
+            width=width,
         )
-        base_tpl = Image.new("RGB", (W, H), th["bg_rgb"])
+        base_tpl = Image.new("RGB", (width, height), th["bg_rgb"])
         base_tpl.paste(header_img, (0, 0))
         chunks = build_word_chunks(phrases)
 
-        total_frames = int(round(duration * FPS))
+        total_frames = int(round(duration * fps))
         render_mode = "concat_ppm"
         unique_segments = 0
         visual_loop_seam_frames = 0
@@ -1200,6 +1363,7 @@ def build_video(
                 panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                 sub_font_path=sub_font_path, motion_mode=motion_mode,
                 seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
+                width=width, height=height, fps=fps,
             )
         except RuntimeError:
             if encoder_used != "libx264":
@@ -1210,18 +1374,21 @@ def build_video(
                         panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
                         sub_font_path=sub_font_path, motion_mode=motion_mode,
                         seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
+                        width=width, height=height, fps=fps,
                     )
                 except RuntimeError:
                     render_mode = "pipe"
                     _pipe_silent_video(
                         encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                        panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                        panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                        sub_font_path=sub_font_path, width=width, height=height, fps=fps, motion_mode=motion_mode,
                     )
             else:
                 render_mode = "pipe"
                 _pipe_silent_video(
                     encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                    panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                    panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
+                    sub_font_path=sub_font_path, width=width, height=height, fps=fps, motion_mode=motion_mode,
                 )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
@@ -1280,37 +1447,43 @@ def build_video(
             "-map", "[aout]",
             "-c:v", "copy",
             "-c:a", "aac",
+            "-ac", "2",
             "-ar", "48000",
             "-b:a", "192k",
             "-movflags", "+faststart",
-            "-t", f"{total_frames / FPS:.3f}",
-            str(output_path),
+            "-t", f"{total_frames / fps:.3f}",
+            str(resolved_output),
         ]
         _run_ffmpeg_with_progress(mix_cmd, duration, stage="mix")
 
+    _scan_media_file(resolved_output)
     export_bundle = bool(cfg.get("export_publish_bundle", True))
     srt_path = None
     cover_path = None
     pack_path = None
     if export_bundle:
-        srt_path = generate_srt_from_phrases(phrases, output_path.with_suffix(".srt"))
+        srt_path = generate_srt_from_phrases(phrases, resolved_output.with_suffix(".srt"))
         if active_scenes:
             first_scene_file = scenes_dir / active_scenes[0]["file"]
             cover_path = build_cover_frame(
                 first_scene_file,
                 cfg["title_lines"],
-                output_path.with_name(f"{output_path.stem}_cover.png"),
+                resolved_output.with_name(f"{resolved_output.stem}_cover.png"),
                 bold_font_path=bold_font,
                 watermark=watermark,
+                width=width,
+                height=height,
             )
-        pack_path = output_path.with_name(f"{output_path.stem}_publish_pack.json")
-        build_publish_pack(cfg, output_path, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
+        pack_path = resolved_output.with_name(f"{resolved_output.stem}_publish_pack.json")
+        build_publish_pack(cfg, resolved_output, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
 
     return {
-        "output_path": str(output_path),
+        "output_path": str(resolved_output),
+        "output_dir": str(resolved_output.parent),
+        "quality": quality,
         "duration": round(duration, 3),
-        "resolution": f"{W}x{H}",
-        "fps": FPS,
+        "resolution": f"{width}x{height}",
+        "fps": fps,
         "frames": total_frames,
         "render_mode": render_mode,
         "motion_mode": motion_mode,

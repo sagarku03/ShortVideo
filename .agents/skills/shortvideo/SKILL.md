@@ -1,7 +1,7 @@
 ---
 name: shortvideo
 version: 1.1.5
-description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and clean 1080x1920 9:16 sequential keyframe rendering.
+description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Producer (MCP Server + Skill + CLI). Works across AntiGem/Antigravity, Claude Code, Codex, and Gemini CLI using professional film-director visual planning, 360-degree camera grammar, and mobile-safe 2K (1440x2560) 60fps 9:16 sequential keyframe rendering saved into /sdcard/Download/ShortVideos.
 ---
 
 # ShortVideo Studio — "What If Scenarios" 2D Comic Reel Producer
@@ -53,7 +53,7 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Remove corner AI sparkle watermark (NCC + reverse alpha) | `shortvideo_sync_flow_media` (`clean_corner_badge=true`) | `shortvideo clean-wm --dir ./scenes` |
 | Scaffold safe-zone `1.2s-2.5s` `project.json` | `shortvideo_scaffold_project` | `shortvideo scaffold --audio <file> --scenes-dir <dir> --out project.json` |
 | Validate assets, Visual QA, unique cuts & sync | `shortvideo_validate_project` | `shortvideo validate --config project.json` |
-| Render `1080x1920` looping MP4 + `.srt` + `_cover.png` + SEO pack | `shortvideo_render_video` | `shortvideo render --config project.json --output out.mp4` |
+| Render `2K (1440x2560) 60fps` mobile-safe MP4 + `.srt` + `_cover.png` -> `Download/ShortVideos/` | `shortvideo_render_video` | `shortvideo render --config project.json` |
 | Checkpoint & resume interrupted episode folders | `shortvideo_episode_state` | `shortvideo episode-state --dir <ep_dir>` |
 | Analyze YouTube Studio `retention.csv` & update memory | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
 | Rank niche outliers & update `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
@@ -88,7 +88,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ---
 
-## 5. Exact 3-Zone Cross-Platform Safe Layout (`1080x1920`, `30fps`)
+## 5. Exact 3-Zone Cross-Platform Safe Layout (`2K 1440x2560`, `60fps` -> `/sdcard/Download/ShortVideos`)
 
 - **Background:** `#000000` pure black letterbox.
 - **Top Header (`y = 78..368`):** Pure clean 2-line bold condensed sans-serif hook title (`<=72px` auto-fit `<=960px`, White `#FFFFFF` + Yellow `#FFD400` + supersampled emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, Devanagari `LAYOUT_RAQM` shaping) with zero kicker pill clutter above it.

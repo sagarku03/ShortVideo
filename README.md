@@ -46,7 +46,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
   - `plugin.json`, `.claude-plugin/plugin.json`
 - **Fast Rendering Engine (`shortvideo/`)**:
-  - `1080x1920` `30fps` Shorts+Reels safe-zone renderer (`BT.709`, `-g 15`, uncompressed `.ppm` concat, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
+  - `2K (1440x2560)` `60fps` mobile-safe (`H.264 High@L5.1 yuv420p` + `AAC 48kHz stereo` -> `/sdcard/Download/ShortVideos/`) Shorts+Reels renderer (`BT.709`, supports `720p/1080p/2k/4k`, uncompressed `.ppm` concat, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
 - **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
   - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on every push to `main` (supports `[minor]` / `[major]` in commit messages).
 

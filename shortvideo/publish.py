@@ -42,16 +42,28 @@ def build_cover_frame(
     out_cover: Path,
     bold_font_path: str | None = None,
     watermark: str = "@SochWhatIf",
+    width: int | None = None,
+    height: int | None = None,
 ) -> Path:
-    """Create a 1080x1920 4:5-center-safe high-contrast cover frame thumbnail from Scene 1 + Hook Header."""
-    from .renderer import BLACK, WHITE, YELLOW, build_static_header
+    """Create a 4:5-center-safe high-contrast cover frame thumbnail scaled to target video width (2K default)."""
+    from .renderer import BLACK, H, W, WHITE, YELLOW, _even, build_static_header
 
-    canvas = Image.new("RGB", (1080, 1920), (0, 0, 0))
+    cw = int(width or W)
+    ch = int(height or H)
+    scale = max(0.5, cw / 1080.0)
+    header_h = int(round(410 * scale))
+    sq_size = _even(1040 * scale)
+    px = (cw - sq_size) // 2
+    py = int(round(420 * scale))
+    border_w = max(2, int(round(5 * scale)))
+
+    canvas = Image.new("RGB", (cw, ch), (0, 0, 0))
     header = build_static_header(
         title_lines,
         bold_font_path,
-        header_h=410,
+        header_h=header_h,
         header_kicker=None,
+        width=cw,
     )
     canvas.paste(header, (0, 0))
 
@@ -61,16 +73,19 @@ def build_cover_frame(
         iw, ih = im.size
         s = min(iw, ih)
         left, top = (iw - s) // 2, (ih - s) // 2
-        sq = im.crop((left, top, left + s, top + s)).resize((1040, 1040), Image.Resampling.LANCZOS)
-        canvas.paste(sq, (20, 420))
+        sq = im.crop((left, top, left + s, top + s)).resize((sq_size, sq_size), Image.Resampling.LANCZOS)
+        canvas.paste(sq, (px, py))
         d = ImageDraw.Draw(canvas)
-        d.rectangle((20, 420, 1060, 1460), outline=YELLOW, width=5)
+        d.rectangle((px, py, px + sq_size, py + sq_size), outline=YELLOW, width=border_w)
 
     if watermark:
         d = ImageDraw.Draw(canvas)
-        fnt = ImageFont.truetype(bold_font_path, 30) if bold_font_path else ImageFont.load_default()
+        wm_sz = max(16, int(round(30 * scale)))
+        fnt = ImageFont.truetype(bold_font_path, wm_sz) if bold_font_path else ImageFont.load_default()
         bb = d.textbbox((0, 0), watermark, font=fnt)
-        d.text(((1080 - (bb[2] - bb[0])) // 2, 1412), watermark, font=fnt, fill=WHITE, stroke_width=3, stroke_fill=BLACK)
+        wm_y = int(round(1412 * scale))
+        wm_stroke = max(2, int(round(3 * scale)))
+        d.text(((cw - (bb[2] - bb[0])) // 2, wm_y), watermark, font=fnt, fill=WHITE, stroke_width=wm_stroke, stroke_fill=BLACK)
 
     out_cover.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_cover, format="PNG")

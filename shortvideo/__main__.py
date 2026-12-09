@@ -81,15 +81,19 @@ def main():
     p_scaf.add_argument("--encoder", default="auto", help="H.264 encoder ('auto' or 'libx264')")
     p_scaf.add_argument("--clean-badge", action=argparse.BooleanOptionalAction, default=True, help="Clean bottom-right corner AI sparkle badge (default true)")
     p_scaf.add_argument("--motion-mode", choices=["still", "subtle_drift"], default="still", help="Motion mode ('still' fast or 'subtle_drift' gentle 2.5%% Ken-Burns drift)")
+    p_scaf.add_argument("--quality", choices=["720p", "1080p", "1080p_hq", "2k", "4k"], default="2k", help="Output resolution preset (default '2k' = 1440x2560)")
+    p_scaf.add_argument("--fps", type=int, default=60, help="Frame rate (default 60)")
     p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
     p_scaf.add_argument("--out", required=True)
 
     p_val = sub.add_parser("validate", help="Validate project.json before rendering")
     p_val.add_argument("--config", required=True)
 
-    p_ren = sub.add_parser("render", help="Render clean effect-free 9:16 MP4 from project.json")
+    p_ren = sub.add_parser("render", help="Render mobile-safe 9:16 2K 60fps MP4 from project.json (defaults to Download/ShortVideos)")
     p_ren.add_argument("--config", required=True)
-    p_ren.add_argument("--output", required=True)
+    p_ren.add_argument("--output", default=None, help="Output MP4 file path (omit or pass filename to save in /sdcard/Download/ShortVideos/)")
+    p_ren.add_argument("--quality", choices=["720p", "1080p", "1080p_hq", "2k", "4k"], default=None, help="Optional resolution override (default project/2k)")
+    p_ren.add_argument("--fps", type=int, default=None, help="Optional FPS override (default project/60)")
     p_ren.add_argument("--max-duration", type=float, default=None)
     p_ren.add_argument("--clean-badge", action="store_true", help="Remove corner AI sparkle watermarks on render")
 
@@ -284,6 +288,8 @@ def main():
             narrative_mode=args.narrative_mode,
             header_kicker=args.kicker,
             motion_mode=args.motion_mode,
+            quality=args.quality,
+            fps=args.fps,
         )
         if args.plan:
             plan_obj = load_plan_dict(Path(args.plan))
@@ -338,9 +344,11 @@ def main():
     elif args.cmd == "render":
         res = build_video(
             Path(args.config).resolve(),
-            Path(args.output).resolve(),
+            args.output,
             args.max_duration,
             clean_badge_override=True if args.clean_badge else None,
+            quality_override=args.quality,
+            fps_override=args.fps,
         )
         print(json.dumps(res, indent=2))
     elif args.cmd == "flow-prep":

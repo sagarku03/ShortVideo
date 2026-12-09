@@ -175,20 +175,23 @@ ANTI_TRIPOD_RULES = [
 
 PLAYBOOK = {
     "visual_spec": {
-        "resolution": "1080x1920",
-        "fps": 30,
+        "quality_default": "2k",
+        "resolution": "1440x2560",
+        "fps": 60,
+        "default_output_dir": "/sdcard/Download/ShortVideos",
+        "encoding_profile": "H.264 High@L5.1 yuv420p + BT.709 + AAC 48kHz Stereo (mobile player safe)",
         "background": "#000000",
-        "top_header_box": {"y_range": [212, 390], "font_size": 74, "colors": ["WHITE", "YELLOW"]},
+        "top_header_box": {"y_range": [283, 520], "font_size": 96, "colors": ["WHITE", "YELLOW"]},
         "center_comic_box": {
-            "size": "1080x1080",
-            "y": 430,
+            "size": "1386x1386",
+            "y": 491,
             "display_mode": "still_full_frame",
             "effects": "none (zero video zoom, zero pan, zero shake, zero white flash, zero overlays)",
             "target_frame_duration_sec": "1.2-2.5 (1.65 target, >=0.90 floor)",
         },
         "bottom_caption_box": {
-            "y": 1554,
-            "font_size": 56,
+            "y": 1928,
+            "font_size": 72,
             "chunk_words": "1-3",
             "active_color": "YELLOW",
             "inactive_color": "WHITE",
@@ -788,6 +791,8 @@ def build_project_scaffold(
     header_kicker: str | None = None,
     projects_dir: Path | None = None,
     motion_mode: str = "still",
+    quality: str = "2k",
+    fps: int = 60,
 ) -> dict:
     """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
@@ -848,6 +853,9 @@ def build_project_scaffold(
         "duck_bgm": bool(duck_bgm),
         "voice_fx": resolved_vfx or "none",
         "auto_sfx": bool(auto_sfx),
+        "quality": str(quality or "2k").strip().lower(),
+        "fps": max(24, min(60, int(fps or 60))),
+        "crf": 18 if str(quality or "2k").strip().lower() in ("2k", "4k", "1080p_hq") else 22,
         "encoder": str(encoder or "auto"),
         "motion_mode": motion_mode if motion_mode in ("still", "subtle_drift") else "still",
         "export_publish_bundle": True,
