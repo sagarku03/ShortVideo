@@ -738,6 +738,50 @@ def fetch_autocomplete_whatif(
     return out
 
 
+def fetch_reddit_curiosity(
+    subreddits: list[str] | None = None,
+    limit_per_sub: int = 4,
+    timeout: float = 4.0,
+) -> list[dict]:
+    """Fetch science/history/curiosity RSS headlines from safe Reddit feeds as What-If seeds."""
+    subs = subreddits or ["todayilearned", "explainlikeimfive", "Damnthatsinteresting", "science", "history"]
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    seen = set()
+    out: list[dict] = []
+    for sub in subs[:6]:
+        url = f"https://www.reddit.com/r/{sub}/hot/.rss?limit={max(1, min(10, limit_per_sub))}"
+        raw = _fetch_url(url, timeout=timeout)
+        if not raw:
+            continue
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            continue
+        entries = root.findall("atom:entry", ns) or root.findall(".//entry") or root.findall(".//item")
+        taken = 0
+        for entry in entries:
+            t_el = entry.find("atom:title", ns)
+            if t_el is None:
+                t_el = entry.find("title")
+            raw_title = re.sub(r"^(?:TIL(?:\s+that)?|ELI5:?)\s*", "", str(t_el.text if t_el is not None and t_el.text else ""), flags=re.I).strip()
+            if not raw_title or len(raw_title) < 12 or not _is_safe_whatif_entity(raw_title):
+                continue
+            low = raw_title.lower()
+            if low in seen:
+                continue
+            seen.add(low)
+            out.append({
+                "source": f"reddit_{sub}",
+                "query": raw_title[:110],
+                "context": f"r/{sub}",
+                "traffic_num": 15000,
+            })
+            taken += 1
+            if taken >= limit_per_sub:
+                break
+    return out
+
+
 def _clean_short_entity(raw_entity: str, max_len: int = 18) -> str:
     words = [w for w in re.split(r"\s+", raw_entity.strip()) if w]
     out = ""
@@ -1140,7 +1184,7 @@ def discover_topics(
             ],
         }
     candidates: list[dict] = []
-    live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "outliers": [], "comments": []}
+    live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "reddit": [], "outliers": [], "comments": []}
 
     want_trends = mode in ("auto", "trending")
     want_evergreen = mode in ("auto", "evergreen")
@@ -1155,10 +1199,12 @@ def discover_topics(
             wiki_en = fetch_wikimedia_spikes("en.wikipedia", limit=12)
             wiki_hi = fetch_wikimedia_spikes("hi.wikipedia", limit=8)
             ac_queries = fetch_autocomplete_whatif(queries=seed_keywords)
+            reddit_curiosity = fetch_reddit_curiosity(limit_per_sub=3)
             live_signals["google_trends"] = in_trends + global_trends
             live_signals["wikimedia"] = wiki_en + wiki_hi
             live_signals["autocomplete"] = ac_queries
-            trend_items.extend(in_trends + global_trends + wiki_en + wiki_hi + ac_queries)
+            live_signals["reddit"] = reddit_curiosity
+            trend_items.extend(in_trends + global_trends + wiki_en + wiki_hi + ac_queries + reddit_curiosity)
         else:
             live_signals["google_trends"] = trend_items
 
@@ -1254,6 +1300,7 @@ def discover_topics(
             "google_trends_count": len(live_signals["google_trends"]),
             "wikimedia_count": len(live_signals["wikimedia"]),
             "autocomplete_count": len(live_signals["autocomplete"]),
+            "reddit_count": len(live_signals["reddit"]),
             "outliers_count": len(live_signals["outliers"]),
             "audience_comments_count": len(live_signals["comments"]),
             "sample_live_trends": [x.get("query") for x in live_signals["google_trends"][:6]],

@@ -1,6 +1,7 @@
 """Clean 9:16 @SochWhatIf sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
 
 import array
+import gc
 import hashlib
 import json
 import math
@@ -130,13 +131,27 @@ EMOJI_FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
 ]
 
+_REPO_FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
 DEVANAGARI_FONT_CANDIDATES = [
+    "/system/fonts/NotoSansDevanagari-VF.ttf",
+    "/system/fonts/NotoSansDevanagariUI-VF.ttf",
     "/system/fonts/NotoSansDevanagari-Bold.ttf",
     "/system/fonts/NotoSansDevanagari-Regular.ttf",
+    "/system/fonts/NotoSerifDevanagari-VF.ttf",
     "/system/fonts/KohinoorDevanagari-Bold.otf",
+    str(_REPO_FONTS_DIR / "NotoSansDevanagari-VF.ttf"),
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
 ]
+
+
+def _yield_mobile_heartbeat(frame_idx: int, yield_every: int = 24, gc_every: int = 240) -> None:
+    """Micro-yield GIL & run periodic GC so Termux/Android MCP servers stay responsive and RAM stays flat."""
+    if yield_every > 0 and (frame_idx + 1) % yield_every == 0:
+        time.sleep(0.001)
+    if gc_every > 0 and (frame_idx + 1) % gc_every == 0:
+        gc.collect()
 
 
 def find_font(candidates, custom_path=None):
@@ -1024,6 +1039,7 @@ def _pipe_silent_video(
         except BrokenPipeError:
             broken_pipe = True
             break
+        _yield_mobile_heartbeat(f_idx)
 
     try:
         proc.stdin.close()
@@ -1192,6 +1208,7 @@ def _concat_silent_video(
                 runs.append((state_paths[prev_key], run_len))
             prev_key = state_key
             run_len = 1
+        _yield_mobile_heartbeat(f_idx, yield_every=120, gc_every=480)
 
     if prev_key is not None and run_len > 0:
         runs.append((state_paths[prev_key], run_len))
@@ -1421,9 +1438,13 @@ def build_video(
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
         sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
 
-        vo_filters = ["volume=1.20", "aresample=48000:async=1"]
+        vo_filters = ["aresample=48000:async=1"]
         if voice_fx_filter:
             vo_filters.append(voice_fx_filter)
+        if bool(cfg.get("normalize_vo_bus", True)):
+            vo_filters.append("loudnorm=I=-22:TP=-2.0:LRA=9")
+        else:
+            vo_filters.insert(0, "volume=1.20")
         fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]
 
         if duck_bgm:

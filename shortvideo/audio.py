@@ -159,20 +159,55 @@ def tighten_pauses(
     }
 
 
+_DEV_VOWELS_RE = re.compile(r"[\u0904-\u0914\u0960-\u0961]")
+_DEV_CONSONANTS_RE = re.compile(r"[\u0915-\u0939\u0958-\u095f]")
+_DEV_CONJUNCT_KILL_RE = re.compile(r"[\u0915-\u0939\u0958-\u095f]\u094d")
+
+
+def count_word_syllables(word: str) -> int:
+    """Count phonetic syllables (Devanagari aksharas or Latin vowel nuclei) accurately."""
+    has_dev = bool(re.search(r"[\u0900-\u097f]", word))
+    if has_dev:
+        dev_only = re.sub(r"[^\u0900-\u097f]", "", word)
+        reduced = _DEV_CONJUNCT_KILL_RE.sub("", dev_only)
+        aksharas = len(_DEV_VOWELS_RE.findall(reduced)) + len(_DEV_CONSONANTS_RE.findall(reduced))
+        return max(1, aksharas)
+
+    clean = word.lower().strip(".,?!-\"'()[]।:;")
+    if not clean:
+        return 1
+    if len(clean) <= 3:
+        return 1
+    if clean.endswith("e") and not clean.endswith("le") and len(clean) > 3:
+        clean = clean[:-1]
+    return max(1, len(re.findall(r"[aeiouy]+", clean)))
+
+
 def _word_spoken_weight(word: str) -> float:
-    """Estimate acoustic spoken weight of a single word token (digits + syllable vowels + punctuation)."""
-    clean = word.strip(".,?!-\"'()[]।")
+    """Estimate acoustic spoken duration weight (Devanagari aksharas, Latin syllables, digits & punctuation)."""
+    w_raw = str(word or "").strip()
+    clean = w_raw.strip(".,?!-\"'()[]।:;")
     if re.fullmatch(r"\d{4}", clean):
         wt = 18.0
     elif re.fullmatch(r"\d+", clean):
         wt = max(4.0, len(clean) * 3.8)
+    elif re.search(r"[\u0900-\u097f]", clean):
+        sylls = count_word_syllables(clean)
+        wt = max(2.6, sylls * 2.35 + (0.6 if len(clean) > 4 else 0.0))
     else:
-        vowels = len(re.findall(r"[aeiouy]+", clean.lower()))
-        wt = max(2.2, len(clean) * 0.72 + vowels * 1.4)
-    if word and word[-1] in ".?!।":
-        wt += 2.6
-    elif word and word[-1] in ",;:":
-        wt += 1.2
+        sylls = count_word_syllables(clean)
+        wt = max(2.2, len(clean) * 0.55 + sylls * 1.65)
+
+    if "..." in w_raw or "…" in w_raw:
+        wt += 3.6
+    elif w_raw and w_raw[-1] in ".।":
+        wt += 2.8
+    elif w_raw and w_raw[-1] in "?!":
+        wt += 2.2
+    elif w_raw and w_raw[-1] in ",;:":
+        wt += 1.4
+    elif w_raw.endswith(("—", "–")):
+        wt += 2.0
     return wt
 
 

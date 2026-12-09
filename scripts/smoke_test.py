@@ -279,10 +279,30 @@ def test_mcp_stdio(
     grid_img.save(grid_png)
     assert inspect_scene_image(grid_png)["possible_grid"]
 
-    # Test SFX riser & de-essed EQ (#5)
+    # Test SFX riser/pop/tick, Peak-Alignment, Devanagari Akshara Weights, Devanagari VF Font & Reddit Seed Routing
     assert "equalizer=f=6500" in build_voice_fx_filter("clarity")
+    from shortvideo.sfx import find_audio_peak_sec, resolve_sfx_clips
+    from shortvideo.audio import _word_spoken_weight, count_word_syllables
+    from shortvideo.renderer import DEVANAGARI_FONT_CANDIDATES, find_font
+
     riser_wav = cfg_path.parent / "riser.wav"
+    pop_wav = cfg_path.parent / "pop.wav"
+    tick_wav = cfg_path.parent / "tick.wav"
     assert synthesize_sfx_preset("riser", riser_wav).exists() and riser_wav.stat().st_size > 1000
+    assert synthesize_sfx_preset("pop", pop_wav).exists() and pop_wav.stat().st_size > 500
+    assert synthesize_sfx_preset("tick", tick_wav).exists() and tick_wav.stat().st_size > 500
+    riser_peak = find_audio_peak_sec(riser_wav)
+    assert riser_peak > 0.6, f"Expected late riser peak, got {riser_peak}"
+    sfx_resolved = resolve_sfx_clips(
+        {"sfx": [{"at": 2.0, "preset": "riser"}, {"at": 2.0, "preset": "tick"}]},
+        cfg_path.parent,
+        cfg_path.parent,
+        duration=5.0,
+    )
+    assert sfx_resolved[0]["at"] < 1.3 and sfx_resolved[1]["at"] == 2.0, sfx_resolved
+    assert count_word_syllables("अंतरिक्ष") > count_word_syllables("मैं")
+    assert _word_spoken_weight("गायब.") > _word_spoken_weight("गायब")
+    assert find_font(DEVANAGARI_FONT_CANDIDATES) is not None, "Devanagari fallback font missing"
 
     # Test Channel Memory (#10) + Cross-Platform Persistent Ledger & Bilingual Duplicate Guard
     mem_file = cfg_path.parent / "mem.json"
@@ -316,6 +336,14 @@ def test_mcp_stdio(
     # Confirm real discover_topics filters out already-published Kohinoor / Oxygen / 500 Years / Tesla topics
     ev_topics = discover_topics(mode="evergreen", count=25, include_live_trends=False)
     assert ev_topics["published_ledger_count"] >= 4 and ev_topics["filtered_duplicate_count"] >= 1, ev_topics
+    assert "reddit_count" in ev_topics["live_signals_summary"], ev_topics
+    red_topic = discover_topics(
+        mode="trending",
+        include_live_trends=False,
+        seed_trends=[{"source": "reddit_science", "query": "Earth magnetic field weakens before pole flip", "traffic_num": 15000}],
+        count=5,
+    )
+    assert red_topic["selected_topic"]["lane"] in ("TREND_HYBRID", "EVERGREEN"), red_topic
     assert not any("kohinoor" in c["title"].lower() or "500 saal" in c["title"].lower() for c in ev_topics["candidates"]), ev_topics
     dup_prompt = discover_topics(topic="What if humans lived 500 years?", include_live_trends=False)
     assert dup_prompt["already_published_warning"] and dup_prompt["selected_topic"]["is_duplicate_published"], dup_prompt
