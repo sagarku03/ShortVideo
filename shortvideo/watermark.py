@@ -656,11 +656,26 @@ def remove_corner_watermark(im: Image.Image, threshold: float = 0.43) -> tuple[I
         return rgb, None
 
     if np is not None:
+        cur = rgb
+        first_info = None
+        removed_boxes: list[tuple[int, int, int]] = []
         for cand in _detect_candidates_numpy(rgb, threshold=threshold):
-            cleaned, info = _remove_numpy(rgb, cand)
+            cx, cy, cs = int(cand["x"]), int(cand["y"]), int(cand["size"])
+            # Clean primary sparkle plus any distinct non-overlapping dual corner sparkle (e.g., Flow + Nano Banana 3)
+            if first_info is not None:
+                if float(cand.get("ncc", 0.0)) < max(0.72, threshold):
+                    continue
+                if any(abs(cx - rx) < max(cs, rs) * 0.65 and abs(cy - ry) < max(cs, rs) * 0.65 for rx, ry, rs in removed_boxes):
+                    continue
+            cleaned, info = _remove_numpy(cur, cand)
             if info is not None:
-                return cleaned, info
-        return rgb, None
+                cur = cleaned
+                removed_boxes.append((cx, cy, cs))
+                if first_info is None:
+                    first_info = info
+                else:
+                    first_info["dual_cleaned"] = True
+        return cur, first_info
 
     det = detect_corner_sparkle(rgb, threshold=threshold)
     if det is None:

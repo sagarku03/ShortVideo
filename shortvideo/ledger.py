@@ -380,30 +380,40 @@ def check_topic_duplicate(
             best_sim, best_reason, best_rec = 1.0, "EXACT_CANONICAL_KEY", rec
             break
 
-        # Remove generic "whatif"/"kya"/"hoga" noise before matching
+        # Strip generic framing/location/duration modifiers when checking if two topics share a core subject
         generic_filler = {"whatif", "what", "if", "hoga", "video", "scenario"}
+        wrapper_modifiers = generic_filler | {
+            "disappear", "stop", "crash", "ban", "fail", "earth", "india", "history", "future",
+            "day", "year", "second", "minute", "hour", "week", "today", "tomorrow",
+            "kal", "abhi", "rahe", "rakha", "jaye", "jayein", "poori", "duniya",
+        }
         c_core = c_concepts - generic_filler
         r_core = r_concepts - generic_filler
         if not c_core or not r_core:
             continue
 
+        c_subjects = {t for t in (c_core - wrapper_modifiers) if not t.isdigit()}
+        r_subjects = {t for t in (r_core - wrapper_modifiers) if not t.isdigit()}
+        shared_subjects = c_subjects & r_subjects
+        if not shared_subjects:
+            continue
+
         overlap = c_core & r_core
         min_len = max(1, min(len(c_core), len(r_core)))
         overlap_ratio = len(overlap) / min_len
+        subj_ratio = len(shared_subjects) / max(1, min(len(c_subjects), len(r_subjects)))
         jaccard = len(overlap) / max(1, len(c_core | r_core))
 
-        # Tier 2: Explicit number + core entity fingerprint match (e.g., 500 + human + year, 5 + oxygen + second)
+        # Tier 2: Explicit number + core subject fingerprint match (e.g., 500 + human/lifespan, 5 + oxygen, 7 + upi)
         shared_nums = c_nums & r_nums
-        shared_non_nums = {t for t in overlap if not t.isdigit()}
         entity_num_score = 0.0
         reason = "CONCEPT_OVERLAP"
-        if shared_nums and len(shared_non_nums) >= 1:
-            # Strong anchor when numeric constraint AND at least one entity match cleanly
-            if len(shared_non_nums) >= 2 or len(c_core - c_nums) <= 2:
+        if shared_nums and shared_subjects:
+            if len(shared_subjects) >= 2 or len(c_subjects) <= 2:
                 entity_num_score = 0.90
                 reason = "ENTITY_NUMBER_MATCH"
             else:
-                entity_num_score = max(0.48, overlap_ratio)
+                entity_num_score = max(0.50, overlap_ratio)
                 reason = "ENTITY_NUMBER_PARTIAL"
 
         # Normalized string fuzzy comparison
@@ -411,7 +421,7 @@ def check_topic_duplicate(
         r_norm_str = " ".join(sorted(r_core))
         fuzzy = difflib.SequenceMatcher(None, c_norm_str, r_norm_str).ratio()
 
-        sim = round(max(overlap_ratio, entity_num_score, 0.55 * jaccard + 0.45 * fuzzy), 3)
+        sim = round(max(overlap_ratio, subj_ratio * 0.85, entity_num_score, 0.55 * jaccard + 0.45 * fuzzy), 3)
         if sim > best_sim:
             best_sim = sim
             best_reason = reason if entity_num_score >= overlap_ratio else (

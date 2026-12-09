@@ -409,7 +409,7 @@ def test_mcp_stdio(
     td_res = discover_topics(
         mode="trending",
         include_live_trends=False,
-        seed_trends=[{"source": "google_trends_IN", "query": "UPI Server Outage India", "traffic_num": 100000}],
+        seed_trends=[{"source": "google_trends_IN", "query": "Semiconductor Chip Shortage India", "traffic_num": 100000}],
     )
     assert td_res["selected_topic"]["lane"] == "TREND_HYBRID" and td_res["selected_topic"]["viral_score"] >= 75
     scored_bad_topic = score_topic_candidate({"topic": "Morning dopamine psychology lecture for mindset"})
