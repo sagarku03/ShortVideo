@@ -173,15 +173,19 @@ def prep_episode(
     audio_path: Path | str | None = None,
     phrases_path: Path | str | None = None,
     include_web_research: bool = True,
+    min_sources: int = 50,
+    research_dossier_path: Path | str | None = None,
+    agent_sources: list[dict] | None = None,
     allow_unapproved: bool = False,
     force_duplicate: bool = False,
     api_key: str | None = None,
 ) -> dict:
-    """One-shot pre-visual autopilot: duplicate gate + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
+    """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
     from .audio import align_phrases_to_audio, detect_speech_segments, load_caption_phrases, split_script_into_phrases
     from .factcheck import audit_script_loop
     from .flow_bridge import prepare_flow_job
     from .ledger import check_topic_duplicate
+    from .research import deep_research_topic
     from .templates import build_continuity_plan
     from .voice import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
 
@@ -206,16 +210,38 @@ def prep_episode(
             "duplicate_check": dup,
         }
 
+    dossier_file = Path(research_dossier_path).resolve() if research_dossier_path else (ep_dir / "research_dossier.json")
+    if include_web_research and clean_topic:
+        need_fetch = not dossier_file.exists()
+        if not need_fetch:
+            try:
+                existing_dos = json.loads(dossier_file.read_text(encoding="utf-8"))
+                if int(existing_dos.get("sources_checked_count", 0)) < min_sources:
+                    need_fetch = True
+            except Exception:
+                need_fetch = True
+        if need_fetch:
+            deep_research_topic(
+                clean_topic,
+                min_sources=min_sources,
+                agent_sources=agent_sources,
+                out_path=dossier_file,
+            )
+
     fact_res = audit_script_loop(
         clean_script,
         topic=clean_topic or None,
         iteration=1,
         include_web_research=include_web_research,
+        min_sources=min_sources,
+        research_dossier_path=dossier_file if include_web_research else None,
+        agent_sources=agent_sources,
     )
     if not fact_res.get("approved_for_voice") and not allow_unapproved:
         return {
             "status": "NEEDS_SCRIPT_FIX",
             "episode_dir": str(ep_dir),
+            "research_dossier_path": str(dossier_file) if dossier_file.exists() else None,
             "fact_check": fact_res,
         }
 
@@ -319,6 +345,8 @@ def prep_episode(
         "plan_path": str(plan_file),
         "flow_jobs_path": str(flow_file),
         "fact_check_score": fact_res["fact_audit_score"],
+        "sources_checked_count": fact_res.get("sources_checked_count", 0),
+        "research_dossier_path": str(dossier_file) if dossier_file.exists() else None,
         "retention_verdict": fact_res["retention_verdict"],
         "tts": {k: tts_info.get(k) for k in ("provider", "model_id", "phrase_count", "duration") if k in tts_info},
         "state": state,

@@ -31,7 +31,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (29 MCP Tools & CLI Commands)
+## 2. Available Tools (30 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -41,13 +41,14 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Fast 1-call post-Flow autopilot (parallel sync + dual-WM clean + 2D QA + 2K render) | `shortvideo_finish_episode` | `shortvideo finish-episode --dir <ep>` |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
+| Deep live 50+ source TODAY-dated web research + consensus dossier | `shortvideo_research_topic` | `shortvideo research --topic "..." --min-sources 50` |
 | Check bilingual Hinglish/English duplicate against history | `shortvideo_check_duplicate` | `shortvideo check-duplicate "..."` |
 | List all published & rendered videos in persistent ledger | `shortvideo_list_published` | `shortvideo ledger --status all` |
 | Mark uploaded across IG/YT/FB & push memory (`[skip ci]`) | `shortvideo_mark_published` | `shortvideo mark-published` |
 | Mine viewer comments (Part-2/questions/objections) | `shortvideo_mine_comments` | `shortvideo mine-comments --file comments.json` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (40-70s, 7-yr Hindi, dual re-hooks) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
-| Fact-check claims (Wikipedia/OpenAlex) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt` |
+| Fact-check claims (50+ live web sources consensus) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt --min-sources 50` |
 | Scan Yellow-Icon ad-suitability & EDSA framing | `shortvideo_check_ad_suitability` | `shortvideo check-ads --config project.json` |
 | Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
@@ -113,12 +114,12 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 > - **Case B — User gives NO topic** (*"ShortVideo MCP use karke video bana do"*): Execute **Stage 0 → Stage 5** autonomously from start to finish.
 > - **Case C — User asks for 10–20 topic ideas** (*"Suggest 15 topics"*): Call `shortvideo_discover_topics(mode="auto", count=15)` and present the MMR-diversified, realistically calibrated ranked list (`S_TIER`/`A_TIER`/`B_TIER`).
 
-0. **Autonomous Topic Discovery (`shortvideo_discover_topics`):**
-   - Call `shortvideo_discover_topics(mode="auto", geo="IN")` (or pass `topic=...` if user gave one, or `count=15..20` for brainstorm suggestions).
-   - It automatically harvests live **Google Trends RSS (`IN` + `US`)**, **Wikimedia Pageviews**, and **YouTube Autocomplete**, converts safe rising trends into **News-Pegged Evergreen What-Ifs** (`TREND_HYBRID`), mixes MMR-diversified **Evergreen** & **Outlier** angles, skips past repeats, and calibrates scores honestly (`0–100`).
-1. **Iterative Self-Correcting Fact-Check + Retention Script Loop (`shortvideo_fact_check_script`):**
-   - Write an organic **~1-minute script (`45–66s` sweet spot / flexible `40–70s`, `115–205 words`, `<=14w/sentence`, 7-year-old simple everyday Hindi)** with dual re-hooks (`~18s` and `~38s`) and Satisfied Peak-End loop; validate hooks (`shortvideo_score_hooks`) + packaging (`shortvideo_lint_packaging`).
-   - **Mandatory Check → Fix → Re-Check Loop:** Call `shortvideo_fact_check_script(script_text=..., topic=..., iteration=1)` which runs FActScore/CRITIC atomic claim verification against live **Wikipedia REST, Wikidata & OpenAlex** sources plus retention & simplicity gates. While `loop_status != "APPROVED_FINAL"`, fix every flagged inaccuracy, textbook jargon, or bloat issue and re-call with `iteration=2, 3...` until zero errors remain!
+0. **Autonomous Topic Discovery + Hardcore 50+ Source Today-Dated Deep Web Research (`shortvideo_discover_topics` + `shortvideo_research_topic` + Native Web Search):**
+   - **NEVER script from AI memory alone.** First run BOTH the agent's native web search tool (`search_web` / `WebSearch` / `google_web_search`) AND `shortvideo_research_topic` / `shortvideo_discover_topics(mode="auto", geo="IN")` (passing `agent_sources` to merge native search hits if helpful).
+   - It harvests **`>= 50` live, date-anchored sources** across **Google News RSS (`7d`/`30d` freshness + `IN`/`US`/`HI`)**, **Google Trends RSS**, **Hacker News**, **Wikipedia full extracts + external cited primary references**, **Wikidata**, **OpenAlex (full abstracts)**, **Crossref**, **arXiv**, **PubMed**, and **full HTML page reading**, cross-checks numbers across `>= 2` independent domains, prioritizes **TODAY / current-period** sources over outdated figures, and detects any conflicts or staleness.
+1. **Iterative Self-Correcting 50+ Source Fact-Check + Retention Script Loop (`shortvideo_fact_check_script`):**
+   - Write an organic **~1-minute script (`45–66s` sweet spot / flexible `40–70s`, `115–205 words`, `<=14w/sentence`, 7-year-old simple everyday Hindi)** grounded strictly in the consensus-verified research dossier, with dual re-hooks (`~18s` and `~38s`) and Satisfied Peak-End loop; validate hooks (`shortvideo_score_hooks`) + packaging (`shortvideo_lint_packaging`).
+   - **Mandatory Check → Fix → Re-Check Loop:** Call `shortvideo_fact_check_script(script_text=..., topic=..., research_dossier_path=..., min_sources=50, iteration=1)`. It verifies EVERY real-world claim, year, percentage, and time-sensitive number against `50+` live web sources and blocks any `FACT_CONTRADICTION`, `UNVERIFIED_CLAIM`, `STALE_TOPIC_SOURCES`, or `<50` source gaps. While `loop_status != "APPROVED_FINAL"`, fix every flagged inaccuracy or retention issue and re-call with `iteration=2, 3...` until zero errors remain!
    - **Pro Retention Script Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
      - **Organic ~1-Minute Length & 7-Year-Old Everyday Language Lock:** Aim for **`~1 minute` (`45–66s` sweet spot, flexible natural range `40–70s` / `115–205 words` @ 170 WPM)** — vary length naturally per topic (some ~45s, some ~65s, never templated identical clones!). Keep every spoken phrase **`<=14 words`** (`6–12` words ideal) in pure everyday conversational Bolchal Hindi/Hinglish so even a 7-year-old understands instantly without textbook words.
      1. **`0–3s` In Media Res + `"Aap/You"` Hook:** Jump straight into the counterfactual flip in second-person perspective (`0` greetings, concrete scale in frame 1).

@@ -91,9 +91,10 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 23, f"Expected 23 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 29, f"Expected 29 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 30, f"Expected 30 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
+        "shortvideo_research_topic",
         "shortvideo_prep_episode",
         "shortvideo_finish_episode",
         "shortvideo_discover_topics",
@@ -371,6 +372,27 @@ def test_mcp_stdio(
 
     ut_res = discover_topics(topic="Agar oxygen 5 second ke liye gayab ho jaye toh kya hoga")
     assert ut_res["mode"] == "user_provided" and ut_res["selected_topic"]["lane"] == "USER_TOPIC"
+    assert ut_res.get("deep_research") and ut_res["deep_research"]["sources_checked_count"] >= 50, ut_res.get("deep_research")
+
+    # Verify strict 50+ source enforcement + consensus contradiction/metric catching
+    from shortvideo.factcheck import extract_atomic_claims
+    from shortvideo.research import verify_claims_against_sources
+
+    fc_low_src = audit_script_loop("Aap sochte ho Moon par 95% oxygen hai.", topic="Moon oxygen", min_sources=50, agent_sources=[{"title": "One doc", "url": "https://example.com", "snippet": "Moon has exosphere"}])
+    # Real live research should gather >= 50 sources; verify deterministic consensus guard directly as well:
+    assert fc_low_src["sources_checked_count"] >= 50, fc_low_src
+    synth_dossier = {
+        "research_date": "2026-12-10",
+        "freshness_breakdown": {"recent_30d": 5},
+        "_evidence_texts": [
+            {"domain": "en.wikipedia.org", "authority_tier": "TIER_1_PRIMARY", "age_days": 10, "url": "https://en.wikipedia.org/wiki/Apollo_11", "title": "Apollo 11", "text": "Neil Armstrong landed on the Moon on July 20, 1969 during Apollo 11."},
+            {"domain": "nasa.gov", "authority_tier": "TIER_1_PRIMARY", "age_days": 5, "url": "https://science.nasa.gov/moon/", "title": "Moon Atmosphere", "text": "The Moon has a very thin exosphere with no breathable oxygen atmosphere."},
+        ],
+    }
+    bad_claims = extract_atomic_claims("Par Moon par 95% oxygen bhara hai. Neil Armstrong 1995 mein Mars par utre the.")
+    cv = verify_claims_against_sources(bad_claims, synth_dossier, topic="Moon")
+    assert cv["contradictions"] and cv["contradictions"][0]["evidence_consensus"] == "1969", cv
+    assert cv["unverified_numeric_claims"] and "95%" in cv["unverified_numeric_claims"][0]["claimed_value"], cv
 
     fc_bad = audit_script_loop(
         "Subscribe karo! 100% insaan 0 seconds mein bilkul khatam aur positive mindset zaroori hai.",
@@ -411,6 +433,10 @@ def test_mcp_stdio(
     assert len(jargon_res["jargon_words_found"]) >= 3 and any("7-year-old" in f for f in jargon_res["fixes"]), jargon_res
     tr_ok = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Gold Rate India", "traffic_num": 50000})
     assert tr_ok and tr_ok["lane"] == "TREND_HYBRID" and tr_ok["category"] == "economy"
+    tr_double = _trend_to_whatif_candidate({"source": "youtube_autocomplete", "query": "what if earth stops spinning"})
+    assert tr_double and not tr_double["title"].lower().startswith("agar what if"), tr_double
+    tr_person = _trend_to_whatif_candidate({"source": "wikimedia_en.wikipedia", "query": "Alexandria Ocasio-Cortez"})
+    assert tr_person is None, tr_person
     tr_bad = _trend_to_whatif_candidate({"source": "google_trends_IN", "query": "Morning Dopamine Mindset Trick"})
     assert tr_bad is None
     td_res = discover_topics(

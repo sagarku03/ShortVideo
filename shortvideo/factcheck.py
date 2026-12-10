@@ -1,4 +1,4 @@
-"""Atomic Claim Extraction, Authoritative Web Verification (Wikipedia/Wikidata/OpenAlex),
+"""Atomic Claim Extraction, 50+ Source Real Deep Web Consensus Verification,
 and Iterative Self-Correction Loop (FActScore + CoVe + CRITIC) for @SochWhatIf Scripts.
 """
 
@@ -6,18 +6,24 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from .growth import _extract_tokens, score_script
+from .research import deep_research_topic, verify_claims_against_sources
 
-_HTTP_HEADERS = {"User-Agent": "SochWhatIfFactCheck/1.1 (+https://github.com/sagarku03/ShortVideo)"}
+_HTTP_HEADERS = {"User-Agent": "SochWhatIfFactCheck/2.0 (+https://github.com/sagarku03/ShortVideo)"}
 
 _METRIC_CLAIM_RE = re.compile(
+    r"(?:"
+    r"(?:₹|rs\.?|inr|\$|usd|eur|€)\s*\d+(?:[.,]\d+)?(?:\s*(?:crore|lakh|million|billion|trillion))?"
+    r"|"
     r"\b\d+(?:[.,]\d+)?\s*(?:%|percent|km/h|km|m/s|meter|metre|sec|second|seconds|min|minute|minutes|"
     r"ghanta|ghante|hour|hours|din|day|days|saal|year|years|crore|lakh|million|billion|trillion|"
-    r"degree|degrees|°c|kg|ton|tons|guna|x)\b",
+    r"degree|degrees|°c|kg|ton|tons|guna|x|log|people)\b"
+    r")",
     re.I,
 )
-_YEAR_RE = re.compile(r"\b(?:1[4-9]\d{2}|20[0-2]\d)\b")
+_YEAR_RE = re.compile(r"\b(?:1[4-9]\d{2}|20[0-3]\d)\b")
 _EXTREME_ABSOLUTE_RE = re.compile(
     r"\b(?:100%|0\s+seconds?|ek hi second mein sab|har ek insaan mar|hamesha ke liye khatam|"
     r"completely destroys earth|instantly explodes everyone)\b",
@@ -67,6 +73,9 @@ _CANONICAL_ENTITY_ALIASES = {
     "railways": "Indian Railways",
     "sleep": "Sleep",
     "neend": "Sleep",
+    "insaan": "Human lifespan",
+    "mars": "Mars",
+    "taj mahal": "Taj Mahal",
 }
 
 _STOP_CAP_WORDS = {
@@ -107,7 +116,7 @@ def _extract_entities_from_text(text: str) -> list[str]:
         if nk not in seen_low:
             seen_low.add(nk)
             entities.append(m)
-    return entities[:6]
+    return entities[:12]
 
 
 def verify_entity_wikipedia(entity: str, timeout: float = 4.0) -> dict | None:
@@ -128,7 +137,7 @@ def verify_entity_wikipedia(entity: str, timeout: float = 4.0) -> dict | None:
         "query": entity,
         "title": summary.get("title"),
         "description": summary.get("description"),
-        "extract": str(summary.get("extract", ""))[:520],
+        "extract": str(summary.get("extract", ""))[:1200],
         "url": summary.get("content_urls", {}).get("desktop", {}).get("page", ""),
     }
 
@@ -213,8 +222,11 @@ def audit_script_loop(
     wpm: float = 170.0,
     closing_line: str | None = None,
     include_web_research: bool = True,
+    min_sources: int = 50,
+    research_dossier_path: Path | str | None = None,
+    agent_sources: list[dict] | None = None,
 ) -> dict:
-    """CRITIC + CoVe iterative verification loop checking factual accuracy, web evidence, and retention metrics."""
+    """CRITIC + CoVe iterative verification loop checking 50+ web sources, freshness, consensus & retention."""
     clean = script_text.strip()
     if not clean:
         return {
@@ -222,53 +234,57 @@ def audit_script_loop(
             "loop_status": "RETRY_REQUIRED",
             "fact_audit_score": 0,
             "blocking_issues": ["Empty script_text provided."],
-            "correction_steps": ["Write a full 45-66s (flexible 40-70s / 115-205w) simple conversational Hindi What-If script before auditing."],
+            "correction_steps": ["Write a full 45-66s (flexible 40-70s / 115-205w) simple conversational Hindi What-If script after 50+ source web research."],
         }
 
     retention_res = score_script(clean, wpm=wpm, closing_line=closing_line, mode="shorts")
     claims = extract_atomic_claims(clean)
 
-    # Collect authoritative evidence (Wikipedia REST + Wikidata + OpenAlex) for top unique entities
-    ref_entities: list[str] = []
-    seen_e = set()
-    if topic:
-        for e in _extract_entities_from_text(topic):
-            if e.lower() not in seen_e:
-                seen_e.add(e.lower())
-                ref_entities.append(e)
-    for cl in claims:
-        for e in cl["entities"]:
-            if e.lower() not in seen_e:
-                seen_e.add(e.lower())
-                ref_entities.append(e)
+    dossier: dict | None = None
+    if include_web_research:
+        if research_dossier_path and Path(research_dossier_path).exists():
+            try:
+                loaded = json.loads(Path(research_dossier_path).read_text(encoding="utf-8"))
+                if int(loaded.get("sources_checked_count", 0)) >= min_sources:
+                    dossier = loaded
+            except Exception:
+                dossier = None
 
-    authoritative_sources: list[dict] = []
-    seen_titles: set[str] = set()
-    if include_web_research and ref_entities:
-        for idx_e, ent in enumerate(ref_entities[:4]):
-            wiki = verify_entity_wikipedia(ent, timeout=3.5)
-            if wiki:
-                tk = _norm_entity_key(str(wiki.get("title") or ent))
-                if tk not in seen_titles:
-                    seen_titles.add(tk)
-                    authoritative_sources.append(wiki)
-            elif idx_e < 2:
-                wd = verify_entity_wikidata(ent, timeout=3.5)
-                if wd:
-                    tk = _norm_entity_key(str(wd.get("label") or ent))
-                    if tk not in seen_titles:
-                        seen_titles.add(tk)
-                        authoritative_sources.append(wd)
-        # Add 1 OpenAlex scholarly cross-check for clean primary entity
-        oa = verify_concept_openalex(ref_entities[0], timeout=3.5)
-        if oa:
-            authoritative_sources.append(oa)
+        if dossier is None:
+            claim_focus = []
+            seen_cf = set()
+            for cl in claims:
+                for ent in cl.get("entities") or []:
+                    if ent.lower() not in seen_cf:
+                        seen_cf.add(ent.lower())
+                        claim_focus.append(ent)
+            for cl in claims[:4]:
+                if cl["claim"] not in claim_focus:
+                    claim_focus.append(cl["claim"])
+            primary_q = (topic or "").strip() or (clean[:100])
+            dossier = deep_research_topic(
+                topic=primary_q,
+                focus_claims=claim_focus[:8],
+                min_sources=min_sources,
+                agent_sources=agent_sources,
+                out_path=research_dossier_path,
+            )
 
+    authoritative_sources = (dossier or {}).get("sources", [])[:25]
     blocking_issues: list[str] = []
     warnings: list[str] = []
     fact_score = 94
 
-    # Check Niche Lock / monetization / CTA leakage
+    # 1. Enforce 50+ Real Web Sources Floor when web research is active
+    verified_count = int((dossier or {}).get("sources_checked_count", 0))
+    if include_web_research and verified_count < min_sources:
+        fact_score -= 25
+        blocking_issues.append(
+            f"INSUFFICIENT_WEB_RESEARCH: Only {verified_count}/{min_sources} web sources verified — "
+            "run deep multi-source web research (50+ sources) before approving script."
+        )
+
+    # 2. Enforce Niche Lock / monetization / CTA leakage
     niche_leaks = _NICHE_DRIFT_RE.findall(clean)
     if niche_leaks:
         fact_score -= 25
@@ -276,14 +292,26 @@ def audit_script_loop(
             f"Off-niche or CTA drift detected ({list(dict.fromkeys(niche_leaks))}): keep 100% inside @SochWhatIf scenario without lectures or Subscribe/Like asks."
         )
 
-    # Check extreme exaggeration / hallucinated false precision / year contradictions against verified Wikipedia extract
-    wiki_text_blob = " ".join(
-        f"{s.get('title', '')} {s.get('extract', '')}"
-        for s in authoritative_sources
-        if s.get("source") == "wikipedia_rest"
-    )
-    wiki_years = set(_YEAR_RE.findall(wiki_text_blob))
+    # 3. Claim-by-Claim Multi-Source Consensus, Contradiction & Freshness Verification
+    claim_verification = {"contradictions": [], "unverified_numeric_claims": [], "stale_claim_warnings": [], "verified_claims_count": 0}
+    if include_web_research and dossier:
+        claim_verification = verify_claims_against_sources(claims, dossier, topic=topic)
+        for con in claim_verification["contradictions"]:
+            fact_score -= 22
+            blocking_issues.append(f"FACT_CONTRADICTION: {con['message']}")
+        for unv in claim_verification["unverified_numeric_claims"]:
+            fact_score -= 16
+            blocking_issues.append(f"UNVERIFIED_CLAIM: {unv['message']}")
+        for sw in claim_verification["stale_claim_warnings"]:
+            warnings.append(sw)
+        for dw in dossier.get("stale_warnings") or []:
+            if dossier.get("freshness_breakdown", {}).get("recent_30d", 0) == 0:
+                fact_score -= 15
+                blocking_issues.append(f"STALE_TOPIC_SOURCES: {dw}")
+            else:
+                warnings.append(dw)
 
+    # 4. Extreme exaggeration / false decimal precision guards
     for cl in claims:
         if cl["has_extreme_absolute"]:
             fact_score -= 14
@@ -294,28 +322,14 @@ def audit_script_loop(
         if cl["has_unattributed_decimal"]:
             fact_score -= 10
             warnings.append(
-                f"Sentence {cl['sentence_index']} uses high-precision decimals ({cl['claim']}) — verify exact figure or round honestly."
+                f"Sentence {cl['sentence_index']} uses high-precision decimals ({cl['claim']}) — verify exact figure across >=2 sources or round honestly."
             )
-        # Year check against verified Wikipedia summary if matching entity exists
-        if wiki_years and cl["years"]:
-            entity_matched_extract = " ".join(
-                str(s.get("extract", ""))
-                for s in authoritative_sources
-                if s.get("source") == "wikipedia_rest"
-                and any(e.lower() in str(s.get("title", "")).lower() or e.lower() in str(s.get("query", "")).lower() for e in cl["entities"])
-            )
-            if entity_matched_extract:
-                ent_years = set(_YEAR_RE.findall(entity_matched_extract))
-                if ent_years and not any(y in ent_years for y in cl["years"]):
-                    warnings.append(
-                        f"Sentence {cl['sentence_index']} cites year(s) {cl['years']}, while Wikipedia summary lists {sorted(ent_years)[:4]} — double-check date accuracy."
-                    )
 
     if not claims:
         fact_score -= 18
         warnings.append("Zero verifiable concrete numbers, years, or entities found — add real-world grounded facts/scale.")
 
-    # Enforce script completeness & retention quality gates inside the unified loop
+    # 5. Enforce script completeness & retention quality gates inside the unified loop
     if retention_res["word_count"] < 45:
         fact_score -= 10
         blocking_issues.append(
@@ -338,7 +352,7 @@ def audit_script_loop(
     if approved:
         loop_status = "APPROVED_FINAL"
         loop_instruction = (
-            "Script passed factual integrity + retention checks with zero blocking issues. "
+            "Script passed 50+ source multi-domain factual consensus + freshness + retention checks with zero blocking issues. "
             "Proceed to expressive Sonic-3 narration (shortvideo_generate_voice)."
         )
     elif iteration >= max_iterations:
@@ -366,7 +380,15 @@ def audit_script_loop(
         "retention_band": retention_res["band"],
         "atomic_claims_count": len(claims),
         "atomic_claims": claims,
-        "web_research_used": include_web_research and bool(authoritative_sources),
+        "web_research_used": bool(include_web_research and dossier and verified_count > 0),
+        "sources_checked_count": verified_count,
+        "min_sources_required": min_sources if include_web_research else 0,
+        "unique_domains_count": (dossier or {}).get("unique_domains_count", 0),
+        "full_text_sources_read": (dossier or {}).get("full_text_sources_read", 0),
+        "research_date": (dossier or {}).get("research_date"),
+        "freshness_breakdown": (dossier or {}).get("freshness_breakdown", {}),
+        "consensus_facts": (dossier or {}).get("consensus_facts", [])[:12],
+        "claim_verification": claim_verification,
         "authoritative_sources": authoritative_sources,
         "blocking_issues": blocking_issues,
         "warnings": warnings,

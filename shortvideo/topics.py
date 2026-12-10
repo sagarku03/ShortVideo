@@ -34,7 +34,8 @@ _HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagark
 _DISALLOWED_TOPIC_RE = re.compile(
     r"\b(?:dopamine|self[- ]help|morning routine|mindset hack|psychology trick|attract girls|"
     r"crush|sigma|motivational|astrology|horoscope|rashifal|"
-    r"murder|suicide|rape|gore|genocide|porn|nsfw|terrorism|communal riot)\b",
+    r"murder|suicide|rape|gore|genocide|porn|nsfw|terrorism|communal riot|"
+    r"share price|ipo gmp|lottery|exam result|men's basketball|womens basketball|live score)\b",
     re.I,
 )
 
@@ -121,7 +122,7 @@ _DOMAIN_ADAPTERS = [
     },
     {
         "category": "history",
-        "match": r"\b(?:kohinoor|taj mahal|harappa|mughal|british|titanic|library|alexandria|ashoka|empire|ancient|temple|fort|dynasty)\b",
+        "match": r"\b(?:kohinoor|taj mahal|harappa|mughal empire|british empire|titanic|library of alexandria|ashoka|roman empire|ancient|temple|fort|dynasty)\b",
         "template_hinglish": "Agar Itihaas Mein {entity} Ka Ek Faisla Ulta Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Dikhti?",
         "title_tpl": "Agar {short_entity} Itihaas Palat Jaye?",
         "line1": "Agar {UPPER_ENTITY}",
@@ -738,21 +739,80 @@ def fetch_autocomplete_whatif(
     return out
 
 
+def fetch_google_news_top_stories(
+    geo: str = "IN",
+    limit: int = 15,
+    timeout: float = 5.0,
+) -> list[dict]:
+    """Fetch real-time top breaking headlines from Google News RSS as fresh Today-dated trend seeds."""
+    g = geo.upper()
+    params = {"hl": "en-IN", "gl": "IN", "ceid": "IN:en"} if g == "IN" else {"hl": "en-US", "gl": g, "ceid": f"{g}:en"}
+    url = "https://news.google.com/rss?" + urllib.parse.urlencode(params)
+    raw = _fetch_url(url, timeout=timeout)
+    if not raw:
+        return []
+    out: list[dict] = []
+    try:
+        root = ET.fromstring(raw)
+        for item in root.findall("./channel/item"):
+            title = re.sub(r"\s+-\s+[^-]+$", "", (item.findtext("title") or "").strip()).strip()
+            pub = (item.findtext("pubDate") or "").strip()
+            if not title or len(title) < 10 or not _is_safe_whatif_entity(title):
+                continue
+            out.append({
+                "source": f"google_news_top_{g}",
+                "query": title[:110],
+                "context": f"live_news {pub}",
+                "published_date": pub,
+                "traffic_num": 30000,
+            })
+            if len(out) >= limit:
+                break
+    except Exception:
+        return []
+    return out
+
+
+def fetch_hackernews_curiosity(limit: int = 10, timeout: float = 4.5) -> list[dict]:
+    """Fetch fresh science/tech front-page topics via Hacker News Algolia API (no key needed)."""
+    url = "https://hn.algolia.com/api/v1/search_by_date?" + urllib.parse.urlencode({
+        "tags": "front_page",
+        "hitsPerPage": max(1, min(15, limit)),
+    })
+    raw = _fetch_url(url, timeout=timeout)
+    if not raw:
+        return []
+    out: list[dict] = []
+    try:
+        for h in json.loads(raw).get("hits") or []:
+            t = str(h.get("title") or "").strip()
+            if t and len(t) >= 10 and _is_safe_whatif_entity(t):
+                out.append({
+                    "source": "hackernews_frontpage",
+                    "query": t[:110],
+                    "context": f"hn_points_{h.get('points', 0)}",
+                    "traffic_num": max(10000, int(h.get("points", 0) or 0) * 100),
+                })
+    except Exception:
+        return []
+    return out
+
+
 def fetch_reddit_curiosity(
     subreddits: list[str] | None = None,
     limit_per_sub: int = 4,
     timeout: float = 4.0,
 ) -> list[dict]:
-    """Fetch science/history/curiosity RSS headlines from safe Reddit feeds as What-If seeds."""
+    """Fetch science/history/curiosity RSS headlines from safe Reddit feeds (with graceful fallback on rate limits)."""
     subs = subreddits or ["todayilearned", "explainlikeimfive", "Damnthatsinteresting", "science", "history"]
     ns = {"atom": "http://www.w3.org/2005/Atom"}
     seen = set()
     out: list[dict] = []
-    for sub in subs[:6]:
+    for sub in subs[:4]:
         url = f"https://www.reddit.com/r/{sub}/hot/.rss?limit={max(1, min(10, limit_per_sub))}"
         raw = _fetch_url(url, timeout=timeout)
         if not raw:
-            continue
+            break
         try:
             root = ET.fromstring(raw)
         except ET.ParseError:
@@ -802,6 +862,15 @@ def _is_safe_whatif_entity(text: str) -> bool:
     return True
 
 
+def _strip_whatif_prefix(raw_q: str) -> str:
+    return re.sub(
+        r"^(?:what\s+if\s+|kya\s+hota\s+agar\s+|kya\s+ho\s+agar\s+|agar\s+)",
+        "",
+        raw_q.strip(),
+        flags=re.I,
+    ).strip()
+
+
 def _trend_to_whatif_candidate(item: dict) -> dict | None:
     """Convert a live trending topic/spike into an Ad-Safe News-Pegged Evergreen What-If scenario."""
     raw_q = str(item.get("query", "")).strip()
@@ -811,21 +880,27 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
         return None
 
     from .renderer import _smart_title_case
-    short_ent = _clean_short_entity(raw_q, max_len=16)
-    title_ent = _smart_title_case(short_ent.upper()) if not any(c.islower() for c in short_ent) else short_ent
+    is_whatif_query = bool(re.search(r"\b(?:what if|kya hota agar|kya ho agar|agar )\b", raw_q, re.I))
+    core_ent = _strip_whatif_prefix(raw_q) if is_whatif_query else raw_q
+    if not core_ent or len(core_ent) < 3:
+        core_ent = raw_q
+    # Skip autocomplete fragments that still contain dangling Hindi suffixes without full premise unless clean
+    if str(item.get("source", "")).startswith("youtube_autocomplete") and len(core_ent.split()) < 3:
+        return None
+
+    short_ent = _clean_short_entity(core_ent, max_len=16)
+    title_ent = _smart_title_case(short_ent)
     matched_adapter = None
     for ad in _DOMAIN_ADAPTERS:
         if re.search(ad["match"], combined, re.I):
             matched_adapter = ad
             break
 
-    # Skip pure gossip/sports score noise unless it clearly hits one of the 6 @SochWhatIf domains or already reads like What If
-    is_whatif_query = bool(re.search(r"\b(?:what if|kya hota agar|agar )\b", raw_q, re.I))
     if matched_adapter is None and not is_whatif_query:
         return None
 
-    if matched_adapter:
-        topic_text = matched_adapter["template_hinglish"].format(entity=raw_q)
+    if matched_adapter and not is_whatif_query:
+        topic_text = matched_adapter["template_hinglish"].format(entity=core_ent)
         title = matched_adapter["title_tpl"].format(short_entity=short_ent)[:40].strip()
         line1 = _smart_title_case(matched_adapter["line1"].format(UPPER_ENTITY=title_ent)[:22].strip())
         line2 = matched_adapter["line2"]
@@ -833,22 +908,25 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
         worlds = matched_adapter["worlds"]
         hooks = [
             topic_text,
-            f"Aaj {raw_q} har jagah trend ho raha hai — par agar kal yeh 10x palat jaye toh aapka kya hoga?",
+            f"Aaj {core_ent} har jagah trend ho raha hai — par agar kal yeh 10x palat jaye toh aapka kya hoga?",
             f"Sab {short_ent} ki news dekh rahe hain — lekin agar yeh kal se 7 din band ho jaye toh pehla asar kya dikhega?",
         ]
     else:
-        topic_text = raw_q if raw_q.endswith("?") else f"{raw_q}?"
-        title = topic_text[:40].strip()
-        line1 = "What If This"
-        line2 = f"Happens In {title_ent[:12]}? ⚡"
-        cat = "science_space"
-        worlds = [
-            f"World 1: Everyday Scene Impacted By '{raw_q}' (bright crisp comic daylight)",
+        clean_q = _smart_title_case(raw_q.rstrip("?"))
+        topic_text = f"{clean_q}?"
+        title = _smart_title_case(short_ent if len(raw_q) > 40 else clean_q)[:40].strip()
+        if not title.endswith("?"):
+            title = (title[:38] + "?").strip()
+        line1 = "Agar Aisa Sach"
+        line2 = f"Mein {title_ent[:13]} Ho? ⚡"
+        cat = matched_adapter["category"] if matched_adapter else "science_space"
+        worlds = matched_adapter["worlds"] if matched_adapter else [
+            f"World 1: Everyday Scene Impacted By '{core_ent}' (bright crisp comic daylight)",
             f"World 2: Macro Systemic Fallout Map & Skyline After '{short_ent}' Shift (dramatic dusk contrast)",
         ]
         hooks = [
-            f"{topic_text} — pehle 10 second mein hi duniya kaise badlegi?",
-            f"Agar kal sach mein {raw_q.lower()} ho jaye, toh aapke shehar mein pehle kya badlega?",
+            f"{topic_text} Pehle 10 second mein hi duniya kaise badlegi?",
+            f"Agar kal sach mein {core_ent.lower()} ho jaye, toh aapke shehar mein pehle kya badlega?",
         ]
 
     return {
@@ -1147,8 +1225,13 @@ def discover_topics(
     seed_trends: list[dict] | None = None,
     seed_keywords: list[str] | None = None,
     topic: str | None = None,
+    run_deep_research: bool = True,
+    min_sources: int = 50,
+    agent_sources: list[dict] | None = None,
 ) -> dict:
-    """Autonomously discover, filter, MMR-diversify, and score What-If topics (supports explicit user topic or 10-20 list suggestions)."""
+    """Autonomously discover, filter, MMR-diversify, and deeply research What-If topics (50+ live sources)."""
+    from .research import deep_research_topic
+
     past_history = _scan_past_projects(projects_dir)
     channel_mem = load_channel_memory()
     blocked_summary = [
@@ -1164,6 +1247,28 @@ def discover_topics(
                 f"WARNING: Topic overlaps already tracked video ({evaluated.get('duplicate_match_summary')}). "
                 "Confirm a fresh sequel/Part-2 angle or pick a new topic before rendering."
             )
+        research_summary = None
+        if include_live_trends and run_deep_research:
+            dossier = deep_research_topic(
+                topic=topic.strip(),
+                min_sources=min_sources,
+                agent_sources=agent_sources,
+                geo=geo,
+            )
+            research_summary = {
+                "research_date": dossier["research_date"],
+                "is_time_sensitive_topic": dossier["is_time_sensitive_topic"],
+                "sources_checked_count": dossier["sources_checked_count"],
+                "passed_min_sources": dossier["passed_min_sources"],
+                "unique_domains_count": dossier["unique_domains_count"],
+                "full_text_sources_read": dossier["full_text_sources_read"],
+                "authority_breakdown": dossier["authority_breakdown"],
+                "freshness_breakdown": dossier["freshness_breakdown"],
+                "consensus_facts": dossier["consensus_facts"][:12],
+                "consensus_years": dossier["consensus_years"][:8],
+                "stale_warnings": dossier["stale_warnings"],
+                "top_sources": dossier["sources"][:15],
+            }
         return {
             "mode": "user_provided",
             "geo": geo.upper(),
@@ -1176,15 +1281,20 @@ def discover_topics(
             "selected_topic": evaluated,
             "candidates": [evaluated],
             "lane_distribution": {"USER_TOPIC": 1},
-            "live_signals_summary": {"skipped_because_user_supplied_topic": True},
+            "deep_research": research_summary,
+            "live_signals_summary": {
+                "deep_research_executed": bool(research_summary),
+                "sources_checked_count": (research_summary or {}).get("sources_checked_count", 0),
+                "research_date": (research_summary or {}).get("research_date"),
+            },
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
-                "2. Otherwise keep user's locked topic, write a 45-66s (flexible 40-70s / 115-205w, 7-yr Bolchal Hindi) script & run shortvideo_fact_check_script until APPROVED_FINAL.",
+                "2. Write 45-66s (flexible 40-70s / 115-205w, 7-yr Bolchal Hindi) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
                 "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 3 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
             ],
         }
     candidates: list[dict] = []
-    live_signals: dict = {"google_trends": [], "wikimedia": [], "autocomplete": [], "reddit": [], "outliers": [], "comments": []}
+    live_signals: dict = {"google_trends": [], "google_news": [], "wikimedia": [], "autocomplete": [], "hackernews": [], "reddit": [], "outliers": [], "comments": []}
 
     want_trends = mode in ("auto", "trending")
     want_evergreen = mode in ("auto", "evergreen")
@@ -1196,15 +1306,22 @@ def discover_topics(
         if include_live_trends and not seed_trends:
             in_trends = fetch_google_trends_rss(geo=geo, limit=12)
             global_trends = fetch_google_trends_rss(geo="US", limit=8) if geo.upper() != "US" else []
+            gnews_in = fetch_google_news_top_stories(geo=geo, limit=15)
+            gnews_us = fetch_google_news_top_stories(geo="US", limit=10) if geo.upper() != "US" else []
             wiki_en = fetch_wikimedia_spikes("en.wikipedia", limit=12)
             wiki_hi = fetch_wikimedia_spikes("hi.wikipedia", limit=8)
             ac_queries = fetch_autocomplete_whatif(queries=seed_keywords)
-            reddit_curiosity = fetch_reddit_curiosity(limit_per_sub=3)
+            hn_top = fetch_hackernews_curiosity(limit=10)
+            reddit_curiosity = fetch_reddit_curiosity(limit_per_sub=2)
             live_signals["google_trends"] = in_trends + global_trends
+            live_signals["google_news"] = gnews_in + gnews_us
             live_signals["wikimedia"] = wiki_en + wiki_hi
             live_signals["autocomplete"] = ac_queries
+            live_signals["hackernews"] = hn_top
             live_signals["reddit"] = reddit_curiosity
-            trend_items.extend(in_trends + global_trends + wiki_en + wiki_hi + ac_queries + reddit_curiosity)
+            trend_items.extend(
+                in_trends + global_trends + gnews_in + gnews_us + wiki_en + wiki_hi + ac_queries + hn_top + reddit_curiosity
+            )
         else:
             live_signals["google_trends"] = trend_items
 
@@ -1283,6 +1400,29 @@ def discover_topics(
     for r in top_n:
         lane_counts[r["lane"]] = lane_counts.get(r["lane"], 0) + 1
 
+    winner_research = None
+    if winner and include_live_trends and run_deep_research and int(count) <= 8:
+        dossier = deep_research_topic(
+            topic=winner["topic"],
+            min_sources=min_sources,
+            agent_sources=agent_sources,
+            geo=geo,
+        )
+        winner_research = {
+            "research_date": dossier["research_date"],
+            "is_time_sensitive_topic": dossier["is_time_sensitive_topic"],
+            "sources_checked_count": dossier["sources_checked_count"],
+            "passed_min_sources": dossier["passed_min_sources"],
+            "unique_domains_count": dossier["unique_domains_count"],
+            "full_text_sources_read": dossier["full_text_sources_read"],
+            "authority_breakdown": dossier["authority_breakdown"],
+            "freshness_breakdown": dossier["freshness_breakdown"],
+            "consensus_facts": dossier["consensus_facts"][:12],
+            "consensus_years": dossier["consensus_years"][:8],
+            "stale_warnings": dossier["stale_warnings"],
+            "top_sources": dossier["sources"][:15],
+        }
+
     return {
         "mode": mode,
         "geo": geo.upper(),
@@ -1294,20 +1434,25 @@ def discover_topics(
         "candidate_pool_size": len(scored),
         "recommended_lane": winner["lane"] if winner else "EVERGREEN",
         "selected_topic": winner,
+        "selected_topic_research": winner_research,
         "candidates": top_n,
         "lane_distribution": lane_counts,
         "live_signals_summary": {
             "google_trends_count": len(live_signals["google_trends"]),
+            "google_news_count": len(live_signals["google_news"]),
             "wikimedia_count": len(live_signals["wikimedia"]),
             "autocomplete_count": len(live_signals["autocomplete"]),
+            "hackernews_count": len(live_signals["hackernews"]),
             "reddit_count": len(live_signals["reddit"]),
             "outliers_count": len(live_signals["outliers"]),
             "audience_comments_count": len(live_signals["comments"]),
-            "sample_live_trends": [x.get("query") for x in live_signals["google_trends"][:6]],
+            "winner_sources_checked": (winner_research or {}).get("sources_checked_count", 0),
+            "research_date": (winner_research or {}).get("research_date"),
+            "sample_live_trends": [x.get("query") for x in (live_signals["google_news"] + live_signals["google_trends"])[:6]],
         },
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_hooks and shortvideo_lint_packaging.",
-            "2. Write a 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) ABT script around selected_topic and pass shortvideo_fact_check_script.",
+            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) script & loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
             "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_continuity -> Nano Banana 3 Flow -> validate -> render MP4 to Download/ShortVideos/.",
             "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_published to commit & push memory without bumping repo version.",
         ],

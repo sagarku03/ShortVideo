@@ -20,6 +20,7 @@ from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark
 from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
+from shortvideo.research import deep_research_topic
 from shortvideo.scroll_stop import check_scroll_stop
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from shortvideo.topics import discover_topics
@@ -394,17 +395,44 @@ TOOLS = [
                 "projects_dir": {"type": "string", "description": "Optional folder of prior *_project directories to avoid repeating past topics."},
                 "outliers_path": {"type": "string", "description": "Optional path to collected competitor videos JSON."},
                 "comments_path": {"type": "string", "description": "Optional path to exported viewer comments (.json/.csv/.txt) to convert Part-2/question demand into AUDIENCE_DEMAND candidates."},
-                "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, Wikimedia, and YT Autocomplete signals (default true)."},
+                "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, News RSS, Wikimedia, HN, and YT Autocomplete signals (default true)."},
+                "run_deep_research": {"type": "boolean", "description": "Execute 50+ source real-time deep web research for explicit/top-1 selected topic (default true)."},
+                "min_sources": {"type": "integer", "description": "Minimum live web sources to verify (default 50)."},
+                "agent_sources": {"type": "array", "items": {"type": "object"}, "description": "Optional verified sources gathered by the agent's native web search tool ({title, url, snippet, published_date, full_text})."},
                 "seed_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional extra search queries for live YouTube Autocomplete."},
             },
             "additionalProperties": False,
         },
     },
     {
+        "name": "shortvideo_research_topic",
+        "description": (
+            "MANDATORY pre-script 50+ source real-time deep web research tool anchored to TODAY's date. "
+            "Searches Google News RSS (7d/30d), DuckDuckGo, Wikipedia full articles + primary citations, "
+            "Wikidata, OpenAlex, Crossref, arXiv, PubMed & HN; reads full web page text & publish dates, "
+            "merges agent native search_web results, and returns cross-checked consensus facts + stale warnings."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "Topic or question to research across 50+ live web sources."},
+                "focus_claims": {"type": "array", "items": {"type": "string"}, "description": "Optional specific claims or stats to cross-check."},
+                "min_sources": {"type": "integer", "description": "Minimum unique sources to inspect (default 50)."},
+                "max_web_pages": {"type": "integer", "description": "Maximum full HTML web pages to crawl & read in parallel (default 28)."},
+                "agent_sources": {"type": "array", "items": {"type": "object"}, "description": "Optional evidence collected via the agent's native web search tool."},
+                "out_path": {"type": "string", "description": "Optional path to save full research_dossier.json."},
+                "geo": {"type": "string", "description": "Country context (default 'IN')."},
+            },
+            "required": ["topic"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "shortvideo_fact_check_script",
         "description": (
-            "Run FActScore + CRITIC atomic claim fact-checker using live Wikipedia REST, Wikidata, and OpenAlex research "
-            "alongside retention checks. Repeat Check->Fix->Re-Check iterations until loop_status == 'APPROVED_FINAL'."
+            "Run strict 50+ source multi-domain consensus, freshness & retention verification loop. "
+            "Blocks unverified/contradicted stats, wrong years, stale data, and <50 source coverage. "
+            "Repeat Check->Fix->Re-Check iterations until loop_status == 'APPROVED_FINAL'."
         ),
         "inputSchema": {
             "type": "object",
@@ -415,7 +443,10 @@ TOOLS = [
                 "max_iterations": {"type": "integer", "description": "Max self-correction passes (default 4)."},
                 "wpm": {"type": "number", "description": "Assumed speaking speed WPM (default 170)."},
                 "closing_line": {"type": "string", "description": "Optional closing line override."},
-                "include_web_research": {"type": "boolean", "description": "Query live Wikipedia/Wikidata/OpenAlex references (default true)."},
+                "include_web_research": {"type": "boolean", "description": "Run live 50+ source multi-domain web verification (default true)."},
+                "min_sources": {"type": "integer", "description": "Minimum verified web sources required (default 50)."},
+                "research_dossier_path": {"type": "string", "description": "Optional saved research_dossier.json path."},
+                "agent_sources": {"type": "array", "items": {"type": "object"}, "description": "Optional evidence collected via agent's native web search tool."},
             },
             "required": ["script_text"],
             "additionalProperties": False,
@@ -611,7 +642,10 @@ TOOLS = [
                 "safe_batch_size": {"type": "integer", "description": "Prompts per Flow batch part (4-12, default 10)."},
                 "audio_path": {"type": "string", "description": "Optional pre-generated WAV path to skip TTS."},
                 "phrases_path": {"type": "string", "description": "Optional phrases JSON paired with audio_path."},
-                "include_web_research": {"type": "boolean", "description": "Verify claims online (default true)."},
+                "include_web_research": {"type": "boolean", "description": "Enforce 50+ source live web research & claim consensus gate (default true)."},
+                "min_sources": {"type": "integer", "description": "Minimum verified sources required (default 50)."},
+                "research_dossier_path": {"type": "string", "description": "Optional saved research_dossier.json path."},
+                "agent_sources": {"type": "array", "items": {"type": "object"}, "description": "Optional sources collected via agent's native web search tool."},
                 "allow_unapproved": {"type": "boolean", "description": "Proceed even if fact-check flags warnings (default false)."},
                 "force_duplicate": {"type": "boolean", "description": "Bypass duplicate topic lock (default false)."},
                 "api_key": {"type": "string", "description": "Optional Cartesia API key override."},
@@ -892,7 +926,23 @@ def handle_tool_call(name: str, args: dict) -> dict:
             include_live_trends=bool(args.get("include_live_trends", True)),
             seed_keywords=args.get("seed_keywords"),
             topic=args.get("topic"),
+            run_deep_research=bool(args.get("run_deep_research", True)),
+            min_sources=int(args.get("min_sources", 50)),
+            agent_sources=args.get("agent_sources"),
         )
+
+    if name == "shortvideo_research_topic":
+        res = deep_research_topic(
+            topic=args["topic"],
+            focus_claims=args.get("focus_claims"),
+            min_sources=int(args.get("min_sources", 50)),
+            max_web_pages=int(args.get("max_web_pages", 28)),
+            agent_sources=args.get("agent_sources"),
+            out_path=args.get("out_path"),
+            geo=str(args.get("geo", "IN")),
+        )
+        res.pop("_evidence_texts", None)
+        return res
 
     if name == "shortvideo_fact_check_script":
         return audit_script_loop(
@@ -903,6 +953,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             wpm=float(args.get("wpm", 170.0)),
             closing_line=args.get("closing_line"),
             include_web_research=bool(args.get("include_web_research", True)),
+            min_sources=int(args.get("min_sources", 50)),
+            research_dossier_path=args.get("research_dossier_path"),
+            agent_sources=args.get("agent_sources"),
         )
 
     if name == "shortvideo_episode_state":
@@ -995,6 +1048,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             audio_path=args.get("audio_path"),
             phrases_path=args.get("phrases_path"),
             include_web_research=bool(args.get("include_web_research", True)),
+            min_sources=int(args.get("min_sources", 50)),
+            research_dossier_path=args.get("research_dossier_path"),
+            agent_sources=args.get("agent_sources"),
             allow_unapproved=bool(args.get("allow_unapproved", False)),
             force_duplicate=bool(args.get("force_duplicate", False)),
             api_key=args.get("api_key"),

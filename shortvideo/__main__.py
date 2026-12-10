@@ -22,6 +22,7 @@ from .ledger import check_topic_duplicate, list_published_videos, mark_video_pub
 from .monetization import check_ad_suitability
 from .orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from .renderer import build_video, validate_project
+from .research import deep_research_topic
 from .scroll_stop import check_scroll_stop
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from .topics import discover_topics
@@ -137,14 +138,23 @@ def main():
     p_top.add_argument("--topic", default=None, help="Optional explicit user topic to evaluate instead of auto-discovering")
     p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local Evergreen/Outlier bank only")
 
-    p_fc = sub.add_parser("fact-check", help="Run FActScore/CRITIC atomic claim audit + authoritative web lookup + self-correction loop gate")
+    p_fc = sub.add_parser("fact-check", help="Run 50+ source consensus web audit + retention self-correction loop gate")
     p_fc.add_argument("--script", required=True, help="Script file path or inline script text")
     p_fc.add_argument("--topic", default=None, help="Optional topic premise for cross-check")
     p_fc.add_argument("--iteration", type=int, default=1)
     p_fc.add_argument("--max-iterations", type=int, default=4)
     p_fc.add_argument("--wpm", type=float, default=170.0)
     p_fc.add_argument("--closing", default=None)
+    p_fc.add_argument("--min-sources", type=int, default=50)
+    p_fc.add_argument("--dossier", default=None, help="Optional research_dossier.json path")
     p_fc.add_argument("--offline", action="store_true")
+
+    p_rs = sub.add_parser("research", help="Run real-time 50+ source multi-engine deep web research anchored to today's date")
+    p_rs.add_argument("--topic", required=True, help="Topic or question to research")
+    p_rs.add_argument("--min-sources", type=int, default=50)
+    p_rs.add_argument("--max-pages", type=int, default=28)
+    p_rs.add_argument("--geo", default="IN")
+    p_rs.add_argument("--out", default=None, help="Optional JSON dossier output path")
 
     p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
     p_pkg.add_argument("--title", required=True)
@@ -451,7 +461,19 @@ def main():
             wpm=args.wpm,
             closing_line=args.closing,
             include_web_research=not args.offline,
+            min_sources=args.min_sources,
+            research_dossier_path=args.dossier,
         )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "research":
+        res = deep_research_topic(
+            topic=args.topic,
+            min_sources=args.min_sources,
+            max_web_pages=args.max_pages,
+            out_path=args.out,
+            geo=args.geo,
+        )
+        res.pop("_evidence_texts", None)
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "package":
         print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
