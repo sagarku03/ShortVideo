@@ -90,7 +90,7 @@ def build_cover_frame(
         from .renderer import _draw_translucent_watermark
         wm_sz = max(16, int(round(28 * scale)))
         fnt = ImageFont.truetype(bold_font_path, wm_sz) if bold_font_path else ImageFont.load_default()
-        wm_y = int(round(1338 * scale))
+        wm_y = int(round(1655 * scale))
         _draw_translucent_watermark(canvas, watermark, fnt, wm_y, scale, panel_w)
 
     out_cover.parent.mkdir(parents=True, exist_ok=True)

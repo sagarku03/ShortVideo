@@ -900,7 +900,7 @@ def test_mcp_stdio(
     assert fx_res["render_mode"] == "concat_ppm" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
     assert fx_res["quality"] == "2k" and fx_res["resolution"] == "1440x2560" and fx_res["fps"] == 60, fx_res
     assert fx_res["frame_mode"] == "panel_3x4" and fx_res["panel_size"] == "1440x1920", fx_res
-    assert fx_res["caption_y"] <= 1665 and fx_res["motion_mode"] == "subtle_drift", fx_res
+    assert fx_res["caption_y"] == 2077 and fx_res["motion_mode"] == "subtle_drift", fx_res
     assert Image.open(fx_res["cover_path"]).size == (1440, 2560)
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
 

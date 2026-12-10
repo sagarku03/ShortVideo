@@ -488,7 +488,7 @@ def _render_caption_group(
     draw = ImageDraw.Draw(frame)
     canvas_w = frame.width or W
     scale = max(0.5, canvas_w / 1080.0)
-    resolved_cy = int(caption_y) if caption_y is not None else int(round(1248 * scale))
+    resolved_cy = int(caption_y) if caption_y is not None else int(round(1558 * scale))
     cstyle = CAPTION_STYLES.get(caption_style, CAPTION_STYLES["yellow_white"])
     base_rgb = cstyle["base_rgb"]
     active_rgb = cstyle["active_rgb"]
@@ -505,7 +505,7 @@ def _render_caption_group(
     safe_max_w = int(round(810 * scale))
     safe_right_bound = int(round(895 * scale))
     min_x = int(round(54 * scale))
-    max_y = int(round(1495 * scale))
+    max_y = int(round(1660 * scale))
     stroke_w = max(3, int(round(5 * scale)))
 
     font_cache = getattr(_FONT_TLS, "fonts", None)
@@ -1758,18 +1758,18 @@ def build_video(
     if is_3x4:
         panel_h = _even(int(round(width * (4.0 / 3.0))))
         panel_y = _even(int(round(310 * scale)))
-        caption_y = int(round(1248 * scale))
-        wm_y = int(round(1338 * scale))
+        caption_y = int(round(1558 * scale))
+        wm_y = int(round(1655 * scale))
     elif is_4x5:
         panel_h = _even(int(round(width * (1180.0 / 1080.0))))
         panel_y = _even(int(round(240 * scale)))
-        caption_y = int(round(1248 * scale))
-        wm_y = int(round(1338 * scale))
+        caption_y = panel_y + panel_h - int(round(192 * scale))
+        wm_y = panel_y + panel_h - int(round(95 * scale))
     else:
         panel_h = width
         panel_y = _even(int(round(345 * scale)))
-        caption_y = int(round(1248 * scale))
-        wm_y = int(round(1338 * scale))
+        caption_y = panel_y + panel_h - int(round(192 * scale))
+        wm_y = panel_y + panel_h - int(round(95 * scale))
 
     motion_mode = str(cfg.get("motion_mode", "subtle_drift")).strip().lower()
     if motion_mode not in ("still", "subtle_drift"):
