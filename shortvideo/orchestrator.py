@@ -141,6 +141,21 @@ def inspect_episode_state(episode_dir: Path) -> dict:
     }
 
 
+def _derive_hinglish_header(topic: str, script_text: str = "") -> tuple[str, str]:
+    """Build crisp 2-line Hinglish top header fallback from topic words cleanly (never generic English placeholders)."""
+    import re
+    clean = re.sub(r"\s+", " ", str(topic or "").strip()).strip("?!. ")
+    words = clean.split()
+    if len(words) >= 4:
+        mid = min(4, max(2, len(words) // 2))
+        l1 = " ".join(words[:mid])
+        l2 = " ".join(words[mid : mid + 4]) + ("?" if "?" in str(topic) else "!")
+        return l1, l2
+    if clean:
+        return clean, "Toh Kya Hoga?!"
+    return "Agar Aisa Hua", "Toh Kya Hoga?!"
+
+
 def prep_episode(
     episode_dir: Path,
     topic: str,
@@ -383,8 +398,9 @@ def finish_episode(
             }
 
     resolved_topic = (topic or meta.get("topic") or ep_dir.name).strip()
-    l1 = line1_text or meta.get("line1_text") or "What If"
-    l2 = line2_text or meta.get("line2_text") or resolved_topic[:28]
+    def_l1, def_l2 = _derive_hinglish_header(resolved_topic)
+    l1 = line1_text or meta.get("line1_text") or def_l1
+    l2 = line2_text or meta.get("line2_text") or def_l2
 
     ana = detect_speech_segments(audio_cand)
     plan_obj = load_plan_dict(plan_file) if plan_file.exists() else {}

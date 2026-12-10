@@ -26,3 +26,6 @@ shortvideo-mcp = "mcp_server.server:serve"
 
 [tool.setuptools.packages.find]
 include = ["shortvideo*", "mcp_server*"]
+
+[tool.setuptools.package-data]
+shortvideo = ["assets/noto_emojis/*.png"]

@@ -46,16 +46,16 @@ def build_cover_frame(
     height: int | None = None,
 ) -> Path:
     """Create a 4:5-center-safe high-contrast cover frame thumbnail scaled to target video width (2K default)."""
-    from .renderer import BLACK, H, W, WHITE, YELLOW, _even, build_static_header
+    from .qa import trim_uniform_outer_border
+    from .renderer import BLACK, H, W, WHITE, _even, build_static_header
 
     cw = int(width or W)
     ch = int(height or H)
     scale = max(0.5, cw / 1080.0)
-    header_h = int(round(410 * scale))
-    sq_size = _even(1040 * scale)
-    px = (cw - sq_size) // 2
-    py = int(round(420 * scale))
-    border_w = max(2, int(round(5 * scale)))
+    header_h = int(round(345 * scale))
+    sq_size = cw
+    px = 0
+    py = int(round(345 * scale))
 
     canvas = Image.new("RGB", (cw, ch), (0, 0, 0))
     header = build_static_header(
@@ -69,21 +69,19 @@ def build_cover_frame(
 
     if Path(scene_path).exists():
         with Image.open(scene_path) as im_raw:
-            im = im_raw.convert("RGB")
+            im, _ = trim_uniform_outer_border(im_raw.convert("RGB"))
         iw, ih = im.size
         s = min(iw, ih)
         left, top = (iw - s) // 2, (ih - s) // 2
         sq = im.crop((left, top, left + s, top + s)).resize((sq_size, sq_size), Image.Resampling.LANCZOS)
         canvas.paste(sq, (px, py))
-        d = ImageDraw.Draw(canvas)
-        d.rectangle((px, py, px + sq_size, py + sq_size), outline=YELLOW, width=border_w)
 
     if watermark:
         d = ImageDraw.Draw(canvas)
         wm_sz = max(16, int(round(30 * scale)))
         fnt = ImageFont.truetype(bold_font_path, wm_sz) if bold_font_path else ImageFont.load_default()
         bb = d.textbbox((0, 0), watermark, font=fnt)
-        wm_y = int(round(1412 * scale))
+        wm_y = py + sq_size - int(round(108 * scale))
         wm_stroke = max(2, int(round(3 * scale)))
         d.text(((cw - (bb[2] - bb[0])) // 2, wm_y), watermark, font=fnt, fill=WHITE, stroke_width=wm_stroke, stroke_fill=BLACK)
 

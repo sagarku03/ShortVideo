@@ -42,8 +42,8 @@ def _assess_2d_comic_style(im: Image.Image) -> dict:
 
     is_non_2d = bool(
         (ink_ratio < 0.022 and med_grad > 0.19)
-        or (ink_to_grad < 0.14 and uniq_5bit > 1300)
-        or (uniq_5bit > 2600 and ink_to_grad < 0.22)
+        or (ink_to_grad < 0.14 and uniq_5bit > 1300 and (med_grad > 0.27 or ink_ratio < 0.022))
+        or (uniq_5bit > 4200 and ink_to_grad < 0.18)
         or (med_grad > 0.44 and ink_to_grad < 0.15)
         or (med_grad > 0.42 and uniq_5bit > 1400 and flat_plateau < 0.18)
     )
@@ -56,6 +56,81 @@ def _assess_2d_comic_style(im: Image.Image) -> dict:
         "flat_plateau": round(flat_plateau, 3),
         "uniq_5bit_colors": uniq_5bit,
     }
+
+
+def trim_uniform_outer_border(im: Image.Image, max_pct: float = 0.14) -> tuple[Image.Image, bool]:
+    """Strip uniform outer white/cream margins and thin solid panel frames for true edge-to-edge full bleed."""
+    rgb = im.convert("RGB")
+    arr = np.asarray(rgb, dtype=np.float32)
+    h, w = arr.shape[:2]
+    if h < 256 or w < 256:
+        return rgb, False
+
+    max_dx = max(4, int(w * max_pct))
+    max_dy = max(4, int(h * max_pct))
+
+    def _is_light_margin(line: np.ndarray) -> bool:
+        return bool((line.mean() >= 220.0 and line.std(axis=0).mean() <= 14.0) or float(line.min()) >= 210.0)
+
+    def _scan_light(a: np.ndarray) -> tuple[int, int, int, int]:
+        ah, aw = a.shape[:2]
+        t, b, l, r = 0, ah, 0, aw
+        while t < min(max_dy, ah // 5) and _is_light_margin(a[t, :, :]):
+            t += 1
+        while (ah - b) < min(max_dy, ah // 5) and b > t + 64 and _is_light_margin(a[b - 1, :, :]):
+            b -= 1
+        while l < min(max_dx, aw // 5) and _is_light_margin(a[t:b, l, :]):
+            l += 1
+        while (aw - r) < min(max_dx, aw // 5) and r > l + 64 and _is_light_margin(a[t:b, r - 1, :]):
+            r -= 1
+        return l, t, r, b
+
+    l1, t1, r1, b1 = _scan_light(arr)
+    had_light = (l1 > 0 or t1 > 0 or r1 < w or b1 < h)
+
+    # Second pass: strip thin uniform solid outer frame line (e.g. comic ink frame inside white margin or matching >=3 sides)
+    sub = arr[t1:b1, l1:r1]
+    sh, sw = sub.shape[:2]
+    thin_lim = max(3, int(min(sh, sw) * 0.035))
+
+    def _uniform_solid_side(lines: list[np.ndarray]) -> int:
+        cnt = 0
+        if not lines:
+            return 0
+        ref = np.median(lines[0], axis=0)
+        for ln in lines:
+            if ln.std(axis=0).mean() <= 12.0 and np.abs(ln.mean(axis=0) - ref).max() <= 24.0:
+                cnt += 1
+            else:
+                break
+        return cnt
+
+    lt = _uniform_solid_side([sub[i, :, :] for i in range(min(thin_lim, sh // 6))])
+    lb = _uniform_solid_side([sub[sh - 1 - i, :, :] for i in range(min(thin_lim, sh // 6))])
+    ll = _uniform_solid_side([sub[:, i, :] for i in range(min(thin_lim, sw // 6))])
+    lr = _uniform_solid_side([sub[:, sw - 1 - i, :] for i in range(min(thin_lim, sw // 6))])
+
+    solid_sides = sum(1 for x in (lt, lb, ll, lr) if x > 0)
+    if (had_light and solid_sides >= 2) or solid_sides >= 3:
+        fl = min(w - 1, l1 + ll)
+        ft = min(h - 1, t1 + lt)
+        fr = max(fl + 64, l1 + sw - lr)
+        fb = max(ft + 64, t1 + sh - lb)
+        # Re-trim any slight residual cream fringe right inside the frame line
+        inner = arr[ft:fb, fl:fr]
+        il, it, ir, ib = _scan_light(inner)
+        if il < 16 and it < 16 and (inner.shape[1] - ir) < 16 and (inner.shape[0] - ib) < 16:
+            fl, ft, fr, fb = fl + il, ft + it, fl + ir, ft + ib
+    else:
+        fl, ft, fr, fb = l1, t1, r1, b1
+
+    # Safety clamp: never strip more than 16% per edge or shrink below 256px
+    if fl > int(w * 0.16) or ft > int(h * 0.16) or (w - fr) > int(w * 0.16) or (h - fb) > int(h * 0.16):
+        return rgb, False
+    if (fr - fl) < max(256, int(w * 0.70)) or (fb - ft) < max(256, int(h * 0.70)):
+        return rgb, False
+    changed = fl > 0 or ft > 0 or fr < w or fb < h
+    return (rgb.crop((fl, ft, fr, fb)), True) if changed else (rgb, False)
 
 
 def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = True) -> dict:

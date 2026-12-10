@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import wave
 from collections import OrderedDict, defaultdict
 from pathlib import Path
@@ -22,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont, features as _pil_features
 from .audio import get_duration
 from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
 from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
-from .qa import audit_visual_assets
+from .qa import audit_visual_assets, trim_uniform_outer_border
 from .sfx import build_voice_fx_filter, resolve_sfx_clips
 from .watermark import is_watermark_cleaned
 
@@ -38,8 +39,8 @@ QUALITY_PRESETS: dict[str, tuple[int, int]] = {
 DEFAULT_QUALITY = "2k"
 W, H = QUALITY_PRESETS[DEFAULT_QUALITY]
 FPS = 60
-SQUARE_SIZE = 1386
-SQUARE_Y = 491
+SQUARE_SIZE = 1440
+SQUARE_Y = 460
 SAFE_TEXT_MAX_W = 1080
 SAFE_RIGHT_BOUND = 1193
 DEFAULT_DOWNLOADS_DIR = Path("/sdcard/Download/ShortVideos")
@@ -170,90 +171,81 @@ def find_font(candidates, custom_path=None):
     return None
 
 
-def render_vector_emoji(emoji_char: str, target_h: int) -> Image.Image:
-    """Render 4x-supersampled color emoji icons with NotoColorEmoji fallback."""
-    sz = target_h * 4
-    img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    base = emoji_char.replace("\ufe0f", "").replace("\U0001f3fd", "").replace("\U0001f3fb", "")
+_BUNDLED_NOTO_DIR = Path(__file__).resolve().parent / "assets" / "noto_emojis"
+_NOTO_CACHE_DIR = Path.home() / ".cache" / "shortvideo" / "noto_emojis"
+_NOTO_MEM_CACHE: dict[str, Image.Image] = {}
 
-    if base == "⚡":
-        pts = [
-            (sz * 0.58, sz * 0.04),
-            (sz * 0.18, sz * 0.54),
-            (sz * 0.48, sz * 0.54),
-            (sz * 0.36, sz * 0.96),
-            (sz * 0.84, sz * 0.42),
-            (sz * 0.52, sz * 0.42),
-        ]
-        d.polygon(pts, fill=(255, 215, 0, 255), outline=(255, 140, 0, 255), width=max(4, sz // 36))
-    elif base == "💀":
-        cx, cy = sz * 0.5, sz * 0.44
-        r = sz * 0.36
-        d.ellipse((cx - r, cy - r, cx + r, cy + r * 0.92), fill=(238, 240, 245, 255), outline=(40, 40, 48, 255), width=max(4, sz // 40))
-        jw, jh = sz * 0.22, sz * 0.20
-        d.rounded_rectangle((cx - jw, cy + r * 0.35, cx + jw, cy + r * 0.95 + jh * 0.4), radius=sz * 0.07, fill=(238, 240, 245, 255), outline=(40, 40, 48, 255), width=max(4, sz // 40))
-        er = sz * 0.105
-        d.ellipse((cx - sz * 0.16 - er, cy - er * 0.5, cx - sz * 0.16 + er, cy + er * 1.4), fill=(35, 35, 42, 255))
-        d.ellipse((cx + sz * 0.16 - er, cy - er * 0.5, cx + sz * 0.16 + er, cy + er * 1.4), fill=(35, 35, 42, 255))
-        d.polygon([(cx, cy + sz * 0.14), (cx - sz * 0.055, cy + sz * 0.27), (cx + sz * 0.055, cy + sz * 0.27)], fill=(35, 35, 42, 255))
-        for tx in (-0.11, 0.0, 0.11):
-            x_line = cx + sz * tx
-            d.line([(x_line, cy + sz * 0.30), (x_line, cy + sz * 0.40)], fill=(45, 45, 52, 255), width=max(3, sz // 45))
-    elif base == "🔥":
-        outer = [
-            (sz * 0.52, sz * 0.05),
-            (sz * 0.78, sz * 0.38),
-            (sz * 0.86, sz * 0.65),
-            (sz * 0.72, sz * 0.92),
-            (sz * 0.30, sz * 0.92),
-            (sz * 0.16, sz * 0.62),
-            (sz * 0.28, sz * 0.36),
-            (sz * 0.40, sz * 0.48),
-        ]
-        inner = [
-            (sz * 0.50, sz * 0.38),
-            (sz * 0.68, sz * 0.62),
-            (sz * 0.60, sz * 0.88),
-            (sz * 0.40, sz * 0.88),
-            (sz * 0.34, sz * 0.64),
-        ]
-        d.polygon(outer, fill=(255, 102, 0, 255))
-        d.polygon(inner, fill=(255, 220, 40, 255))
-    elif base == "💡":
-        cx, cy = sz * 0.5, sz * 0.40
-        r = sz * 0.28
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 222, 50, 255), outline=(230, 150, 0, 255), width=max(4, sz // 40))
-        d.rounded_rectangle((cx - sz * 0.14, cy + r * 0.65, cx + sz * 0.14, sz * 0.86), radius=sz * 0.04, fill=(175, 185, 195, 255))
-        d.rounded_rectangle((cx - sz * 0.10, sz * 0.84, cx + sz * 0.10, sz * 0.93), radius=sz * 0.03, fill=(110, 120, 130, 255))
-    elif base == "⚠":
-        tri = [(sz * 0.50, sz * 0.08), (sz * 0.92, sz * 0.88), (sz * 0.08, sz * 0.88)]
-        d.polygon(tri, fill=(255, 204, 0, 255), outline=(200, 130, 0, 255), width=max(4, sz // 36))
-        d.rounded_rectangle((sz * 0.46, sz * 0.33, sz * 0.54, sz * 0.64), radius=sz * 0.03, fill=(30, 30, 35, 255))
-        d.ellipse((sz * 0.45, sz * 0.70, sz * 0.55, sz * 0.80), fill=(30, 30, 35, 255))
-    elif base == "👊":
-        d.rounded_rectangle((sz * 0.16, sz * 0.24, sz * 0.84, sz * 0.80), radius=sz * 0.18, fill=(224, 168, 125, 255), outline=(90, 52, 30, 255), width=max(4, sz // 38))
-        for kx in (0.33, 0.50, 0.67):
-            d.line([(sz * kx, sz * 0.25), (sz * kx, sz * 0.54)], fill=(90, 52, 30, 255), width=max(4, sz // 48))
-        d.rounded_rectangle((sz * 0.26, sz * 0.55, sz * 0.66, sz * 0.74), radius=sz * 0.08, fill=(210, 148, 105, 255), outline=(90, 52, 30, 255), width=max(4, sz // 44))
-    elif base == "🧠":
-        d.ellipse((sz * 0.12, sz * 0.20, sz * 0.56, sz * 0.78), fill=(255, 165, 185, 255), outline=(170, 75, 105, 255), width=max(4, sz // 40))
-        d.ellipse((sz * 0.44, sz * 0.20, sz * 0.88, sz * 0.78), fill=(255, 165, 185, 255), outline=(170, 75, 105, 255), width=max(4, sz // 40))
-        d.line([(sz * 0.50, sz * 0.22), (sz * 0.50, sz * 0.76)], fill=(170, 75, 105, 255), width=max(4, sz // 42))
-    elif base == "✅":
-        d.rounded_rectangle((sz * 0.10, sz * 0.10, sz * 0.90, sz * 0.90), radius=sz * 0.18, fill=(46, 204, 113, 255))
-        d.line([(sz * 0.28, sz * 0.52), (sz * 0.45, sz * 0.70), (sz * 0.74, sz * 0.34)], fill=(255, 255, 255, 255), width=max(8, sz // 14), joint="curve")
-    elif base == "❌":
-        d.line([(sz * 0.20, sz * 0.20), (sz * 0.80, sz * 0.80)], fill=(235, 64, 52, 255), width=max(8, sz // 12))
-        d.line([(sz * 0.80, sz * 0.20), (sz * 0.20, sz * 0.80)], fill=(235, 64, 52, 255), width=max(8, sz // 12))
-    else:
-        efont_path = find_font(EMOJI_FONT_CANDIDATES)
+
+def _emoji_codepoint_candidates(emoji_char: str) -> list[str]:
+    """Build candidate hex codepoint slugs matching Google Noto Emoji CDN naming."""
+    full = "_".join(f"{ord(c):x}" for c in emoji_char)
+    no_fe0f = "_".join(f"{ord(c):x}" for c in emoji_char if ord(c) != 0xFE0F)
+    out = [full]
+    if no_fe0f and no_fe0f not in out:
+        out.append(no_fe0f)
+    return out
+
+
+def _fetch_google_noto_emoji(emoji_char: str) -> Image.Image | None:
+    """Resolve authentic 512px Google Noto Color Emoji PNG from bundle, disk cache, or Google CDN."""
+    if not emoji_char:
+        return None
+    cached = _NOTO_MEM_CACHE.get(emoji_char)
+    if cached is not None:
+        return cached
+
+    cands = _emoji_codepoint_candidates(emoji_char)
+    for base_dir in (_BUNDLED_NOTO_DIR, _NOTO_CACHE_DIR):
+        for cp in cands:
+            p = base_dir / f"{cp}.png"
+            if p.exists():
+                try:
+                    with Image.open(p) as im:
+                        rgba = im.convert("RGBA")
+                    _NOTO_MEM_CACHE[emoji_char] = rgba
+                    return rgba
+                except Exception:
+                    pass
+
+    _NOTO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    for cp in cands:
+        url = f"https://fonts.gstatic.com/s/e/notoemoji/latest/{cp}/512.png"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                if resp.status == 200:
+                    raw = resp.read()
+                    dest = _NOTO_CACHE_DIR / f"{cp}.png"
+                    dest.write_bytes(raw)
+                    with Image.open(dest) as im:
+                        rgba = im.convert("RGBA")
+                    _NOTO_MEM_CACHE[emoji_char] = rgba
+                    return rgba
+        except Exception:
+            continue
+    return None
+
+
+def render_vector_emoji(emoji_char: str, target_h: int) -> Image.Image:
+    """Render official Google Noto Color Emoji PNG cleanly at target_h with system NotoColorEmoji fallback."""
+    img = _fetch_google_noto_emoji(emoji_char)
+    if img is None:
+        sz = max(64, target_h * 4)
+        img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+        candidates = ["/system/fonts/NotoColorEmojiFlags.ttf"] if any(0x1F1E6 <= ord(c) <= 0x1F1FF for c in emoji_char) else []
+        candidates.extend(EMOJI_FONT_CANDIDATES)
+        efont_path = find_font(candidates)
         if efont_path:
-            efont = ImageFont.truetype(efont_path, 109)
-            tmp = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
-            ImageDraw.Draw(tmp).text((10, 10), emoji_char, font=efont, embedded_color=True)
-            if tmp.getbbox():
-                img = tmp
+            try:
+                efont = ImageFont.truetype(efont_path, 109)
+                tmp = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
+                ImageDraw.Draw(tmp).text((10, 10), emoji_char, font=efont, embedded_color=True)
+                if tmp.getbbox():
+                    img = tmp
+            except Exception:
+                pass
+    else:
+        img = img.copy()
 
     bbox = img.getbbox()
     if bbox:
@@ -306,10 +298,15 @@ def _smart_title_case(text: str) -> str:
     return " ".join(words_out)
 
 
+_INLINE_EMOJI_RE = re.compile(
+    r"([\U0001F1E6-\U0001F1FF]{2}|"
+    r"(?:[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0E\uFE0F]?(?:[\U0001F3FB-\U0001F3FF])?(?:\u200D[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0E\uFE0F]?)*))"
+)
+
+
 def _expand_header_tokens(tokens: list) -> list[dict]:
-    """Split inline supported emoji symbols out of plain text tokens so vector emoji art always renders cleanly."""
+    """Split ANY inline Google Unicode emoji out of plain text tokens cleanly."""
     expanded: list[dict] = []
-    pattern = "(" + "|".join(re.escape(e) for e in _INLINE_EMOJI_CHARS) + ")"
     for tok in tokens:
         if not isinstance(tok, dict):
             continue
@@ -318,11 +315,11 @@ def _expand_header_tokens(tokens: list) -> list[dict]:
             continue
         txt = _smart_title_case(str(tok.get("text", "")))
         col = tok.get("color", "WHITE")
-        parts = re.split(pattern, txt)
+        parts = _INLINE_EMOJI_RE.split(txt)
         for part in parts:
             if not part:
                 continue
-            if part in _INLINE_EMOJI_CHARS:
+            if _INLINE_EMOJI_RE.fullmatch(part):
                 expanded.append({"type": "emoji", "text": part})
             else:
                 expanded.append({"type": "text", "text": part, "color": col})
@@ -377,11 +374,14 @@ def build_static_header(
                 else:
                     cname = str(token.get("color", "WHITE")).upper()
                     if cname == "WHITE":
-                        color = th["text_rgb"]
+                        color = WHITE
                     elif cname == "YELLOW":
-                        color = th["accent_rgb"]
+                        color = YELLOW
                     else:
                         color = parse_color(token.get("color", "WHITE"))
+                        from .templates import _wcag_on_black
+                        if _wcag_on_black(color) < 5.5:
+                            color = YELLOW
                     bbox = draw.textbbox((0, 0), text, font=font)
                     tw = bbox[2] - bbox[0]
                     rendered_parts.append(("TEXT", (text, color), tw))
@@ -488,7 +488,7 @@ def _render_caption_group(
     safe_max_w = int(round(810 * scale))
     safe_right_bound = int(round(895 * scale))
     min_x = int(round(54 * scale))
-    max_y = int(round(1480 * scale))
+    max_y = int(round(1495 * scale))
     stroke_w = max(3, int(round(5 * scale)))
 
     font_cache = getattr(_FONT_TLS, "fonts", None)
@@ -638,7 +638,7 @@ def load_scene_images(
     def _load_one(fname: str) -> tuple[str, Image.Image]:
         p = scenes_dir / fname
         with Image.open(p) as raw_im:
-            im = raw_im.convert("RGB")
+            im, _ = trim_uniform_outer_border(raw_im.convert("RGB"))
         if clean_corner_badge and not is_watermark_cleaned(scenes_dir, p):
             im, _ = clean_ai_corner_badge(im)
         iw, ih = im.size
@@ -1445,11 +1445,11 @@ def build_video(
     header_kicker = cfg.get("header_kicker")
 
     is_4x5 = th["frame_mode"] == "panel_4x5"
-    panel_w = _even(1040 * scale)
-    panel_x = (width - panel_w) // 2
-    panel_h = _even(1180 * scale) if is_4x5 else panel_w
-    panel_y = int(round((260 if is_4x5 else 368) * scale))
-    caption_y = int(round((1458 if is_4x5 else 1446) * scale))
+    panel_w = width
+    panel_x = 0
+    panel_h = _even(int(round(width * (1180.0 / 1080.0)))) if is_4x5 else width
+    panel_y = int(round((240 if is_4x5 else 345) * scale))
+    caption_y = int(round((1478 if is_4x5 else 1472) * scale))
     motion_mode = str(cfg.get("motion_mode", "still")).strip().lower()
     if motion_mode not in ("still", "subtle_drift"):
         motion_mode = "still"
@@ -1491,7 +1491,7 @@ def build_video(
         b_px = max(1, int(round(int(th.get("border_px") or 0) * scale))) if (th.get("border_px") or 0) > 0 else 0
         b_rgb = th.get("border_rgb")
         wm_pad_x = int(round(24 * scale))
-        wm_y_off = int(round(72 * scale))
+        wm_y_off = int(round(108 * scale))
         wm_stroke = max(2, int(round(3 * scale)))
         if watermark or b_px > 0:
             for fname, sq in scene_cache.items():
@@ -1512,7 +1512,7 @@ def build_video(
             kicker_font_path=sub_font_path,
             width=width,
         )
-        base_tpl = Image.new("RGB", (width, height), th["bg_rgb"])
+        base_tpl = Image.new("RGB", (width, height), BLACK)
         base_tpl.paste(header_img, (0, 0))
         chunks = build_word_chunks(phrases)
 

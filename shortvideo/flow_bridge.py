@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 from PIL import Image
 
-from .qa import audit_visual_assets
+from .qa import audit_visual_assets, trim_uniform_outer_border
 from .templates import MASTER_STYLE_LOCK, STRICT_2D_NEGATIVE, STRICT_2D_PREFIX
 from .watermark import mark_watermark_cleaned, remove_corner_watermark
 
@@ -378,24 +378,19 @@ def sync_flow_media(
         out_name = f"scene_{out_num:03d}.png"
         out_path = dst_dir / out_name
         with Image.open(src) as im:
-            w, h = im.size
+            rgb_im, _ = trim_uniform_outer_border(im.convert("RGB"))
+            w, h = rgb_im.size
             if w < min_dim or h < min_dim:
                 local_warnings.append(f"{src.name} has small dimensions ({w}x{h})")
             if w != h:
                 local_warnings.append(f"{src.name} is non-square ({w}x{h}); renderer will center-crop 1:1")
             if clean_corner_badge:
-                cleaned_im, did_clean = clean_ai_corner_badge(im)
+                cleaned_im, did_clean = clean_ai_corner_badge(rgb_im)
                 if did_clean:
                     did_badge = 1
-                    cleaned_im.save(out_path, format="PNG", compress_level=3)
-                elif src.suffix.lower() == ".png":
-                    shutil.copy2(src, out_path)
-                else:
-                    im.convert("RGB").save(out_path, format="PNG", compress_level=3)
-            elif src.suffix.lower() == ".png":
-                shutil.copy2(src, out_path)
+                cleaned_im.save(out_path, format="PNG", compress_level=3)
             else:
-                im.convert("RGB").save(out_path, format="PNG", compress_level=3)
+                rgb_im.save(out_path, format="PNG", compress_level=3)
         return {"source": src.name, "target": out_name, "size": f"{w}x{h}"}, local_warnings, did_badge
 
     numbered_items = [(int(start_index) + i, src) for i, src in enumerate(candidates)]

@@ -8,12 +8,12 @@ MASTER_STYLE_LOCK = (
     "NEVER DSLR photo, NEVER 3D CGI render, NEVER live-action human skin/textures. "
     "Bold uniform black ink outlines, cozy flat cel-shading, consistent topic color palette, "
     "minimalist 2D cartoon characters with clean inked features, NO embedded text, NO watermarks, "
-    "NO corner logos, 1:1 full-bleed square aspect ratio (strictly NO multi-panel grids, "
-    "NO turnaround character sheets, NO white margins or borders)."
+    "NO corner logos, 1:1 edge-to-edge full-bleed square artwork filling 100% of the canvas (strictly NO multi-panel grids, "
+    "NO turnaround character sheets, NO white margins, NO black comic frames or borders)."
 )
 
-STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading"
-STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO real-life photography"
+STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading, edge-to-edge full-bleed 1:1"
+STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO white borders, NO outer frames"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_FILE = REPO_ROOT / "RULES.md"
@@ -83,6 +83,47 @@ DIRECTOR_MODES = [
 
 CHANNEL_NAME = "SochWhatIf"
 DEFAULT_WATERMARK = "@SochWhatIf"
+DEFAULT_HIGHLIGHT_HEX = "#FFD400"
+
+# Subject primary color palette (every color checked against pure #000000 black background)
+_TOPIC_COLOR_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("ped", "tree", "trees", "jungle", "forest", "plant", "plants", "leaf", "leaves", "amazon", "bamboo", "green", "hariyali", "paudhe", "prakriti", "nature", "grass", "crop", "kheti"), "#22C55E"),
+    (("pani", "water", "ocean", "sea", "samundar", "samudra", "river", "nadi", "ganga", "rain", "barish", "flood", "baadh", "tsunami", "glacier", "ice", "barf", "aasmaan", "sky", "blue", "neela", "upi", "digital", "internet", "wifi", "tech", "ai", "robot", "computer", "chip", "mobile", "phone", "smartphone", "app", "data", "battery"), "#38BDF8"),
+    (("oxygen", "o2", "hawa", "air", "breath", "saans", "atmosphere", "gas", "nitrogen", "co2", "himalaya"), "#22D3EE"),
+    (("aag", "fire", "volcano", "jwalamukhi", "lava", "heat", "garmi", "mars", "mangal", "blood", "khoon", "dil", "heart", "danger", "khatra", "bomb", "war", "nuclear", "explosion", "tamatar"), "#FF5A5F"),
+    (("space", "antariksh", "universe", "brahmand", "galaxy", "nebula", "cosmos", "alien", "gravity", "time", "samay"), "#C084FC"),
+    (("sona", "gold", "suraj", "sun", "dhoop", "bijli", "electricity", "lightning", "power", "paisa", "money", "rupaye", "rupee", "cash", "crore", "arab", "rich", "ameer", "billion", "bank", "note", "coin", "sikka", "petrol", "fuel", "honey", "shahad", "cheese", "lemon"), "#FFD400"),
+)
+
+
+def _wcag_on_black(rgb: tuple[int, int, int]) -> float:
+    def _lin(c: int) -> float:
+        x = max(0.0, min(1.0, c / 255.0))
+        return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb
+    lum = 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+    return (lum + 0.05) / 0.05
+
+
+def resolve_topic_highlight_color(topic_or_headline: str, min_contrast: float = 6.0) -> str:
+    """Pick vivid subject-appropriate highlight hex color safe on #000000 black, defaulting to Yellow (#FFD400)."""
+    text = str(topic_or_headline or "").lower()
+    if not text:
+        return DEFAULT_HIGHLIGHT_HEX
+    toks = set(re.findall(r"[a-z0-9]+", text))
+    # Never return dark/black for dark subjects (coal, shadow, night, black hole, oil, darkness) -> crisp Gold/Yellow instead
+    dark_subjects = {"black", "kala", "kaala", "andhera", "dark", "darkness", "night", "raat", "coal", "koyla", "shadow", "parchai", "hole"}
+    if toks & dark_subjects and not (toks & {"ped", "tree", "trees", "forest", "water", "pani", "ocean", "fire", "aag"}):
+        return DEFAULT_HIGHLIGHT_HEX
+
+    chosen = DEFAULT_HIGHLIGHT_HEX
+    for keywords, hex_col in _TOPIC_COLOR_RULES:
+        if any(k in toks or (len(k) >= 4 and k in text) for k in keywords):
+            chosen = hex_col
+            break
+
+    rgb = tuple(int(chosen[i : i + 2], 16) for i in (1, 3, 5))
+    return chosen if _wcag_on_black(rgb) >= min_contrast else DEFAULT_HIGHLIGHT_HEX
 
 NICHE_LOCK = {
     "channel_name": CHANNEL_NAME,
@@ -309,7 +350,7 @@ PLAYBOOK = {
     "master_style_lock": MASTER_STYLE_LOCK,
     "continuity_prompt_suffix": CONTINUITY_PROMPT_SUFFIX,
     "owner_rules_file": str(RULES_FILE),
-    "supported_emojis": ["⚡", "💀", "🔥", "💡", "⚠️", "👊", "🧠", "✅", "❌"],
+    "supported_emojis": "All Google Noto Color Emojis (512px official Noto PNGs + NotoColorEmoji fallback, bundled + auto-cached)",
 }
 
 
@@ -874,10 +915,11 @@ def build_project_scaffold(
                 sc_obj["trigger_time"] = s["trigger_time"]
             scenes.append(sc_obj)
 
+    hl_hex = resolve_topic_highlight_color(topic or f"{line1_text} {line2_text}")
     cfg = {
         "title_lines": [
             [{"text": _smart_title_case(line1_text), "color": "WHITE"}],
-            [{"text": _smart_title_case(line2_text), "color": "YELLOW"}],
+            [{"text": _smart_title_case(line2_text), "color": hl_hex}],
         ],
         "watermark": watermark,
         "layout_theme": varied["layout_theme"],

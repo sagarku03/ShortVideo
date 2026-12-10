@@ -116,10 +116,17 @@ def check_scroll_stop(
         im = raw.convert("RGB")
         sal = _compute_saliency_metrics(im)
 
-    # WCAG Header Readability Check across Line 1 (text_rgb) & Line 2 (accent_rgb)
-    hdr_bg = tuple(th["bg_rgb"])
+    # WCAG Header Readability Check across Line 1 (text_rgb) & Line 2 highlight color on #000000 black
+    hdr_bg = (0, 0, 0)
     c1 = wcag_contrast_ratio(tuple(th["text_rgb"]), hdr_bg)
-    c2 = wcag_contrast_ratio(tuple(th["accent_rgb"]), hdr_bg)
+    line2_rgb = tuple(th["accent_rgb"])
+    if config_path and Path(config_path).exists():
+        raw_tl = json.loads(Path(config_path).read_text(encoding="utf-8")).get("title_lines") or []
+        if len(raw_tl) >= 2 and isinstance(raw_tl[1], list) and raw_tl[1]:
+            c_str = str(raw_tl[1][0].get("color", "")).strip()
+            if c_str.startswith("#") and len(c_str) == 7:
+                line2_rgb = tuple(int(c_str[i : i + 2], 16) for i in (1, 3, 5))
+    c2 = wcag_contrast_ratio(line2_rgb, hdr_bg)
     min_wcag = min(c1, c2)
 
     # Feed Dark/Light background separation check (canvas outer background vs YT #0F0F0F & IG Light #FFFFFF)
@@ -185,9 +192,6 @@ def check_scroll_stop(
     else:
         score += 2
         fixes.append(f"Header text too long ({word_count} words) for SAFE_TEXT_MAX_W={SAFE_TEXT_MAX_W}px quick glance; trim to 2 crisp lines.")
-
-    if sal["dark_feed_border_diff"] < 14.0 and not th.get("border_px"):
-        fixes.append("Scene 1 edges blend into Dark Mode UI without a panel border; keep theme border_px >= 4.")
 
     final_score = max(0, min(100, round(score)))
     grade = "A" if final_score >= 85 else ("B" if final_score >= 72 else ("C" if final_score >= 58 else "D"))

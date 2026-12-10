@@ -125,8 +125,8 @@ TOOLS = [
             "properties": {
                 "audio_path": {"type": "string", "description": "Path to voiceover audio file."},
                 "scenes_dir": {"type": "string", "description": "Directory containing sequential 1:1 scene images."},
-                "line1_text": {"type": "string", "description": "Header line 1 text."},
-                "line2_text": {"type": "string", "description": "Header line 2 text."},
+                "line1_text": {"type": "string", "description": "Header line 1 text in crisp Hinglish Title Case (primary color White)."},
+                "line2_text": {"type": "string", "description": "Header line 2 text in crisp Hinglish Title Case (highlighted with topic subject color, default Yellow)."},
                 "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge (default @SochWhatIf)."},
                 "target_frame_sec": {"type": "number", "description": "Target seconds per frame (1.2-2.5 medium comprehension pacing, default 1.65)."},
                 "plan_path": {"type": "string", "description": "Optional continuity_plan.json path to lock exact synced scene cuts and aligned_phrases."},
@@ -736,8 +736,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
             if not args.get("narrative_mode") or args.get("narrative_mode") == "auto":
                 scaf_common["narrative_mode"] = plan_obj.get("narrative_mode", "auto")
             cfg = build_project_scaffold(
-                args.get("line1_text", "Hook Line One"),
-                args.get("line2_text", "Hook Line Two"),
+                args.get("line1_text", "Agar Aisa Hua"),
+                args.get("line2_text", "Toh Kya Hoga?!"),
                 args["audio_path"],
                 args["scenes_dir"],
                 ana["speech_segments"],
@@ -758,8 +758,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 ]
         else:
             cfg = build_project_scaffold(
-                args.get("line1_text", "Hook Line One"),
-                args.get("line2_text", "Hook Line Two"),
+                args.get("line1_text", "Agar Aisa Hua"),
+                args.get("line2_text", "Toh Kya Hoga?!"),
                 args["audio_path"],
                 args["scenes_dir"],
                 ana["speech_segments"],
