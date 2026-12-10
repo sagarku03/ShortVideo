@@ -2,14 +2,35 @@
 and Iterative Self-Correction Loop (FActScore + CoVe + CRITIC) for @SochWhatIf Scripts.
 """
 
+import functools
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from .growth import _extract_tokens, score_script
-from .research import deep_research_topic, verify_claims_against_sources
+from .research import deep_research_topic, validate_public_url, verify_claims_against_sources
+
+
+def with_retry(max_retries: int = 2, base_delay: float = 0.8):
+    """Exponential backoff retry decorator for transient network lookups."""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exc = None
+            for attempt in range(max_retries + 1):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt < max_retries:
+                        time.sleep(base_delay * (2 ** attempt))
+            if last_exc is not None:
+                raise last_exc
+        return wrapper
+    return decorator
 
 _HTTP_HEADERS = {"User-Agent": "SochWhatIfFactCheck/2.0 (+https://github.com/sagarku03/ShortVideo)"}
 
@@ -85,11 +106,17 @@ _STOP_CAP_WORDS = {
 }
 
 
-def _fetch_json(url: str, timeout: float = 4.0) -> dict | None:
+@with_retry(max_retries=2, base_delay=0.6)
+def _fetch_json_strict(url: str, timeout: float = 4.0) -> dict:
+    validate_public_url(url)
     req = urllib.request.Request(url, headers=_HTTP_HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _fetch_json(url: str, timeout: float = 4.0) -> dict | None:
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
+        return _fetch_json_strict(url, timeout=timeout)
     except Exception:
         return None
 
@@ -293,7 +320,13 @@ def audit_script_loop(
         )
 
     # 3. Claim-by-Claim Multi-Source Consensus, Contradiction & Freshness Verification
-    claim_verification = {"contradictions": [], "unverified_numeric_claims": [], "stale_claim_warnings": [], "verified_claims_count": 0}
+    claim_verification = {
+        "contradictions": [],
+        "unverified_numeric_claims": [],
+        "stale_claim_warnings": [],
+        "verified_claims_count": 0,
+        "claim_verdicts": [],
+    }
     if include_web_research and dossier:
         claim_verification = verify_claims_against_sources(claims, dossier, topic=topic)
         for con in claim_verification["contradictions"]:
@@ -302,6 +335,15 @@ def audit_script_loop(
         for unv in claim_verification["unverified_numeric_claims"]:
             fact_score -= 16
             blocking_issues.append(f"UNVERIFIED_CLAIM: {unv['message']}")
+        # Enforce strict no-source-no-confirm rule on misleading/false verdicts
+        for cv in claim_verification.get("claim_verdicts", []):
+            if cv.get("verdict") in {"false", "misleading"} and not any(
+                str(cv.get("sentence_index")) in str(b) for b in blocking_issues
+            ):
+                fact_score -= 12
+                blocking_issues.append(
+                    f"CLAIM_VERDICT_{cv['verdict'].upper()}: Sentence {cv['sentence_index']} failed evidence audit ('{cv['claim'][:90]}')."
+                )
         for sw in claim_verification["stale_claim_warnings"]:
             warnings.append(sw)
         for dw in dossier.get("stale_warnings") or []:
@@ -384,8 +426,10 @@ def audit_script_loop(
         "sources_checked_count": verified_count,
         "min_sources_required": min_sources if include_web_research else 0,
         "unique_domains_count": (dossier or {}).get("unique_domains_count", 0),
+        "independent_origins_count": (dossier or {}).get("independent_origins_count", 0),
         "full_text_sources_read": (dossier or {}).get("full_text_sources_read", 0),
         "research_date": (dossier or {}).get("research_date"),
+        "as_of_utc": (dossier or {}).get("as_of_utc"),
         "freshness_breakdown": (dossier or {}).get("freshness_breakdown", {}),
         "consensus_facts": (dossier or {}).get("consensus_facts", [])[:12],
         "claim_verification": claim_verification,

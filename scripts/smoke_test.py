@@ -1135,7 +1135,82 @@ def main():
         assert fin_res["status"] == "RENDERED_READY", fin_res
         assert (auto_ep / "scenes" / ".wm_cleaned.json").exists()
         assert Path(fin_res["render"]["output_path"]).exists()
+        assert fin_res["render"]["render_verification"]["verified"], fin_res["render"]["render_verification"]
+        assert "stage_progress" in fin_res["state"]
         print(f"[PASS] Strict RULES.md 2D guard & fast prep/finish autopilot verified ({n_auto} scenes, {fin_res['render']['render_sec']}s)")
+
+        # Verify SSRF protection, syndication dedupe, BM25, 5-tier verdicts, trend parsing, pHash/wHash, clause split & FFmpeg preflight
+        from shortvideo.audio import build_speech_gap_duck_filter, split_script_into_phrases
+        from shortvideo.research import _bm25_score_docs, _wire_story_signature, validate_public_url, verify_claims_against_sources
+        from shortvideo.renderer import ffmpeg_preflight_info, resolve_render_output_path
+        from shortvideo.topics import _parse_traffic_min
+        from shortvideo.visual_continuity import compute_phash, compute_whash
+
+        for bad_url in (
+            "file:///etc/passwd",
+            "http://127.0.0.1:8080/admin",
+            "http://0177.0.0.1/",
+            "http://192.168.1.10/secret",
+            "https://10.0.0.1.nip.io/x",
+            "https://user:pass@example.com/",
+        ):
+            try:
+                validate_public_url(bad_url)
+                raise AssertionError(f"Expected SSRF rejection for {bad_url}")
+            except ValueError:
+                pass
+        assert validate_public_url("https://en.wikipedia.org/wiki/Moon").startswith("https://")
+
+        sig1 = _wire_story_signature("RBI keeps repo rate steady at 6.5% - Reuters")
+        sig2 = _wire_story_signature("RBI keeps repo rate steady at 6.5% | PTI")
+        assert sig1 and sig1 == sig2, (sig1, sig2)
+
+        ranked_bm25 = _bm25_score_docs(
+            {"upi", "india"},
+            [
+                {"title": "Cooking pasta", "text": "boil water for pasta", "authority_tier": "TIER_3_GENERAL"},
+                {"title": "NPCI UPI India", "text": "UPI digital payments in India grew rapidly", "authority_tier": "TIER_1_PRIMARY"},
+            ],
+        )
+        assert "UPI" in ranked_bm25[0][1]["title"], ranked_bm25
+
+        verdict_res = verify_claims_against_sources(
+            [{"sentence_index": 1, "claim": "2024 mein UPI launch hua aur 99% log sirf cash use karte hai.", "years": ["2024"], "entities": ["UPI"]}],
+            {"sources": [], "_evidence_texts": [{"domain": "npci.org.in", "origin_cluster_id": "dom:npci", "authority_tier": "TIER_1_PRIMARY", "title": "UPI history", "text": "NPCI launched UPI in 2016 in India."}]},
+            topic="UPI",
+        )
+        assert verdict_res["claim_verdicts"][0]["verdict"] == "false", verdict_res
+
+        assert _parse_traffic_min("50K+") == 50000 and _parse_traffic_min("5M+") == 5000000
+        from PIL import ImageFilter as _IFilt
+        qa_sharp = inspect_scene_image(auto_ep / "scenes" / "scene_001.png", min_dim=128, require_2d=False)
+        assert "quality_metrics" in qa_sharp and qa_sharp["quality_metrics"]["blurriness"] > 5.0, qa_sharp
+        blur_png = tmp / "blurry_test.png"
+        Image.open(auto_ep / "scenes" / "scene_001.png").filter(_IFilt.GaussianBlur(radius=14)).save(blur_png)
+        qa_blur = inspect_scene_image(blur_png, min_dim=128, require_2d=False)
+        assert qa_blur["quality_metrics"]["blurriness"] < qa_sharp["quality_metrics"]["blurriness"], (qa_blur, qa_sharp)
+
+        im_a = Image.new("RGB", (128, 128), (50, 90, 140))
+        assert compute_phash(im_a) == compute_phash(im_a) and compute_whash(im_a) == compute_whash(im_a)
+
+        clauses = split_script_into_phrases(
+            "Aaj duniya mein sab kuch tez chal raha hai kyunki internet har ghar pahunch chuka hai aur log roz online payments karte hain.",
+            max_clause_words=10,
+        )
+        assert len(clauses) >= 2 and all(len(c.split()) <= 14 for c in clauses), clauses
+        assert "between(t," in build_speech_gap_duck_filter([{"start": 0.5, "end": 2.0}])
+        preflight = ffmpeg_preflight_info()
+        assert preflight["ffmpeg_path"] and preflight["ffprobe_path"] and preflight["filters"]["sidechaincompress"], preflight
+
+        ex_mp4 = Path(fin_res["render"]["output_path"])
+        auto_inc = resolve_render_output_path(auto_ep / "project.json", output_path=ex_mp4, overwrite_policy="auto_increment")
+        assert auto_inc != ex_mp4 and "_v2" in auto_inc.name, auto_inc
+        try:
+            resolve_render_output_path(auto_ep / "project.json", output_path=ex_mp4, overwrite_policy="fail_if_exists")
+            raise AssertionError("Expected FileExistsError for fail_if_exists")
+        except FileExistsError:
+            pass
+        print("[PASS] All 15-repo security, research, QA, hashing, clause-split, ducking & FFmpeg verify checks passed")
 
 
 if __name__ == "__main__":

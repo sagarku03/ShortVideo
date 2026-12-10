@@ -1,14 +1,41 @@
 """Expressive Cartesia AI TTS voiceover generator with native SSE word-level millisecond timestamps."""
 
 import base64
+import functools
 import json
 import os
 import struct
+import time
+import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
 
 from .audio import align_words_in_phrases, split_script_into_phrases
+
+
+def _tts_retry(max_retries: int = 2, base_delay: float = 1.2):
+    """Retry transient 429/5xx/network failures without retrying 4xx client/auth errors."""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exc = None
+            for attempt in range(max_retries + 1):
+                try:
+                    return func(*args, **kwargs)
+                except urllib.error.HTTPError as exc:
+                    last_exc = exc
+                    if exc.code not in {408, 425, 429, 500, 502, 503, 504} or attempt >= max_retries:
+                        raise
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt >= max_retries:
+                        raise
+                time.sleep(base_delay * (2 ** attempt))
+            if last_exc is not None:
+                raise last_exc
+        return wrapper
+    return decorator
 
 CARTESIA_BYTES_ENDPOINT = "https://api.cartesia.ai/tts/bytes"
 CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
@@ -344,6 +371,7 @@ def _build_cartesia_payload(
     return payload
 
 
+@_tts_retry(max_retries=2, base_delay=1.2)
 def _synthesize_phrase_sse(
     transcript: str,
     token: str,
@@ -373,6 +401,7 @@ def _synthesize_phrase_sse(
     return parse_cartesia_sse_events(raw_text.splitlines())
 
 
+@_tts_retry(max_retries=2, base_delay=1.2)
 def _synthesize_phrase_bytes(
     transcript: str,
     token: str,
@@ -513,8 +542,12 @@ def synthesize_gemini_tts_wav(
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read().decode("utf-8", "replace"))
+    @_tts_retry(max_retries=2, base_delay=1.5)
+    def _post_gemini_tts() -> dict:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+
+    data = _post_gemini_tts()
     wav_bytes = _extract_interaction_binary(data, "audio")
     out_resolved = out_wav.resolve()
     out_resolved.parent.mkdir(parents=True, exist_ok=True)

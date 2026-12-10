@@ -2,12 +2,107 @@
 
 import json
 import math
+import os
 import re
 import struct
 import subprocess
 import tempfile
 import wave
 from pathlib import Path
+
+_HINGLISH_CLAUSE_SPLIT_RE = re.compile(
+    r"\s+(?=(?:kyunki|lekin|magar|par|aur|toh|jab|tab|agar|taaki|isliye|jisse|phir|क्योंकि|लेकिन|मगर|और|तो|अगर|ताकि|इसलिए)\b)",
+    re.I,
+)
+_DANGLING_TAIL_CONNECTORS = {
+    "ka", "ki", "ke", "ko", "mein", "me", "se", "par", "aur", "ya", "ek", "woh", "ye", "yeh",
+    "is", "us", "kyunki", "lekin", "magar", "toh", "agar", "jab", "the", "a", "an", "in", "of", "to",
+}
+
+
+def _detect_speech_onnx(audio_path: str, duration: float) -> list[dict] | None:
+    """Run optional local ONNX voice-activity detector if user configured SHORTVIDEO_VAD_ONNX locally (no auto-download)."""
+    env_model = os.environ.get("SHORTVIDEO_VAD_ONNX", "").strip()
+    default_model = Path.home() / ".config" / "shortvideo" / "models" / "vad.onnx"
+    model_path = Path(env_model).expanduser() if env_model else default_model
+    if not model_path.is_file():
+        return None
+    try:
+        import numpy as np
+        import onnxruntime as ort
+    except ImportError:
+        return None
+    tmp_pcm = Path(tempfile.gettempdir()) / f"sv_vad_{os.getpid()}.wav"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", audio_path, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(tmp_pcm)],
+            capture_output=True,
+            check=True,
+        )
+        with wave.open(str(tmp_pcm), "rb") as wf:
+            raw = wf.readframes(wf.getnframes())
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        if samples.size < 512:
+            return None
+        sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+        in_names = {inp.name for inp in sess.get_inputs()}
+        if not {"input", "sr"}.issubset(in_names):
+            return None
+        win = 512
+        state = np.zeros((2, 1, 128), dtype=np.float32)
+        sr_arr = np.array([16000], dtype=np.int64)
+        context = np.zeros((1, 64), dtype=np.float32)
+        probs: list[float] = []
+        for start in range(0, len(samples) - win + 1, win):
+            chunk = samples[start : start + win].reshape(1, win)
+            inp = np.concatenate([context, chunk], axis=1)
+            feed = {"input": inp, "state": state, "sr": sr_arr}
+            out, state = sess.run(None, feed)
+            probs.append(float(out[0][0]))
+            context = chunk[:, -64:]
+        if not probs:
+            return None
+        step_sec = win / 16000.0
+        segs: list[dict] = []
+        in_speech = False
+        seg_start = 0.0
+        for i, p in enumerate(probs):
+            t = i * step_sec
+            if not in_speech and p >= 0.48:
+                in_speech = True
+                seg_start = t
+            elif in_speech and p < 0.30:
+                if t - seg_start >= 0.10:
+                    segs.append({"start": round(seg_start, 3), "end": round(min(duration, t), 3)})
+                in_speech = False
+        if in_speech and duration - seg_start >= 0.10:
+            segs.append({"start": round(seg_start, 3), "end": round(duration, 3)})
+        return segs or None
+    except Exception:
+        return None
+    finally:
+        tmp_pcm.unlink(missing_ok=True)
+
+
+def build_speech_gap_duck_filter(
+    speech_segments: list[dict],
+    buffer_sec: float = 0.25,
+    vol_speech: float = 0.14,
+    vol_gap: float = 0.28,
+) -> str:
+    """Build an FFmpeg volume filter expression ducking BGM under speech and lifting slightly in narration pauses."""
+    if not speech_segments:
+        return f"volume={vol_gap:.3f}"
+    conditions = []
+    for seg in speech_segments:
+        s = max(0.0, float(seg["start"]) - buffer_sec)
+        e = float(seg["end"]) + buffer_sec
+        conditions.append(f"between(t,{s:.2f},{e:.2f})")
+    if len(conditions) > 48:
+        # Compact long expression chains so FFmpeg filter parser stays fast
+        return f"volume={vol_speech:.3f}"
+    expr = "+".join(conditions)
+    return f"volume='if({expr},{vol_speech:.3f},{vol_gap:.3f})':eval=frame"
 
 
 def get_duration(audio_path: str | Path) -> float:
@@ -36,6 +131,24 @@ def detect_speech_segments(
     """Extract duration, silence intervals, and spoken phrase windows from an audio file."""
     path_str = str(audio_path)
     duration = get_duration(path_str)
+    onnx_speech = _detect_speech_onnx(path_str, duration)
+    if onnx_speech:
+        silences = []
+        cursor = 0.0
+        for seg in onnx_speech:
+            if seg["start"] - cursor >= min_silence:
+                silences.append((cursor, seg["start"]))
+            cursor = max(cursor, seg["end"])
+        if duration - cursor >= min_silence:
+            silences.append((cursor, duration))
+        return {
+            "audio_path": path_str,
+            "duration": duration,
+            "detector": "onnx_vad",
+            "silences": [{"start": round(a, 3), "end": round(b, 3)} for a, b in silences],
+            "speech_segments": onnx_speech,
+        }
+
     proc = subprocess.run(
         [
             "ffmpeg",
@@ -219,17 +332,39 @@ def _phrase_spoken_weight(text: str) -> float:
     return max(2.5, sum(_word_spoken_weight(w) for w in words))
 
 
-def split_script_into_phrases(script_text: str) -> list[str]:
-    """Split raw narration script into ordered spoken clauses/sentences for audio alignment."""
+def split_script_into_phrases(script_text: str, max_clause_words: int = 12) -> list[str]:
+    """Split narration script into meaning-aware spoken Hinglish/Hindi clauses without dangling connectors."""
     lines = [ln.strip() for ln in script_text.strip().splitlines() if ln.strip()]
-    out = []
+    out: list[str] = []
     for ln in lines:
         parts = re.split(r"(?<=[.?!।])\s+", ln)
         for p in parts:
             p = p.strip()
-            if p:
+            if not p:
+                continue
+            words = p.split()
+            if len(words) <= max_clause_words:
                 out.append(p)
-    return out
+                continue
+            # Prefer natural punctuation pauses (, ; —) or Hinglish conjunction boundaries
+            comma_chunks = [c.strip() for c in re.split(r"(?<=[,;—–])\s+", p) if c.strip()]
+            for chunk in comma_chunks:
+                if len(chunk.split()) <= max_clause_words:
+                    out.append(chunk)
+                    continue
+                sub_chunks = [s.strip() for s in _HINGLISH_CLAUSE_SPLIT_RE.split(chunk) if s.strip()]
+                for sub in sub_chunks:
+                    sub_words = sub.split()
+                    if len(sub_words) <= max_clause_words:
+                        out.append(sub)
+                    else:
+                        # If still long, split gently near middle avoiding dangling trailing prepositions
+                        mid = len(sub_words) // 2
+                        if sub_words[mid - 1].lower().strip(",.?!") in _DANGLING_TAIL_CONNECTORS and mid > 3:
+                            mid -= 1
+                        out.append(" ".join(sub_words[:mid]))
+                        out.append(" ".join(sub_words[mid:]))
+    return [item for item in out if item]
 
 
 def _parse_srt_ts(ts_str: str) -> float:

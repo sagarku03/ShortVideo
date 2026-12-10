@@ -1,10 +1,44 @@
-"""Pre-render AI visual quality guard: detects corrupt/blank frames, extreme exposures, and accidental 2x2 grids."""
+"""Pre-render visual quality guard: detects corrupt/blank, blurry, under/overexposed, low-entropy, 2x2 grid, and non-2D frames."""
 
 import concurrent.futures
+import math
 import os
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter, ImageStat
+
+
+def _measure_image_properties(im: Image.Image, max_blur_dim: int = 512) -> dict:
+    """Measure edge sharpness, perceived brightness percentiles, and Shannon entropy using Pillow + NumPy."""
+    ratio = max(im.width, im.height) / float(max_blur_dim)
+    if ratio > 1.0:
+        resized = im.resize(
+            (max(1, int(im.width // ratio)), max(1, int(im.height // ratio))),
+            Image.Resampling.BILINEAR,
+        )
+    else:
+        resized = im
+    gray = resized.convert("L")
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    edge_var = float(ImageStat.Stat(edges).var[0])
+    blurriness = round(math.sqrt(max(0.0, edge_var)), 2)
+    gray_hist_std = round(float(np.std(gray.histogram())), 2)
+
+    arr = np.asarray(resized, dtype=np.float32)
+    perceived = np.sqrt(
+        0.241 * (arr[:, :, 0] ** 2) + 0.691 * (arr[:, :, 1] ** 2) + 0.068 * (arr[:, :, 2] ** 2)
+    ) / 255.0
+    p5, p50, p99 = [round(float(x), 4) for x in np.percentile(perceived, [5, 50, 99])]
+    entropy = round(float(resized.entropy()), 3)
+    return {
+        "blurriness": blurriness,
+        "gray_hist_std": gray_hist_std,
+        "brightness_p5": p5,
+        "brightness_p50": p50,
+        "brightness_p99": p99,
+        "brightness_avg": round(float(np.mean(perceived)), 4),
+        "entropy": entropy,
+    }
 
 
 def _assess_2d_comic_style(im: Image.Image) -> dict:
@@ -172,6 +206,29 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = T
                 f"Possible multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 1:1 scene)."
             )
 
+    props = _measure_image_properties(im)
+    if std_lum >= 7.5:
+        if props["blurriness"] < 6.0 and props["gray_hist_std"] > 50.0:
+            issues.append(
+                f"Severely blurry/unfocused frame on '{p.name}' (blurriness={props['blurriness']}). Regenerate sharp 2D comic art."
+            )
+        elif props["blurriness"] < 11.5:
+            warnings.append(
+                f"Low edge sharpness on '{p.name}' (blurriness={props['blurriness']})."
+            )
+        if props["brightness_p99"] < 0.24:
+            warnings.append(
+                f"Underexposed/too dark frame on '{p.name}' (p99_brightness={props['brightness_p99']})."
+            )
+        elif props["brightness_p5"] > 0.88:
+            warnings.append(
+                f"Overexposed/washed-out frame on '{p.name}' (p5_brightness={props['brightness_p5']})."
+            )
+        if props["entropy"] < 3.2:
+            warnings.append(
+                f"Low visual information density on '{p.name}' (entropy={props['entropy']})."
+            )
+
     style_metrics = _assess_2d_comic_style(im)
     if require_2d and std_lum >= 7.5 and not style_metrics["style_2d_ok"]:
         issues.append(
@@ -185,6 +242,7 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = T
         "ok": len(issues) == 0,
         "style_2d_ok": style_metrics["style_2d_ok"],
         "style_metrics": style_metrics,
+        "quality_metrics": props,
         "size": [w, h],
         "mean_luma": round(mean_lum, 2),
         "std_luma": round(std_lum, 2),
@@ -223,16 +281,29 @@ def audit_visual_assets(
     errors = []
     warnings = []
     non_2d_files = []
+    blurry_files = []
+    dark_files = []
+    washed_out_files = []
     for rep in reports:
         errors.extend(rep["issues"])
         warnings.extend(rep["warnings"])
         if not rep.get("style_2d_ok", True):
             non_2d_files.append(rep["file"])
+        qm = rep.get("quality_metrics") or {}
+        if qm and qm.get("blurriness", 99.0) < 11.5:
+            blurry_files.append(rep["file"])
+        if qm and qm.get("brightness_p99", 1.0) < 0.24:
+            dark_files.append(rep["file"])
+        if qm and qm.get("brightness_p5", 0.0) > 0.88:
+            washed_out_files.append(rep["file"])
 
     return {
         "passed": len(errors) == 0,
         "checked_count": len(reports),
         "non_2d_files": non_2d_files,
+        "blurry_files": blurry_files,
+        "dark_files": dark_files,
+        "washed_out_files": washed_out_files,
         "errors": errors,
         "warnings": warnings,
         "reports": reports,

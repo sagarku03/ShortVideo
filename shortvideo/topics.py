@@ -27,6 +27,7 @@ from .growth import (
 )
 from .ledger import check_topic_duplicate, generate_canonical_key, load_published_ledger
 from .memory import load_channel_memory
+from .research import _parse_date_any, validate_public_url
 
 _HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagarku03/ShortVideo)"}
 
@@ -634,8 +635,31 @@ EVERGREEN_WHATIF_BANK = [
 ]
 
 
+def _parse_traffic_min(raw: str) -> int:
+    """Parse Google Trends traffic tokens like '50K+', '5M+', or '200,000+' into minimum integer volume."""
+    cleaned = re.sub(r"\s+", "", (raw or "").upper()).rstrip("+")
+    if not cleaned:
+        return 0
+    mult = 1
+    if cleaned.endswith("M"):
+        mult = 1_000_000
+        cleaned = cleaned[:-1]
+    elif cleaned.endswith("K"):
+        mult = 1_000
+        cleaned = cleaned[:-1]
+    try:
+        return int(float(cleaned.replace(",", "")) * mult)
+    except ValueError:
+        digits = re.sub(r"[^0-9]", "", cleaned)
+        return int(digits) if digits else 0
+
+
 def _fetch_url(url: str, timeout: float = 4.0) -> str | None:
-    req = urllib.request.Request(url, headers=_HTTP_HEADERS)
+    try:
+        safe = validate_public_url(url)
+    except ValueError:
+        return None
+    req = urllib.request.Request(safe, headers=_HTTP_HEADERS)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", errors="replace")
@@ -653,19 +677,23 @@ def fetch_google_trends_rss(geo: str = "IN", limit: int = 12, timeout: float = 4
     try:
         root = ET.fromstring(raw)
         ns = {"ht": "https://trends.google.com/trending/rss"}
-        for item in root.findall("./channel/item"):
-            title = (item.findtext("title") or "").strip()
+        for rank, item in enumerate(root.findall("./channel/item"), start=1):
+            title = re.sub(r"\s+", " ", (item.findtext("title") or "")).strip()
             traffic_el = item.find("ht:approx_traffic", ns)
             news_el = item.find("ht:news_item/ht:news_item_title", ns)
+            pub_raw = (item.findtext("pubDate") or "").strip()
+            pub_dt = _parse_date_any(pub_raw) if pub_raw else None
             traffic_raw = (traffic_el.text or "").strip() if traffic_el is not None else ""
-            traffic_num = int(re.sub(r"[^0-9]", "", traffic_raw) or "0")
-            headline = (news_el.text or "").strip() if news_el is not None else ""
+            traffic_num = _parse_traffic_min(traffic_raw)
+            headline = re.sub(r"\s+", " ", (news_el.text or "")).strip() if news_el is not None else ""
             if title:
                 out.append({
                     "source": f"google_trends_{geo.upper()}",
+                    "rank": rank,
                     "query": title,
                     "traffic_raw": traffic_raw,
                     "traffic_num": traffic_num,
+                    "started_at": pub_dt.isoformat() if pub_dt else None,
                     "context": headline,
                 })
             if len(out) >= limit:

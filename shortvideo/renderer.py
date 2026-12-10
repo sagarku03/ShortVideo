@@ -20,7 +20,7 @@ from collections import OrderedDict, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, features as _pil_features
 
-from .audio import get_duration
+from .audio import build_speech_gap_duck_filter, get_duration
 from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
 from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
 from .qa import audit_visual_assets, trim_uniform_outer_border
@@ -71,19 +71,36 @@ def _slugify_output_name(cfg: dict | None, config_path: Path) -> str:
     return slug or "shortvideo"
 
 
-def resolve_render_output_path(config_path: Path, output_path: str | Path | None = None, cfg: dict | None = None) -> Path:
-    """Resolve rendered MP4 path, defaulting relative/omitted paths into Download/ShortVideos/."""
-    if output_path is not None and str(output_path).strip():
-        raw_p = Path(output_path)
-        if raw_p.is_absolute():
-            return raw_p
-        return get_default_output_dir() / raw_p.name
+def resolve_render_output_path(
+    config_path: Path,
+    output_path: str | Path | None = None,
+    cfg: dict | None = None,
+    overwrite_policy: str | None = None,
+) -> Path:
+    """Resolve rendered MP4 path with optional overwrite protection ('overwrite', 'auto_increment', 'fail_if_exists')."""
     if cfg is None and config_path.exists():
         try:
             cfg = json.loads(config_path.read_text(encoding="utf-8"))
         except Exception:
             cfg = {}
-    return get_default_output_dir() / f"{_slugify_output_name(cfg, config_path)}.mp4"
+    policy = str(overwrite_policy or (cfg or {}).get("overwrite_policy") or "overwrite").strip().lower()
+    if output_path is not None and str(output_path).strip():
+        raw_p = Path(output_path)
+        target = raw_p if raw_p.is_absolute() else (get_default_output_dir() / raw_p.name)
+    else:
+        target = get_default_output_dir() / f"{_slugify_output_name(cfg, config_path)}.mp4"
+
+    if policy == "fail_if_exists" and target.exists():
+        raise FileExistsError(f"Output already exists and overwrite_policy='fail_if_exists': {target}")
+    if policy == "auto_increment" and target.exists():
+        stem, suffix = target.stem, target.suffix or ".mp4"
+        idx = 2
+        while True:
+            cand = target.with_name(f"{stem}_v{idx}{suffix}")
+            if not cand.exists():
+                return cand
+            idx += 1
+    return target
 
 
 def resolve_video_profile(
@@ -557,6 +574,119 @@ def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeT
 
 _HW_ENCODER_CANDIDATES = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mediacodec")
 _ENCODER_PROBE_CACHE: dict[str, str] = {}
+_FILTER_PROBE_CACHE: set[str] | None = None
+
+
+def check_ffmpeg_filter(name: str) -> bool:
+    """Return True if an FFmpeg filter is built into the local ffmpeg binary (cached)."""
+    global _FILTER_PROBE_CACHE
+    if _FILTER_PROBE_CACHE is None:
+        try:
+            out = subprocess.check_output(
+                ["ffmpeg", "-hide_banner", "-filters"], text=True, stderr=subprocess.DEVNULL, timeout=8
+            )
+            parsed: set[str] = set()
+            for line in out.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 3 and "->" in parts[2]:
+                    parsed.add(parts[1])
+            _FILTER_PROBE_CACHE = parsed
+        except Exception:
+            _FILTER_PROBE_CACHE = set()
+    return name in _FILTER_PROBE_CACHE
+
+
+def ffmpeg_preflight_info() -> dict:
+    """Summarize cached ffmpeg/ffprobe availability, active H.264 encoder, and key filters."""
+    return {
+        "ffmpeg_path": shutil.which("ffmpeg"),
+        "ffprobe_path": shutil.which("ffprobe"),
+        "h264_encoder": detect_h264_encoder("auto"),
+        "filters": {
+            "sidechaincompress": check_ffmpeg_filter("sidechaincompress"),
+            "loudnorm": check_ffmpeg_filter("loudnorm"),
+            "blackdetect": check_ffmpeg_filter("blackdetect"),
+            "eq": check_ffmpeg_filter("eq"),
+        },
+    }
+
+
+def verify_rendered_video(
+    mp4_path: Path,
+    expected_width: int,
+    expected_height: int,
+    expected_fps: int,
+    expected_duration: float,
+) -> dict:
+    """Run automated post-render ffprobe contract verification on codec, resolution, fps, BT.709, and A/V sync."""
+    p = Path(mp4_path)
+    if not p.exists() or p.stat().st_size <= 0:
+        return {"verified": False, "errors": [f"Missing or empty rendered file: {p}"], "warnings": []}
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    try:
+        raw = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(p)],
+            text=True,
+            timeout=15,
+        )
+        probe = json.loads(raw)
+    except Exception as exc:
+        return {"verified": False, "errors": [f"ffprobe failed on {p.name}: {exc}"], "warnings": []}
+
+    streams = probe.get("streams") or []
+    fmt = probe.get("format") or {}
+    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+
+    if not v_stream:
+        errors.append("No video stream found in output MP4.")
+    else:
+        vw, vh = int(v_stream.get("width", 0)), int(v_stream.get("height", 0))
+        if vw != expected_width or vh != expected_height:
+            errors.append(f"Resolution mismatch: got {vw}x{vh}, expected {expected_width}x{expected_height}.")
+        if v_stream.get("pix_fmt") != "yuv420p":
+            warnings.append(f"Pixel format is {v_stream.get('pix_fmt')} (mobile-safest is yuv420p).")
+        fps_raw = str(v_stream.get("r_frame_rate") or "0/1")
+        try:
+            num, den = fps_raw.split("/")
+            actual_fps = round(float(num) / max(1.0, float(den)), 2)
+        except Exception:
+            actual_fps = 0.0
+        if abs(actual_fps - expected_fps) > 1.5:
+            warnings.append(f"FPS drift: got {actual_fps}, expected {expected_fps}.")
+        if v_stream.get("color_space") and v_stream.get("color_space") != "bt709":
+            warnings.append(f"Color space is {v_stream.get('color_space')}, expected bt709.")
+
+    if not a_stream:
+        errors.append("No audio stream found in output MP4.")
+    else:
+        if int(a_stream.get("channels", 0)) < 1:
+            errors.append("Audio stream has 0 channels.")
+
+    v_dur = float(v_stream.get("duration") or fmt.get("duration") or 0.0) if v_stream else 0.0
+    a_dur = float(a_stream.get("duration") or fmt.get("duration") or 0.0) if a_stream else 0.0
+    av_delta = abs(v_dur - a_dur)
+    if v_dur > 0 and a_dur > 0 and av_delta > 0.85:
+        warnings.append(f"Audio/video duration delta is {av_delta:.2f}s (v={v_dur:.2f}s, a={a_dur:.2f}s).")
+    if expected_duration > 0 and abs(v_dur - expected_duration) > 1.0:
+        warnings.append(f"Rendered video duration {v_dur:.2f}s diverges from target {expected_duration:.2f}s.")
+
+    return {
+        "verified": len(errors) == 0,
+        "size_bytes": p.stat().st_size,
+        "video_codec": (v_stream or {}).get("codec_name"),
+        "audio_codec": (a_stream or {}).get("codec_name"),
+        "resolution": f"{(v_stream or {}).get('width', 0)}x{(v_stream or {}).get('height', 0)}",
+        "pix_fmt": (v_stream or {}).get("pix_fmt"),
+        "color_space": (v_stream or {}).get("color_space"),
+        "video_duration": round(v_dur, 3),
+        "audio_duration": round(a_dur, 3),
+        "av_sync_delta_sec": round(av_delta, 3),
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def detect_h264_encoder(preferred: str = "auto") -> str:
@@ -1567,10 +1697,17 @@ def build_video(
         fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]
 
         if duck_bgm:
-            fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
-            fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed_raw]")
-            fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=15:release=240[bed]")
-            vo_label = "vo_mix"
+            duck_mode = str(cfg.get("duck_mode", "sidechain")).strip().lower()
+            speech_segs = cfg.get("speech_segments") or []
+            if duck_mode == "speech_gap" and speech_segs:
+                duck_expr = build_speech_gap_duck_filter(speech_segs, vol_speech=bgm_vol * 0.55, vol_gap=bgm_vol)
+                fc_parts.append(f"[2:a]{duck_expr},lowpass=f=7200,aresample=48000[bed]")
+                vo_label = "vo_raw"
+            else:
+                fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
+                fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed_raw]")
+                fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=15:release=240[bed]")
+                vo_label = "vo_mix"
         else:
             fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed]")
             vo_label = "vo_raw"
@@ -1627,6 +1764,7 @@ def build_video(
         movies_mirror_path = _mirror_to_android_movies(staged_output, resolved_output, cfg)
 
     scan_info = _scan_media_file(resolved_output)
+    render_verification = verify_rendered_video(resolved_output, width, height, fps, total_frames / fps)
     export_bundle = bool(cfg.get("export_publish_bundle", True))
     srt_path = None
     cover_path = None
@@ -1661,6 +1799,7 @@ def build_video(
         "output_dir": str(resolved_output.parent),
         "movies_mirror_path": str(movies_mirror_path) if movies_mirror_path else None,
         "media_scan": scan_info,
+        "render_verification": render_verification,
         "ledger_recorded": bool(ledger_info.get("recorded")),
         "canonical_key": ledger_info.get("canonical_key"),
         "quality": quality,

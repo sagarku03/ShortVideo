@@ -26,7 +26,7 @@ from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, 
 from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
-from shortvideo.renderer import build_video, validate_project
+from shortvideo.renderer import build_video, ffmpeg_preflight_info, validate_project
 from shortvideo.research import deep_research_topic
 from shortvideo.scroll_stop import check_scroll_stop
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
@@ -821,7 +821,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
         return cfg
 
     if name == "shortvideo_validate_project":
-        return validate_project(Path(args["config_path"]).resolve())
+        res = validate_project(Path(args["config_path"]).resolve())
+        res["ffmpeg_preflight"] = ffmpeg_preflight_info()
+        return res
 
     if name == "shortvideo_render_video":
         return build_video(

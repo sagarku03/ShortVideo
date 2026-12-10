@@ -1,13 +1,26 @@
-"""Visual continuity checker (dHash + 32-bin RGB histograms) and FFmpeg palette harmonizer."""
+"""Visual continuity checker (dHash + pHash + wHash + 32-bin RGB histograms) and FFmpeg palette harmonizer."""
 
 import concurrent.futures
 import json
+import math
 import os
 import statistics
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 from PIL import Image
+
+
+@lru_cache(maxsize=4)
+def _dct_matrix(n: int) -> np.ndarray:
+    """Build orthonormal 1D DCT-II transform matrix of size n x n."""
+    k = np.arange(n, dtype=np.float32)[:, None]
+    i = np.arange(n, dtype=np.float32)[None, :]
+    mat = np.cos(math.pi * (2.0 * i + 1.0) * k / (2.0 * n))
+    mat[0, :] *= math.sqrt(1.0 / n)
+    mat[1:, :] *= math.sqrt(2.0 / n)
+    return mat
 
 
 def compute_dhash(im: Image.Image, hash_size: int = 8) -> int:
@@ -17,6 +30,40 @@ def compute_dhash(im: Image.Image, hash_size: int = 8) -> int:
     diff = arr[:, 1:] > arr[:, :-1]
     bits = 0
     for val in diff.flatten():
+        bits = (bits << 1) | int(bool(val))
+    return bits
+
+
+def compute_phash(im: Image.Image, hash_size: int = 8, highfreq_factor: int = 4) -> int:
+    """Compute a 64-bit perceptual DCT hash (pHash) resilient to minor crop/contrast drift."""
+    img_size = hash_size * highfreq_factor
+    gray = im.convert("L").resize((img_size, img_size), Image.Resampling.LANCZOS)
+    arr = np.asarray(gray, dtype=np.float32)
+    c_mat = _dct_matrix(img_size)
+    dct_2d = (c_mat @ arr) @ c_mat.T
+    low_freq = dct_2d[:hash_size, :hash_size]
+    ac_vals = low_freq.flatten()[1:]
+    med = float(np.median(ac_vals)) if ac_vals.size else 0.0
+    bits = 0
+    for val in (low_freq >= med).flatten():
+        bits = (bits << 1) | int(bool(val))
+    return bits
+
+
+def compute_whash(im: Image.Image, hash_size: int = 8) -> int:
+    """Compute a 64-bit Haar wavelet perceptual hash (wHash) over low-frequency spatial energy."""
+    img_size = hash_size * 8
+    gray = im.convert("L").resize((img_size, img_size), Image.Resampling.LANCZOS)
+    arr = np.asarray(gray, dtype=np.float32) / 255.0
+    # Iteratively downsample via 2D Haar LL average band until hash_size x hash_size
+    cur = arr
+    while cur.shape[0] > hash_size:
+        h, w = cur.shape
+        even_rows = cur[0:h:2, :] + cur[1:h:2, :]
+        cur = (even_rows[:, 0:w:2] + even_rows[:, 1:w:2]) * 0.5
+    med = float(np.median(cur))
+    bits = 0
+    for val in (cur >= med).flatten():
         bits = (bits << 1) | int(bool(val))
     return bits
 
@@ -114,6 +161,8 @@ def _analyze_scene_continuity(p: Path) -> dict:
         contrast_std = float(np.std(luma_map))
         sat = _mean_saturation(arr)
         dh = compute_dhash(im)
+        ph = compute_phash(im)
+        wh = compute_whash(im)
         hist = compute_rgb_hist32(arr)
     return {
         "file": p.name,
@@ -124,7 +173,11 @@ def _analyze_scene_continuity(p: Path) -> dict:
         "contrast_std": round(contrast_std, 2),
         "saturation": round(sat, 3),
         "dhash_hex": f"{dh:016x}",
+        "phash_hex": f"{ph:016x}",
+        "whash_hex": f"{wh:016x}",
         "_dhash": dh,
+        "_phash": ph,
+        "_whash": wh,
         "_hist": hist,
     }
 
@@ -187,24 +240,44 @@ def check_visual_continuity(
         if idx > 0:
             prev = records[idx - 1]
             h_dist = hamming_distance(prev["_dhash"], cur["_dhash"])
+            p_dist = hamming_distance(prev["_phash"], cur["_phash"])
+            w_dist = hamming_distance(prev["_whash"], cur["_whash"])
             c_dist = histogram_distance(prev["_hist"], cur["_hist"])
             l_jump = abs(cur["luma"] - prev["luma"])
             transitions.append({
                 "from": prev["file"],
                 "to": cur["file"],
                 "dhash_hamming": h_dist,
+                "phash_hamming": p_dist,
+                "whash_hamming": w_dist,
                 "hist_distance": round(c_dist, 3),
                 "luma_jump": round(l_jump, 2),
             })
-            if h_dist <= 3:
-                near_dupes.append((prev["file"], cur["file"], h_dist))
+            if h_dist <= 3 or (p_dist <= 5 and w_dist <= 5):
+                near_dupes.append((prev["file"], cur["file"], min(h_dist, p_dist)))
                 warnings.append(
-                    f"Near-identical consecutive artwork '{prev['file']}' -> '{cur['file']}' (dHash Hamming={h_dist} <= 3); vary camera/pose."
+                    f"Near-identical consecutive artwork '{prev['file']}' -> '{cur['file']}' "
+                    f"(dHash={h_dist}, pHash={p_dist}, wHash={w_dist}); vary camera/pose."
                 )
             if l_jump >= 62.0 and c_dist >= 0.42:
                 jarring_cuts.append((prev["file"], cur["file"], round(l_jump, 1), round(c_dist, 2)))
                 warnings.append(
                     f"Jarring visual jump '{prev['file']}' -> '{cur['file']}' (luma_jump={l_jump:.1f}, hist_dist={c_dist:.2f})."
+                )
+
+    # Also detect recycled/duplicate non-consecutive panels across the entire episode
+    global_near_dupes = []
+    for i in range(len(records)):
+        for j in range(i + 2, len(records)):
+            a_rec, b_rec = records[i], records[j]
+            dh_g = hamming_distance(a_rec["_dhash"], b_rec["_dhash"])
+            ph_g = hamming_distance(a_rec["_phash"], b_rec["_phash"])
+            wh_g = hamming_distance(a_rec["_whash"], b_rec["_whash"])
+            if dh_g <= 2 or (ph_g <= 4 and wh_g <= 4):
+                global_near_dupes.append((a_rec["file"], b_rec["file"], min(dh_g, ph_g)))
+                warnings.append(
+                    f"Recycled/duplicate panel across episode '{a_rec['file']}' & '{b_rec['file']}' "
+                    f"(dHash={dh_g}, pHash={ph_g}, wHash={wh_g})."
                 )
 
     harmonized_files = []
@@ -230,7 +303,13 @@ def check_visual_continuity(
                 with Image.open(cur["path"]) as im:
                     im.save(dst)
 
-    penalty = len(near_dupes) * 14 + len(jarring_cuts) * 10 + len(palette_outliers) * 5 + (8 if len(ratios) > 1 else 0)
+    penalty = (
+        len(near_dupes) * 14
+        + len(global_near_dupes) * 10
+        + len(jarring_cuts) * 10
+        + len(palette_outliers) * 5
+        + (8 if len(ratios) > 1 else 0)
+    )
     continuity_score = max(0, min(100, 100 - penalty))
 
     clean_frames = [
@@ -245,6 +324,7 @@ def check_visual_continuity(
         "median_luma": round(med_luma, 2),
         "median_saturation": round(med_sat, 3),
         "near_duplicate_pairs": near_dupes,
+        "global_near_duplicate_pairs": global_near_dupes,
         "jarring_cut_pairs": jarring_cuts,
         "palette_outlier_files": palette_outliers,
         "harmonized_count": len(harmonized_files),

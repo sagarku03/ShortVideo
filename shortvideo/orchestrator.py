@@ -1,6 +1,7 @@
 """Checkpoint & Resume Episode State Orchestrator for End-to-End Autonomous Production."""
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,8 +55,16 @@ def save_episode_checkpoint(
         }
     if artifacts:
         state.setdefault("artifacts", {}).update(artifacts)
+    if stage or meta:
+        state["stage_progress"] = {
+            "phase": stage or state.get("stage_progress", {}).get("phase", ""),
+            "updated_at": state["updated_at"],
+            "meta": meta or {},
+        }
 
-    state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_file = ep_dir / ".episode_state.tmp"
+    tmp_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp_file, state_file)
     return inspect_episode_state(ep_dir)
 
 
@@ -127,6 +136,7 @@ def inspect_episode_state(episode_dir: Path) -> dict:
         "progress_pct": pct,
         "completed_stages": completed,
         "next_stage": next_stage,
+        "stage_progress": saved.get("stage_progress", {}),
         "resume_hint": resume_hints.get(next_stage, ""),
         "discovered_files": {
             "voice_wav": str(voice_wav) if voice_wav.exists() else None,
@@ -424,6 +434,7 @@ def finish_episode(
                 "episode_dir": str(ep_dir),
                 "sync": sync_res,
             }
+        save_episode_checkpoint(ep_dir, "scenes_synced", meta={"scene_count": sync_res.get("synced_count")})
 
     resolved_topic = (topic or meta.get("topic") or ep_dir.name).strip()
     def_l1, def_l2 = _derive_hinglish_header(resolved_topic)
@@ -479,6 +490,12 @@ def finish_episode(
     scroll = check_scroll_stop(proj_file)
     ads = check_ad_suitability(config_path=proj_file)
     audit = audit_channel_compliance(proj_file)
+    save_episode_checkpoint(
+        ep_dir,
+        "validated_and_audited",
+        artifacts={"project_json": str(proj_file)},
+        meta={"scroll_stop": scroll.get("scroll_stop_score"), "ad_score": ads.get("ad_suitability_score")},
+    )
     render_res = build_video(
         proj_file,
         output_path=output_path,
@@ -493,7 +510,10 @@ def finish_episode(
             "video": render_res.get("output_path"),
             "movies_mirror": render_res.get("movies_mirror_path"),
         },
-        meta={"render_sec": render_res.get("render_sec")},
+        meta={
+            "render_sec": render_res.get("render_sec"),
+            "verified": (render_res.get("render_verification") or {}).get("verified"),
+        },
     )
     return {
         "status": "RENDERED_READY",

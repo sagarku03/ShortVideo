@@ -14,9 +14,15 @@ Provides live, date-anchored, multi-engine web research without requiring paid A
 from __future__ import annotations
 
 import email.utils
+import hashlib
 import html
+import ipaddress
 import json
+import math
+import os
 import re
+import socket
+import sqlite3
 import ssl
 import time
 import urllib.parse
@@ -26,6 +32,18 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
+
+_MAX_URL_LEN = 4096
+_BLOCKED_SCHEMES = frozenset({"file", "ftp", "gopher", "data", "javascript", "vbscript", "smb", "sftp", "jar"})
+_BLOCKED_HOSTS = frozenset({
+    "localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback",
+    "metadata.google.internal", "169.254.169.254", "0.0.0.0", "0",
+})
+_DNS_REBIND_SUFFIXES = (".localhost", ".nip.io", ".sslip.io", ".xip.io", ".nip.name", ".1u.ms")
+_CACHE_DIR = Path(os.environ.get("SHORTVIDEO_CACHE_DIR", str(Path.home() / ".config" / "shortvideo" / "cache")))
+_CACHE_DB = _CACHE_DIR / "research_cache.db"
+_RESEARCH_CACHE_TTL = int(os.environ.get("SHORTVIDEO_RESEARCH_CACHE_TTL", "3600") or "3600")
+_MAX_CACHE_ROWS = 2000
 
 _BROWSER_UA = (
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
@@ -244,15 +262,188 @@ def _compute_freshness(pub_dt: datetime | None, now_utc: datetime) -> dict:
     }
 
 
-def _http_get_with_status(url: str, timeout: float = 5.5, headers: dict | None = None) -> tuple[int, str, str]:
-    req = urllib.request.Request(url, headers=headers or _WEB_HEADERS)
+def _normalize_obfuscated_ipv4(host: str) -> str | None:
+    """Normalize octal, hex, decimal-int, or short-form IPv4 hostnames before SSRF checks."""
+    cleaned = host.strip("[]")
+    if cleaned.isdigit():
+        try:
+            val = int(cleaned, 8) if len(cleaned) > 1 and cleaned.startswith("0") and all(c in "01234567" for c in cleaned) else int(cleaned)
+            if 0 <= val <= 0xFFFFFFFF:
+                return f"{(val >> 24) & 0xFF}.{(val >> 16) & 0xFF}.{(val >> 8) & 0xFF}.{val & 0xFF}"
+        except (ValueError, OverflowError):
+            return None
+        return None
+    parts = cleaned.split(".")
+    if not (1 <= len(parts) <= 4):
+        return None
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_SSL_CTX) as resp:
-            raw_bytes = resp.read(350_000)
-            charset = resp.headers.get_content_charset() or "utf-8"
-            return int(getattr(resp, "status", 200)), raw_bytes.decode(charset, errors="replace"), resp.geturl()
+        vals: list[int] = []
+        for p in parts:
+            if not p:
+                return None
+            if len(p) > 1 and p.startswith("0") and all(c in "01234567" for c in p):
+                vals.append(int(p, 8))
+            elif p.lower().startswith("0x"):
+                vals.append(int(p, 0))
+            else:
+                vals.append(int(p))
+        if len(vals) == 2:
+            vals = [vals[0], 0, 0, vals[1]]
+        elif len(vals) == 3:
+            vals = [vals[0], vals[1], 0, vals[2]]
+        if len(vals) != 4 or any(o < 0 or o > 255 for o in vals):
+            return None
+        return ".".join(str(o) for o in vals)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _is_blocked_ip(ip: ipaddress._BaseAddress) -> bool:
+    if getattr(ip, "ipv4_mapped", None):
+        return _is_blocked_ip(ip.ipv4_mapped)
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or getattr(ip, "is_site_local", False)
+    )
+
+
+def validate_public_url(url: str) -> str:
+    """Validate an outbound URL and reject loopback, private-LAN, metadata, or SSRF-bypass forms."""
+    raw = (url or "").strip()
+    if not raw or len(raw) > _MAX_URL_LEN:
+        raise ValueError("Invalid or oversized URL.")
+    if any(ch.isspace() or ord(ch) < 32 for ch in raw):
+        raise ValueError("URL contains control/whitespace characters.")
+    parsed = urllib.parse.urlsplit(raw)
+    if parsed.scheme.lower() in _BLOCKED_SCHEMES or parsed.scheme.lower() not in {"http", "https"}:
+        raise ValueError(f"Unsupported URL scheme: {parsed.scheme}")
+    if parsed.username or parsed.password or "\\" in parsed.netloc:
+        raise ValueError("URL credentials or backslash authority rejected.")
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if not host or host in _BLOCKED_HOSTS or any(host.endswith(suf) for suf in _DNS_REBIND_SUFFIXES):
+        raise ValueError(f"Blocked internal/rebinding host: {host}")
+    norm_v4 = _normalize_obfuscated_ipv4(host)
+    if norm_v4:
+        ip = ipaddress.ip_address(norm_v4)
+        if _is_blocked_ip(ip):
+            raise ValueError(f"Blocked internal IPv4 target: {norm_v4}")
+        return raw
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+        if _is_blocked_ip(ip):
+            raise ValueError(f"Blocked internal IP target: {host}")
+        return raw
+    except ValueError:
+        pass
+    try:
+        for info in socket.getaddrinfo(host, None):
+            addr = info[4][0].split("%", 1)[0]
+            ip = ipaddress.ip_address(addr)
+            if _is_blocked_ip(ip):
+                raise ValueError(f"Host {host} resolved to private/loopback IP {addr}")
+    except socket.gaierror:
+        return raw
+    return raw
+
+
+def _cache_get(url: str, ttl: int = _RESEARCH_CACHE_TTL) -> tuple[int, str, str] | None:
+    if ttl <= 0:
+        return None
+    try:
+        if not _CACHE_DB.exists():
+            return None
+        key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+        with sqlite3.connect(_CACHE_DB, timeout=1.5) as conn:
+            row = conn.execute(
+                "SELECT status, body, final_url, fetched_at FROM http_cache WHERE key = ?",
+                (key,),
+            ).fetchone()
+            if row and (time.time() - float(row[3])) <= ttl:
+                return int(row[0]), str(row[1]), str(row[2])
     except Exception:
+        return None
+    return None
+
+
+def _cache_set(url: str, status: int, body: str, final_url: str) -> None:
+    if _RESEARCH_CACHE_TTL <= 0 or status != 200 or not body:
+        return
+    try:
+        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+        now_ts = time.time()
+        with sqlite3.connect(_CACHE_DB, timeout=1.5) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS http_cache ("
+                "key TEXT PRIMARY KEY, url TEXT, status INTEGER, body TEXT, final_url TEXT, fetched_at REAL)"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO http_cache (key, url, status, body, final_url, fetched_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (key, url[:512], int(status), body[:350_000], final_url[:512], now_ts),
+            )
+            conn.execute(
+                "DELETE FROM http_cache WHERE key IN ("
+                "SELECT key FROM http_cache ORDER BY fetched_at DESC LIMIT -1 OFFSET ?)",
+                (_MAX_CACHE_ROWS,),
+            )
+            conn.commit()
+    except Exception:
+        pass
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(
+    urllib.request.HTTPSHandler(context=_SSL_CTX),
+    urllib.request.HTTPHandler(),
+    _SafeRedirectHandler(),
+)
+
+
+def _http_get_with_status(
+    url: str,
+    timeout: float = 5.5,
+    headers: dict | None = None,
+    use_cache: bool = True,
+    max_retries: int = 1,
+) -> tuple[int, str, str]:
+    try:
+        safe_url = validate_public_url(url)
+    except ValueError:
         return 0, "", url
+    if use_cache:
+        cached = _cache_get(safe_url)
+        if cached is not None:
+            return cached
+    req = urllib.request.Request(safe_url, headers=headers or _WEB_HEADERS)
+    for attempt in range(max(1, max_retries + 1)):
+        try:
+            with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+                status = int(getattr(resp, "status", 200))
+                final_url = resp.geturl()
+                validate_public_url(final_url)
+                raw_bytes = resp.read(350_000)
+                charset = resp.headers.get_content_charset() or "utf-8"
+                body = raw_bytes.decode(charset, errors="replace")
+                if use_cache and status == 200 and body:
+                    _cache_set(safe_url, status, body, final_url)
+                return status, body, final_url
+        except Exception:
+            if attempt < max_retries:
+                time.sleep(0.45 * (2 ** attempt))
+                continue
+            return 0, "", safe_url
+    return 0, "", safe_url
 
 
 def _http_get(url: str, timeout: float = 5.5, headers: dict | None = None) -> tuple[str, str]:
@@ -293,6 +484,8 @@ def _build_research_queries(
     ddg_queries = [
         short_core,
         f"{short_core} {yr} facts statistics",
+        f"{short_core} science mechanism impact",
+        f"{short_core} India economy data {yr}",
     ]
     for cl in (focus_claims or [])[:2]:
         cl_en = _translate_hinglish_to_search(cl)
@@ -309,10 +502,130 @@ def _build_research_queries(
     return {
         "core_en_query": clean_en,
         "short_core_query": short_core,
-        "ddg_queries": ddg_queries[:2],  # Polite max 2 sequential queries so DDG won't throttle IP
+        "ddg_queries": ddg_queries[:2],
+        "quorum_queries": ddg_queries[:4],
         "news_queries": news_queries,
         "academic_query": short_core,
     }
+
+
+def _search_mojeek_html(query: str, limit: int = 10, timeout: float = 6.0) -> list[dict]:
+    """Keyless Mojeek HTML fallback search engine."""
+    url = "https://www.mojeek.com/search?" + urllib.parse.urlencode({"q": query})
+    status, raw, _ = _http_get_with_status(url, timeout=timeout, headers=_WEB_HEADERS)
+    if status != 200 or not raw:
+        return []
+    out = []
+    for block in re.findall(r'<li[^>]*>(.*?)</li>', raw, re.S):
+        if 'class="title"' not in block and "<h2" not in block:
+            continue
+        href_m = re.search(r'<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', block, re.S | re.I)
+        if not href_m:
+            continue
+        real_url = html.unescape(href_m.group(1)).strip()
+        if not real_url.startswith(("http://", "https://")):
+            continue
+        title = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", href_m.group(2)))).strip()
+        snip_m = re.search(r'<p[^>]*class="s"[^>]*>(.*?)</p>', block, re.S | re.I)
+        snippet = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", snip_m.group(1)))).strip() if snip_m else ""
+        if title:
+            out.append({
+                "source_type": "web_search",
+                "engine": "mojeek",
+                "query": query,
+                "url": real_url,
+                "domain": _extract_domain(real_url),
+                "authority_tier": classify_domain_authority(real_url),
+                "title": title,
+                "snippet": snippet,
+            })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _search_brave_html(query: str, limit: int = 10, timeout: float = 6.0) -> list[dict]:
+    """Keyless Brave HTML search fallback engine."""
+    url = "https://search.brave.com/search?" + urllib.parse.urlencode({"q": query, "source": "web"})
+    status, raw, _ = _http_get_with_status(url, timeout=timeout, headers=_WEB_HEADERS)
+    if status != 200 or not raw:
+        return []
+    out = []
+    for href, body in re.findall(r'data-type="web"[^>]*>.*?<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</div>\s*</div>', raw, re.S):
+        real_url = html.unescape(href).strip()
+        if "brave.com" in real_url:
+            continue
+        txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", body))).strip()
+        if len(txt) < 12:
+            continue
+        title = txt[:140]
+        out.append({
+            "source_type": "web_search",
+            "engine": "brave",
+            "query": query,
+            "url": real_url,
+            "domain": _extract_domain(real_url),
+            "authority_tier": classify_domain_authority(real_url),
+            "title": title,
+            "snippet": txt[:380],
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _search_yahoo_html(query: str, limit: int = 10, timeout: float = 6.0) -> list[dict]:
+    """Keyless Yahoo web search fallback engine."""
+    url = "https://search.yahoo.com/search?" + urllib.parse.urlencode({"p": query})
+    status, raw, _ = _http_get_with_status(url, timeout=timeout, headers=_WEB_HEADERS)
+    if status != 200 or not raw:
+        return []
+    out = []
+    for href, title_html in re.findall(r'<a[^>]+class="[^"]*d-ib[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', raw, re.S):
+        real_url = html.unescape(href).strip()
+        if "/RU=" in real_url:
+            m_ru = re.search(r"/RU=([^/]+)/R[KS]=", real_url)
+            if m_ru:
+                real_url = urllib.parse.unquote(m_ru.group(1))
+        if not real_url.startswith(("http://", "https://")) or "yahoo.com" in _extract_domain(real_url):
+            continue
+        title = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", title_html))).strip()
+        if title:
+            out.append({
+                "source_type": "web_search",
+                "engine": "yahoo",
+                "query": query,
+                "url": real_url,
+                "domain": _extract_domain(real_url),
+                "authority_tier": classify_domain_authority(real_url),
+                "title": title,
+                "snippet": "",
+            })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _search_web_quorum(queries: list[str], limit_per_q: int = 10, timeout: float = 6.0) -> list[dict]:
+    """Run DuckDuckGo + automatic keyless failover quorum (Mojeek / Brave / Yahoo) if DDG throttles."""
+    ddg_rows = _search_duckduckgo_polite(queries[:2], limit_per_q=limit_per_q, timeout=timeout)
+    if len(ddg_rows) >= 8:
+        return ddg_rows
+    alt_q = queries[0] if queries else ""
+    sec_q = queries[2] if len(queries) > 2 else alt_q
+    extra: list[dict] = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [
+            ex.submit(_search_mojeek_html, alt_q, limit_per_q, timeout),
+            ex.submit(_search_brave_html, alt_q, limit_per_q, timeout),
+            ex.submit(_search_yahoo_html, sec_q, limit_per_q, timeout),
+        ]
+        for fut in as_completed(futs):
+            try:
+                extra.extend(fut.result() or [])
+            except Exception:
+                pass
+    return ddg_rows + extra
 
 
 def _search_duckduckgo_polite(queries: list[str], limit_per_q: int = 12, timeout: float = 6.0) -> list[dict]:
@@ -436,20 +749,35 @@ def _extract_html_article(raw_html: str, url: str, now_utc: datetime) -> dict:
             break
     fresh = _compute_freshness(pub_dt, now_utc)
 
-    stripped = re.sub(r"<(script|style|noscript|svg|nav|footer|aside|form)[^>]*>.*?</\1>", " ", raw_html, flags=re.S | re.I)
-    paras = re.findall(r"<(?:p|li|h2|h3|blockquote)[^>]*>(.*?)</(?:p|li|h2|h3|blockquote)>", stripped, flags=re.S | re.I)
+    stripped = re.sub(r"<(script|style|noscript|svg|nav|footer|aside|form|header)[^>]*>.*?</\1>", " ", raw_html, flags=re.S | re.I)
+    # Remove noisy comment/cookie/promo containers before paragraph harvesting
+    stripped = re.sub(
+        r'<div[^>]+(?:class|id)=["\'][^"\']*(?:cookie|newsletter|sidebar|related-posts|promo|comment|share-bar)[^"\']*["\'][^>]*>.*?</div>',
+        " ",
+        stripped,
+        flags=re.S | re.I,
+    )
+    paras = re.findall(r"<(?:p|li|h2|h3|blockquote|figcaption)[^>]*>(.*?)</(?:p|li|h2|h3|blockquote|figcaption)>", stripped, flags=re.S | re.I)
     clean_chunks = []
+    seen_lines: set[str] = set()
     total_len = 0
     for p in paras:
+        anchor_chars = sum(len(m) for m in re.findall(r"<a\b[^>]*>(.*?)</a>", p, flags=re.S | re.I))
         txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", p))).strip()
         if len(txt) < 28:
             continue
-        low = txt.lower()
-        if any(noise in low for noise in ("accept cookies", "privacy policy", "sign up for", "subscribe to", "javascript is disabled", "enable javascript")):
+        # High link-density paragraphs are usually navigation menus or link farms
+        if anchor_chars > 0 and (anchor_chars / max(1, len(txt))) > 0.68:
             continue
+        low = txt.lower()
+        if low in seen_lines:
+            continue
+        if any(noise in low for noise in ("accept cookies", "privacy policy", "sign up for", "subscribe to", "javascript is disabled", "enable javascript", "all rights reserved", "read also:")):
+            continue
+        seen_lines.add(low)
         clean_chunks.append(txt)
         total_len += len(txt)
-        if total_len >= 4500:
+        if total_len >= 5000:
             break
     body_text = "\n".join(clean_chunks)
     if len(body_text) < 200:
@@ -883,8 +1211,59 @@ def _normalize_agent_sources(agent_sources: list[dict] | None, now_utc: datetime
     return out
 
 
+_WIRE_STRIP_RE = re.compile(
+    r"(?:\s*[-|–—]\s*(?:reuters|pti|ani|afp|ap|ians|ndtv|hindu|indian express|times of india|mint|bbc|cnbc|moneycontrol).*$|\b(?:pti|ani|reuters|afp|ians|ap news)\b)",
+    re.I,
+)
+
+
+def _wire_story_signature(title: str) -> str:
+    """Normalize headline into a wire-story cluster ID to collapse syndicated news copies."""
+    cleaned = _WIRE_STRIP_RE.sub("", title or "").lower()
+    toks = [t for t in re.findall(r"[a-z0-9]{3,}", cleaned) if t not in _HINGLISH_STOPWORDS][:8]
+    if len(toks) < 3:
+        return ""
+    return hashlib.sha1(" ".join(toks).encode("utf-8")).hexdigest()[:12]
+
+
+def _bm25_score_docs(query_tokens: set[str], docs: list[dict], k1: float = 1.5, b: float = 0.75) -> list[tuple[float, dict]]:
+    """Rank evidence documents for a claim using pure-Python Okapi BM25 + authority boost."""
+    if not docs or not query_tokens:
+        return [(0.0, d) for d in docs]
+    tokenized: list[list[str]] = []
+    df: Counter = Counter()
+    for d in docs:
+        txt = f"{d.get('title', '')} {d.get('text', '')}".lower()
+        toks = re.findall(r"[a-z0-9]{2,}", txt)
+        tokenized.append(toks)
+        for q in set(toks) & query_tokens:
+            df[q] += 1
+    n_docs = len(docs)
+    avg_dl = max(1.0, sum(len(t) for t in tokenized) / max(1, n_docs))
+    scored: list[tuple[float, dict]] = []
+    for d, toks in zip(docs, tokenized):
+        tf = Counter(toks)
+        dl = len(toks) or 1
+        score = 0.0
+        for q in query_tokens:
+            if tf[q] == 0:
+                continue
+            idf = math.log(1.0 + (n_docs - df[q] + 0.5) / (df[q] + 0.5))
+            num = tf[q] * (k1 + 1.0)
+            den = tf[q] + k1 * (1.0 - b + b * (dl / avg_dl))
+            score += idf * (num / den)
+        if score > 0:
+            if d.get("authority_tier") == "TIER_1_PRIMARY":
+                score *= 1.25
+            elif d.get("authority_tier") == "TIER_2_REPUTABLE":
+                score *= 1.1
+        scored.append((score, d))
+    scored.sort(key=lambda x: -x[0])
+    return scored
+
+
 def _extract_factual_claims_and_consensus(sources: list[dict], topic: str, now_utc: datetime) -> dict:
-    """Extract quantitative/dated facts across sources and cross-check multi-domain consensus."""
+    """Extract quantitative/dated facts across sources and cross-check independent origin & domain consensus."""
     topic_toks = {
         t for t in re.findall(r"[a-z0-9]{3,}", _translate_hinglish_to_search(topic).lower())
         if t not in {"today", "latest", "2024", "2025", "2026", "2027", "impact", "facts", "data"}
@@ -893,9 +1272,10 @@ def _extract_factual_claims_and_consensus(sources: list[dict], topic: str, now_u
     year_domain_map: dict[str, set[str]] = defaultdict(set)
     stale_time_sensitive_warnings: list[str] = []
 
-    for src in sources:
+    for idx, src in enumerate(sources):
         txt = f"{src.get('title', '')}. {src.get('full_text', '') or src.get('snippet', '')}"
         dom = src.get("domain") or src.get("url") or "unknown"
+        origin_id = src.get("origin_cluster_id") or f"dom:{dom}:{idx if dom == 'unknown' else ''}"
         auth = src.get("authority_tier", "TIER_3_GENERAL")
         pub_date = src.get("published_date")
         age_days = src.get("age_days")
@@ -918,6 +1298,7 @@ def _extract_factual_claims_and_consensus(sources: list[dict], topic: str, now_u
                     "metric": n.strip(),
                     "sentence": s_clean,
                     "domain": dom,
+                    "origin_cluster": origin_id,
                     "authority_tier": auth,
                     "published_date": pub_date,
                     "age_days": age_days,
@@ -928,6 +1309,8 @@ def _extract_factual_claims_and_consensus(sources: list[dict], topic: str, now_u
     single_source_claims = []
     for _, hits in fact_clusters.items():
         uniq_domains = list(dict.fromkeys(h["domain"] for h in hits if h["domain"]))
+        uniq_origins = list(dict.fromkeys(h["origin_cluster"] for h in hits if h.get("origin_cluster")))
+        indep_count = len(uniq_origins) if uniq_origins else len(uniq_domains)
         tier1_or_2 = any(h["authority_tier"] in ("TIER_1_PRIMARY", "TIER_2_REPUTABLE") for h in hits)
         hits_sorted = sorted(
             hits,
@@ -940,18 +1323,25 @@ def _extract_factual_claims_and_consensus(sources: list[dict], topic: str, now_u
         entry = {
             "metric": rep["metric"],
             "supporting_domains_count": len(uniq_domains),
+            "independent_origins_count": indep_count,
             "supporting_domains": uniq_domains[:6],
             "authority_tier": rep["authority_tier"],
             "published_date": rep["published_date"],
             "representative_fact": rep["sentence"],
             "sample_url": rep["url"],
         }
-        if len(uniq_domains) >= 2 or rep["authority_tier"] == "TIER_1_PRIMARY":
+        if indep_count >= 2 or rep["authority_tier"] == "TIER_1_PRIMARY":
             consensus_facts.append(entry)
         elif not tier1_or_2:
             single_source_claims.append(entry)
 
-    consensus_facts.sort(key=lambda x: (-x["supporting_domains_count"], 0 if x["authority_tier"] == "TIER_1_PRIMARY" else 1))
+    consensus_facts.sort(
+        key=lambda x: (
+            -x["independent_origins_count"],
+            -x["supporting_domains_count"],
+            0 if x["authority_tier"] == "TIER_1_PRIMARY" else 1,
+        )
+    )
     top_years = sorted(
         ((y, len(doms), sorted(doms)[:5]) for y, doms in year_domain_map.items()),
         key=lambda x: (-x[1], x[0]),
@@ -1014,6 +1404,7 @@ def verify_claims_against_sources(
     verified_claims: list[dict] = []
     unverified_numeric_claims: list[dict] = []
     stale_claim_warnings: list[str] = []
+    claim_verdicts: list[dict] = []
 
     for cl in claims:
         sent = str(cl.get("claim", "")).strip()
@@ -1029,13 +1420,13 @@ def verify_claims_against_sources(
         raw_acronyms = {w.lower() for w in re.findall(r"\b[A-Z]{2,6}\b", sent) if w.lower() not in {"ai", "us", "uk"} or len(w) >= 2}
         sent_toks = set(t for t in re.findall(r"[a-z0-9]{3,}", _translate_hinglish_to_search(sent).lower()))
         sent_toks |= raw_acronyms
-        # Remove overly generic Hindi/English filler tokens from matching
         core_sent_toks = {t for t in sent_toks if t not in {"mein", "aaj", "bhi", "sab", "par", "sirf", "real", "log", "people", "human"}}
         match_toks = ent_toks | core_sent_toks
 
-        # Score evidence docs by keyword hits (allow acronym OR multi-word canonical match)
+        # Score evidence docs by BM25 relevance + exact entity/acronym overlap
+        bm25_ranked = _bm25_score_docs(match_toks, corpus)
         matching_docs = []
-        for doc in corpus:
+        for bm25_val, doc in bm25_ranked:
             d_txt = f"{doc.get('title', '')} {doc.get('text', '')}".lower()
             acr_hits = sum(2 for a in raw_acronyms if re.search(rf"\b{re.escape(a)}\b", d_txt))
             tok_hits = sum(1 for t in core_sent_toks if re.search(rf"\b{re.escape(t)}\b", d_txt))
@@ -1043,7 +1434,7 @@ def verify_claims_against_sources(
             total_hits = acr_hits + tok_hits + ent_hits
             min_req = 1 if raw_acronyms else (2 if len(match_toks) >= 2 else 1)
             if total_hits >= min_req:
-                matching_docs.append((total_hits, doc))
+                matching_docs.append((bm25_val + total_hits, doc))
         matching_docs.sort(key=lambda x: (-x[0], 0 if x[1].get("authority_tier") == "TIER_1_PRIMARY" else 1))
         rel_docs = [d for _, d in matching_docs[:50]]
 
@@ -1092,6 +1483,7 @@ def verify_claims_against_sources(
         asserts_reality = has_real_fact_verb or any(
             kw in low_sent for kw in ("hota hai", "bhara hai", "chalta hai", "chalate hain", "banati", "launch hua", "duniya ka")
         )
+        unverified_hit = False
         if pct_or_qty and asserts_reality and not _HYPOTHETICAL_CLAUSE_RE.search(sent):
             subj_keys = {t for t in (core_sent_toks | raw_acronyms) if len(t) >= 2}
             for full_m in pct_or_qty[:2]:
@@ -1099,6 +1491,7 @@ def verify_claims_against_sources(
                 num_val = num_m.group(1) if num_m else full_m.strip()
                 confirmed = any(_sentence_supports_metric(rs, num_val, full_m, subj_keys) for rs in rel_sentences)
                 if not confirmed:
+                    unverified_hit = True
                     sample_urls = [str(d.get("url")) for d in rel_docs[:3] if d.get("url")]
                     unverified_numeric_claims.append({
                         "sentence_index": cl["sentence_index"],
@@ -1119,10 +1512,33 @@ def verify_claims_against_sources(
                     f"Sentence {cl['sentence_index']} touches time-sensitive fact, but matched docs are >180 days old."
                 )
 
-        if not year_issue:
+        # 5-tier strict evidence verdict: never mark zero-source factual assertions as confirmed
+        indep_origins = len({d.get("origin_cluster_id") or d.get("domain") for d in rel_docs if d.get("domain")})
+        if year_issue:
+            verdict = "false"
+        elif cl.get("has_extreme_absolute"):
+            verdict = "misleading"
+        elif unverified_hit or (asserts_reality and not rel_docs):
+            verdict = "unverifiable"
+        elif indep_origins >= 2 or any(d.get("authority_tier") == "TIER_1_PRIMARY" for d in rel_docs):
+            verdict = "confirmed"
+        else:
+            verdict = "plausible" if rel_docs else "unverifiable"
+
+        claim_verdicts.append({
+            "sentence_index": cl["sentence_index"],
+            "claim": sent,
+            "verdict": verdict,
+            "matched_sources_count": len(rel_docs),
+            "independent_origins_count": indep_origins,
+            "is_hypothetical_framing": is_hypothetical and not has_real_fact_verb,
+        })
+
+        if not year_issue and verdict in {"confirmed", "plausible"}:
             verified_claims.append({
                 "sentence_index": cl["sentence_index"],
                 "matched_sources_count": len(rel_docs),
+                "verdict": verdict,
             })
 
     return {
@@ -1130,6 +1546,7 @@ def verify_claims_against_sources(
         "unverified_numeric_claims": unverified_numeric_claims,
         "stale_claim_warnings": stale_claim_warnings,
         "verified_claims_count": len(verified_claims),
+        "claim_verdicts": claim_verdicts,
     }
 
 
@@ -1158,7 +1575,7 @@ def deep_research_topic(
     # Phase 1: Parallel retrieval across reliable multi-domain engines + polite non-burst DDG
     with ThreadPoolExecutor(max_workers=12) as ex:
         futs = {}
-        futs[ex.submit(_search_duckduckgo_polite, q_plan["ddg_queries"], 12, 6.0)] = ("ddg", None)
+        futs[ex.submit(_search_web_quorum, q_plan["quorum_queries"], 12, 6.0)] = ("web_quorum", None)
         for nq, hl, gl, ceid in q_plan["news_queries"]:
             futs[ex.submit(_search_google_news_rss, nq, hl, gl, ceid, 20, 6.0, now_utc)] = ("gnews", gl)
         futs[ex.submit(_search_wikipedia_full_and_citations, q_plan["short_core_query"], "en.wikipedia.org", 5, 6.0, now_utc)] = ("wiki_en", None)
@@ -1237,6 +1654,10 @@ def deep_research_topic(
                     pass
 
     all_sources = fetched_pages + other_sources
+    for src in all_sources:
+        if not src.get("origin_cluster_id"):
+            sig = _wire_story_signature(str(src.get("title", "")))
+            src["origin_cluster_id"] = f"wire:{sig}" if sig else f"dom:{src.get('domain', 'unknown')}"
     all_sources.sort(
         key=lambda s: (
             0 if s.get("full_text_read") else 1,
@@ -1247,6 +1668,7 @@ def deep_research_topic(
 
     consensus = _extract_factual_claims_and_consensus(all_sources, topic, now_utc)
     unique_domains = sorted({s.get("domain", "") for s in all_sources if s.get("domain")})
+    unique_origins = sorted({s.get("origin_cluster_id", "") for s in all_sources if s.get("origin_cluster_id")})
     full_read_count = sum(1 for s in all_sources if s.get("full_text_read"))
     tier1_count = sum(1 for s in all_sources if s.get("authority_tier") == "TIER_1_PRIMARY")
     tier2_count = sum(1 for s in all_sources if s.get("authority_tier") == "TIER_2_REPUTABLE")
@@ -1262,6 +1684,7 @@ def deep_research_topic(
             "source_type": s.get("source_type"),
             "authority_tier": s.get("authority_tier"),
             "domain": s.get("domain"),
+            "origin_cluster_id": s.get("origin_cluster_id"),
             "publisher": s.get("publisher") or s.get("domain"),
             "title": s.get("title"),
             "url": s.get("url"),
@@ -1275,6 +1698,7 @@ def deep_research_topic(
     passed_min = len(all_sources) >= min_sources
     dossier = {
         "topic": topic,
+        "as_of_utc": now_utc.isoformat(),
         "researched_at_utc": now_utc.isoformat(),
         "research_date": today_iso,
         "is_time_sensitive_topic": time_sensitive,
@@ -1282,6 +1706,7 @@ def deep_research_topic(
         "sources_checked_count": len(all_sources),
         "passed_min_sources": passed_min,
         "unique_domains_count": len(unique_domains),
+        "independent_origins_count": len(unique_origins),
         "full_text_sources_read": full_read_count,
         "agent_native_sources_count": int(engine_counts.get("agent_native_web_search", 0)),
         "authority_breakdown": {
@@ -1305,6 +1730,7 @@ def deep_research_topic(
         "_evidence_texts": [
             {
                 "domain": s.get("domain"),
+                "origin_cluster_id": s.get("origin_cluster_id"),
                 "authority_tier": s.get("authority_tier"),
                 "published_date": s.get("published_date"),
                 "age_days": s.get("age_days"),
