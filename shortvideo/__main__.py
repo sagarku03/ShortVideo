@@ -16,7 +16,7 @@ from .audio import (
 from .comments import mine_comments
 from .diversity import audit_channel_compliance
 from .factcheck import audit_script_loop
-from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
+from .flow_bridge import generate_scenes_gemini_api, inspect_bundled_flow_extension, load_plan_dict, prepare_flow_job, sync_flow_media
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from .ledger import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
 from .monetization import check_ad_suitability
@@ -640,6 +640,7 @@ def main():
             "shortvideo_cli": shutil.which("shortvideo"),
             "shortvideo_mcp": shutil.which("shortvideo-mcp"),
             "mcp_registered": mcp_files,
+            "bundled_flow_extension": inspect_bundled_flow_extension(),
         }, indent=2))
 
 

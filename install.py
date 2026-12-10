@@ -154,6 +154,68 @@ def register_mcp_configs(python_bin: Path):
             print(f"[OK] Registered MCP server in {codex_cfg}")
 
 
+def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
+    """Return True if all key JS/JSON files in src_dir already match dst_dir byte-for-byte."""
+    if not dst_dir.exists():
+        return False
+    for p in src_dir.rglob("*"):
+        if not p.is_file() or p.name == ".antigem-source.json":
+            continue
+        rel = p.relative_to(src_dir)
+        target = dst_dir / rel
+        if not target.exists():
+            return False
+        if p.suffix in (".js", ".json", ".md") and p.read_bytes() != target.read_bytes():
+            return False
+    return True
+
+
+def install_flow_extension():
+    """Install/sync bundled Nano Banana 3 deepx-google-flow AntiGem extension + distributable ZIP."""
+    import zipfile
+
+    src_ext = REPO_ROOT / "extensions" / "deepx-google-flow"
+    if not src_ext.exists():
+        return
+    home = Path.home()
+    ext_root = home / "extensions"
+    dst_ext = ext_root / "deepx-google-flow"
+
+    if ext_root.exists() or os.environ.get("ANTIGEM_HOME") or (home / ".gemini").exists():
+        ext_root.mkdir(parents=True, exist_ok=True)
+        changed = not _dirs_match_files(src_ext, dst_ext)
+        if changed:
+            if dst_ext.exists():
+                shutil.rmtree(dst_ext)
+            shutil.copytree(src_ext, dst_ext)
+            print(f"[OK] Synced bundled Nano Banana 3 Flow plugin -> {dst_ext}")
+            print("     (If AntiGem shows the plugin disabled after file sync, enable it once in Settings -> Custom AntiGem Plugins, OR add repo 'sagarku03/ShortVideo' directly in Plugins -> Repositories.)")
+        else:
+            print(f"[OK] Bundled Nano Banana 3 Flow plugin already synced at {dst_ext}")
+
+    # Install deepx-google-flow skills into agent skill folders cleanly
+    src_skill = src_ext / "SKILL.md"
+    if src_skill.exists():
+        skill_targets = [
+            home / ".agents" / "skills" / "deepx-google-flow",
+            home / ".claude" / "skills" / "deepx-google-flow",
+        ]
+        if (home / ".gemini" / "config" / "skills").exists():
+            skill_targets.append(home / ".gemini" / "config" / "skills" / "deepx-google-flow")
+        for tdir in skill_targets:
+            tdir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_skill, tdir / "SKILL.md")
+
+    # Build a ready-to-import distributable ZIP outside repo in ~/.config/shortvideo/
+    zip_out = home / ".config" / "shortvideo" / "deepx-google-flow-nano-banana-3.zip"
+    zip_out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(src_ext.rglob("*")):
+            if p.is_file():
+                zf.write(p, arcname=p.relative_to(src_ext))
+    print(f"[OK] Built importable AntiGem plugin ZIP -> {zip_out}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Install ShortVideo Skill, MCP Server, Plugin, and CLI.")
     parser.add_argument("--system-python", action="store_true", help="Install into current Python instead of .venv")
@@ -163,6 +225,7 @@ def main():
     check_dependencies()
     py = setup_python_env(use_system=args.system_python)
     install_skills()
+    install_flow_extension()
     if args.register_mcp:
         register_mcp_configs(py)
 

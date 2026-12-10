@@ -146,6 +146,16 @@ def test_mcp_stdio(
     assert all("2d flat cartoon comic" in p.lower() and "no photorealistic" in p.lower() for p in fjob["scene_job"]["prompts"])
     assert fjob["safe_batch_size"] == 10 and fjob["scene_job_parts"], fjob
     assert all(len(p["prompts"]) <= 10 for p in fjob["scene_job_parts"])
+    assert fjob["bundled_flow_extension"]["ready_for_nano_banana_3"] is True, fjob["bundled_flow_extension"]
+    assert fjob["bundled_flow_extension"]["bundled_repo"]["has_ingredient_chip_fix"] is True, fjob["bundled_flow_extension"]
+    assert fjob["bundled_flow_extension"]["bundled_repo"]["has_trusted_html_fix"] is True, fjob["bundled_flow_extension"]
+    assert fjob["deepx_mcp_sequence"] and any(s["tool"] == "deepx_generate" and s["args"]["image_model"] == "Nano Banana 3" for s in fjob["deepx_mcp_sequence"]), fjob["deepx_mcp_sequence"]
+    # Verify bundled antigem-plugins.json + deepx-google-flow extension manifest/runtime files
+    repo_root = cfg_path.resolve().parent.parent if (ROOT / "antigem-plugins.json").exists() else ROOT
+    idx_json = json.loads((ROOT / "antigem-plugins.json").read_text(encoding="utf-8"))
+    assert idx_json["plugins"][0]["id"] == "deepx-google-flow" and idx_json["plugins"][0]["version"] == "1.2.8", idx_json
+    bund_manifest = json.loads((ROOT / "extensions" / "deepx-google-flow" / "manifest.json").read_text(encoding="utf-8"))
+    assert bund_manifest["version"] == "1.2.8" and "Nano Banana 3" in json.dumps(bund_manifest), bund_manifest["version"]
     # Verify per-beat reference isolation excludes unrelated anchors
     assert all("pilot" in fm["forbidden_refs"] for fm in fjob["frame_map"])
 

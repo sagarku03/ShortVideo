@@ -103,6 +103,74 @@ def _natural_sort_key(path: Path):
 
 
 DEFAULT_FLOW_IMAGE_MODEL = "Nano Banana 3"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def get_bundled_flow_extension_dir() -> Path:
+    """Return path to the Nano Banana 3 deepx-google-flow plugin bundled inside ShortVideo."""
+    return REPO_ROOT / "extensions" / "deepx-google-flow"
+
+
+def inspect_bundled_flow_extension() -> dict:
+    """Inspect both repo-bundled and AntiGem-installed deepx-google-flow extension readiness."""
+    repo_ext = get_bundled_flow_extension_dir()
+    home_ext = Path.home() / "extensions" / "deepx-google-flow"
+
+    def _probe_dir(d: Path) -> dict:
+        if not d.exists():
+            return {"present": False, "path": str(d)}
+        manifest_p = d / "manifest.json"
+        fc_p = d / "flow-client.js"
+        ap_p = d / "deepx-agent-page.js"
+        ph_p = d / "page-helpers.js"
+        ver = None
+        tool_count = 0
+        has_nb3_manifest = False
+        has_nb3_key = False
+        has_chip_fix = False
+        has_trusted_html_fix = False
+        if manifest_p.exists():
+            try:
+                mj = json.loads(manifest_p.read_text(encoding="utf-8"))
+                ver = mj.get("version")
+                tool_count = len(mj.get("mcp_tools") or [])
+                has_nb3_manifest = "Nano Banana 3" in manifest_p.read_text(encoding="utf-8")
+            except Exception:
+                pass
+        if fc_p.exists():
+            fc_txt = fc_p.read_text(encoding="utf-8", errors="ignore")
+            has_nb3_key = "BELUGA_THINKING_MED" in fc_txt and "Nano Banana 3" in fc_txt
+        if ap_p.exists():
+            ap_txt = ap_p.read_text(encoding="utf-8", errors="ignore")
+            has_trusted_html_fix = "replaceChildren" in ap_txt
+            has_chip_fix = "flow-ingredient-chip" in ap_txt
+        if not has_chip_fix and ph_p.exists():
+            has_chip_fix = "flow-ingredient-chip" in ph_p.read_text(encoding="utf-8", errors="ignore")
+        return {
+            "present": True,
+            "path": str(d),
+            "version": ver,
+            "tool_count": tool_count,
+            "has_nano_banana_3_manifest": has_nb3_manifest,
+            "has_beluga_thinking_med": has_nb3_key,
+            "has_ingredient_chip_fix": has_chip_fix,
+            "has_trusted_html_fix": has_trusted_html_fix,
+            "ready_for_nano_banana_3": bool(has_nb3_manifest and has_nb3_key),
+        }
+
+    repo_info = _probe_dir(repo_ext)
+    home_info = _probe_dir(home_ext)
+    return {
+        "plugin_id": "deepx-google-flow",
+        "antigem_plugin_repo": "sagarku03/ShortVideo",
+        "antigem_plugins_index": str(REPO_ROOT / "antigem-plugins.json"),
+        "bundled_repo": repo_info,
+        "installed_runtime": home_info,
+        "ready_for_nano_banana_3": bool(repo_info.get("ready_for_nano_banana_3")),
+        "installed_matches_repo_version": bool(
+            repo_info.get("version") and home_info.get("version") == repo_info.get("version")
+        ),
+    }
 
 
 def prepare_flow_job(
@@ -194,12 +262,14 @@ def prepare_flow_job(
         "media_type": "image",
         "image_model": image_model,
         "download": True,
+        "auto_fallback": True,
         "style_lock": style_lock,
     }
     if project_id:
         base_args["project_id"] = project_id
 
     anchor_job = {
+        "generation_mode": "standard",
         **base_args,
         "prompts": anchor_prompts,
         "wait_seconds": 35,
@@ -207,6 +277,7 @@ def prepare_flow_job(
 
     chunk_sz = max(4, min(12, int(safe_batch_size or 10)))
     scene_job = {
+        "generation_mode": "standard",
         **base_args,
         "prompts": scene_prompts,
         "prompt_ref_map": [f["prompt_refs"] for f in frame_map],
@@ -222,7 +293,7 @@ def prepare_flow_job(
         scene_job_parts.append({
             "part": part_num,
             "scene_range": f"{start_i + 1}-{end_i}",
-            "generation_mode": "agent",
+            "generation_mode": "standard",
             **base_args,
             "prompts": scene_prompts[start_i:end_i],
             "prompt_ref_map": ref_maps[start_i:end_i],
@@ -231,15 +302,34 @@ def prepare_flow_job(
         })
 
     preflight_steps = [
-        f"1. Call deepx_flow_agent_status FIRST: if full_chat_open is true, close expanded right side panel BEFORE configuring '{image_model}' via deepx_flow_agent_configure(image_model='{image_model}', media_type='image', aspect_ratio='1:1', autopilot=True) (prevents agent_settings timeout / TrustedHTML hang).",
+        f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', BELUGA_THINKING_MED, auto_fallback=True). If using Agent Mode, call deepx_flow_agent_status FIRST and collapse full_chat_open before configuring '{image_model}'.",
         "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
-        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch, NEVER >15 at once) via deepx_generate(generation_mode='agent', image_model='{image_model}', aspect_ratio='1:1', ...).",
+        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='1:1', ...).",
         "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
+    ]
+
+    deepx_mcp_sequence = [
+        {"step": "1_status", "tool": "deepx_flow_agent_status", "args": {}},
+        *(
+            [
+                {"step": "2_anchors", "tool": "deepx_generate", "args": anchor_job},
+                {"step": "3_rename_anchors", "tool": "flow_rename_media", "args": {"handles": rename_handles}},
+            ]
+            if anchor_job
+            else []
+        ),
+        *[
+            {"step": f"4_scene_part_{p['part']}", "tool": "deepx_generate", "args": {k: v for k, v in p.items() if k not in ("part", "scene_range")}}
+            for p in scene_job_parts
+        ],
+        {"step": "5_poll", "tool": "deepx_job_status", "args": {"job_id": "<from_deepx_generate>", "wait_seconds": 30}},
     ]
 
     return {
         "antigem_flow_extension_required": "extension_deepx-google-flow",
+        "bundled_flow_extension": inspect_bundled_flow_extension(),
         "preflight_steps": preflight_steps,
+        "deepx_mcp_sequence": deepx_mcp_sequence,
         "safe_batch_size": chunk_sz,
         "anchors_by_kind": anchors_by_kind,
         "anchor_job": anchor_job,

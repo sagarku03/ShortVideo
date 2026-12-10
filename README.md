@@ -18,7 +18,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 29 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 30 tools:
+  - `shortvideo_research_topic` *(Real-time 50+ source TODAY-dated deep web research + full page reading + consensus cross-checking)*
   - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 3` Flow jobs)*
   - `shortvideo_finish_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, scaffold, audit & 2K 60fps render)*
   - `shortvideo_get_playbook`
@@ -48,6 +49,9 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_rank_outliers` *(Channel-median outlier tracker + closed-loop memory tuning)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
   - `shortvideo_generate_voice` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
+- **Bundled Google Flow Nano Banana 3 AntiGem Plugin (`extensions/deepx-google-flow/` + `antigem-plugins.json`)**:
+  - Self-contained `deepx-google-flow` v1.2.8 upgraded for Google Flow **`Nano Banana 3`** (`BELUGA_THINKING_MED`), `/asb/` chip tracking, and `TrustedHTML` CSP safety.
+  - Wired into `shortvideo_prepare_flow_job` / `shortvideo_prep_episode` (`deepx_mcp_sequence`) and auto-synced via `./install.sh --register-mcp` (plus directly installable in AntiGem → **Settings → Custom AntiGem Plugins → Repositories → `sagarku03/ShortVideo`** with zero external repos needed!).
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`

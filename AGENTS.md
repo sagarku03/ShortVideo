@@ -36,4 +36,4 @@ This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Serve
    - `shortvideo_rank_outliers` / `shortvideo outliers`
    - `shortvideo_audit_channel` / `shortvideo audit`
    - `shortvideo_generate_voice` / `shortvideo voice`
-3. **Installing in one step:** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp`).
+3. **Installing in one step (Zero external dependencies):** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp`) to install `ShortVideo` MCP/CLI/Skills **AND** sync the bundled `Nano Banana 3` `deepx-google-flow` plugin (`extensions/deepx-google-flow/` -> `~/extensions/deepx-google-flow/`). You can also add `sagarku03/ShortVideo` directly in AntiGem → **Settings → Custom AntiGem Plugins → Repositories** (`antigem-plugins.json`).

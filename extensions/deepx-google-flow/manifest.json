@@ -1,0 +1,5097 @@
+{
+  "author": "Dipesh Kr Yadav",
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "description": "DeepX Google Flow Studio \u0026 DeepX MCP (v1.2.7): the complete DeepX Flow extension as an AntiGem MCP plugin — no side panel. Instant 11ms fast-path execution, full Google Flow Agent panel recognition, checks Google login, asks Agent Mode vs Standard mode before every generation, smooth \u0026 fast Standard Mode + reliable Agent \u003c-\u003e Standard switching; Agent Mode auto-splits big batches into ≤24-item parts pasted back-to-back with 100% autopilot approvals; Standard mode runs on AntiGem's native Flow engine and auto-switches to Agent Mode when Google shows an unusual-activity / extension block. Includes storyboard analyzer, characters, references, scene chaining, upscale, downloads and all deepx_* / flow_* tools. Google Flow Nov 2026 update — Agent panel detection, prompt box spark switch, quick answers with auto side panel, and semantic project asset search (exact + similar results).",
+  "host_permissions": [
+    "https://labs.google/*",
+    "https://labs.google.com/*",
+    "https://flow.google.com/*",
+    "https://*.google.com/*",
+    "https://aisandbox-pa.googleapis.com/*"
+  ],
+  "icon": "icon.png",
+  "icons": {
+    "128": "icon.png",
+    "16": "icon.png",
+    "32": "icon.png",
+    "48": "icon.png"
+  },
+  "id": "deepx-google-flow",
+  "keywords": [
+    "google-flow",
+    "deepx",
+    "agent-mode",
+    "nano-banana",
+    "veo",
+    "omni-flash",
+    "batch-generation",
+    "storyboard",
+    "antigem",
+    "asset-search"
+  ],
+  "manifest_version": 3,
+  "mcp_tools": [
+    {
+      "description": "PRIMARY TOOL for every DeepX/Google Flow image or video request. Before ANY generation the user must choose Agent Mode or Standard mode (without Agent): if generation_mode is missing this tool generates nothing and returns ASK_GENERATION_MODE — ask that one question, then call again with generation_mode. Agent Mode: switches Flow to Agent + 100% autopilot, splits \u003e24 prompts into parts of ≤24 and pastes them back-to-back. Standard mode: AntiGem native composer; if Google shows an 'unusual activity / extension / captcha' error it automatically re-sends the prompts in Agent Mode. Returns a job; poll deepx_job_status.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "description": "Analyze a raw story into scenes with @handles before generating.",
+            "type": "boolean"
+          },
+          "auto_fallback": {
+            "description": "Standard mode: switch to Agent Mode automatically when Google shows an unusual-activity / extension / captcha block (default true).",
+            "type": "boolean"
+          },
+          "autopilot": {
+            "description": "Agent Mode: auto-approve credit cards and answer Flow Agent questions (default true).",
+            "type": "boolean"
+          },
+          "character_names": {
+            "description": "Character @handles to preserve and lock across Agent Mode and Standard Mode batches.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "Standard mode: outputs per prompt (1–4).",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "custom_instructions": {
+            "description": "Agent Mode: persistent custom instructions to sync before pasting (defaults to DeepX Master Autopilot Director).",
+            "type": "string"
+          },
+          "download": {
+            "description": "Agent Mode: download new media to ~/flow-media when finished.",
+            "type": "boolean"
+          },
+          "download_concurrency": {
+            "description": "Parallel downloads per part (default 8). Each part downloads while the next part generates.",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "description": "Optional subfolder under ~ (e.g. 'deepx_renders/project') for orderly 01_, 02_ saved files.",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "Standard mode: prepare and guard-block the request without spending credits.",
+            "type": "boolean"
+          },
+          "duration": {
+            "description": "Video seconds (Omni Flash 1.2: 3-15s [default 10s, 3-10s free]; Veo 3.1 Lite/Quality/Fast: 4/6/8s; Omni 1.1 Flash: 4/5/6/8/10s).",
+            "type": "integer"
+          },
+          "filename": {
+            "description": "Optional output filename for single-item downloads.",
+            "type": "string"
+          },
+          "generation_mode": {
+            "description": "REQUIRED answer from the user: 'agent' (Google Flow Agent Mode) or 'standard' (without Agent). Never guess: if the user has not chosen for this request, omit it and the tool returns ASK_GENERATION_MODE so you can ask.",
+            "enum": [
+              "agent",
+              "standard"
+            ],
+            "type": "string"
+          },
+          "hero_references": {
+            "description": "Priority hero reference media IDs, @handles, or local paths kept consistent across items.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "image_model": {
+            "description": "Image model (default: Nano Banana 3; Agent: Nano Banana 3/2.1/Pro/2 Lite/Imagen 3; Standard: Nano Banana 3/2.1/Pro/2 Lite).",
+            "type": "string"
+          },
+          "max_per_part": {
+            "description": "Agent Mode items per pasted part (max 24, default 24).",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "Model shortcut for the media type (e.g. 'Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana Pro', 'Omni Flash 1.2', 'Veo 3.1 - Quality').",
+            "type": "string"
+          },
+          "new_project": {
+            "description": "Standard mode: create a new project first.",
+            "type": "boolean"
+          },
+          "no_references": {
+            "description": "Do not attach reference images.",
+            "type": "boolean"
+          },
+          "part_timeout_sec": {
+            "description": "Agent Mode: max seconds to wait for one part before sending the next (default 480 image / 900 video).",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Target Flow project (default: current).",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "One prompt, or a bulk request like '100 images of vintage cars' / '1 to 500 number designs' (auto-expanded).",
+            "type": "string"
+          },
+          "prompts": {
+            "description": "List of prompts, one output item each (any length; Agent Mode splits into parts of ≤24, Standard mode accepts ≤500).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "quality": {
+            "description": "Agent settings quality hint: 720p, 1080p, 2k, 4k.",
+            "type": "string"
+          },
+          "range_end": {
+            "description": "Range end for numbered sets (e.g. 1000).",
+            "type": "integer"
+          },
+          "range_start": {
+            "description": "Range start for numbered sets (default 1).",
+            "type": "integer"
+          },
+          "references": {
+            "description": "Reference media IDs, @handles or local image paths (Standard \u0026 Agent Mode).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "description": "Video resolution: 360p, 720p (default), 1080p, 2k, 4k, High, Medium, or Low.",
+            "type": "string"
+          },
+          "script_text": {
+            "description": "Storyboard/script; scenes separated by blank lines (or numbered lines). Use auto_breakdown for raw stories.",
+            "type": "string"
+          },
+          "style_lock": {
+            "description": "Shared style sentence appended to every Agent part for consistency.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title for new_project.",
+            "type": "string"
+          },
+          "total_count": {
+            "description": "Explicit total for a single subject prompt (e.g. 100).",
+            "type": "integer"
+          },
+          "video_model": {
+            "description": "Video model (Agent \u0026 Standard: Omni Flash 1.2 [default], Veo 3.1 - Lite; legacy retiring Dec 5, 2026: Omni 1.1 Flash / Veo 3.1 Quality / Fast).",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning (0–45). Poll deepx_job_status afterwards.",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_generate"
+    },
+    {
+      "description": "Poll any DeepX job (Agent Mode queue, standard batch, auto-fallback) by job_id. Waits up to wait_seconds (default 30, max 50) for completion. Shows parts done, stage, media_ids and fallback_job when standard mode was switched to Agent Mode.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "description": "Job id from deepx_generate or another tool.",
+            "type": "string"
+          },
+          "job_ids": {
+            "description": "Several job ids.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_seconds": {
+            "description": "0–50 seconds to wait.",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_job_status"
+    },
+    {
+      "description": "One-call readiness check: Google Flow tab, sign-in, project, Agent pill state, running jobs and whether standard mode was recently blocked. Opens Flow in the AntiGem browser if needed. Call at most once per session; never before deepx_generate.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_status"
+    },
+    {
+      "description": "Check that a Google account is signed in to Google Flow in the AntiGem browser (opens Flow if needed). If not signed in it returns LOGIN_REQUIRED with one message to tell the user; otherwise continue with the task.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_check_login"
+    },
+    {
+      "description": "DeepX knowledge: all Flow models, modes, ratios, durations, @handle referencing, prompt cinematography and the Agent vs Standard mode table.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_get_options"
+    },
+    {
+      "description": "Alias of deepx_get_options.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_get_options"
+    },
+    {
+      "description": "Cancel a DeepX job (Agent Mode queue or standard batch) and its children. Omit job_id to cancel everything running.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "description": "Legacy alias of job_id.",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "Job id.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_cancel_job"
+    },
+    {
+      "description": "Check whether Google Flow Agent Mode is active, which UI control is used (spark switch, Agent pill, or expanded Agent side panel), standard_trigger readiness, sub_editor state, and the latest quick answer.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_agent_status"
+    },
+    {
+      "description": "Check whether Google Flow Agent Mode is active, which UI control is used (spark switch, Agent pill, or expanded Agent side panel), standard_trigger readiness, sub_editor state, and the latest quick answer.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_status"
+    },
+    {
+      "description": "Turn Google Flow Agent on or off cleanly (omit active to toggle). Works reliably with the spark switch inside the prompt box, the older Agent pill, and expanded Agent side panels — waits for Standard composer and Settings trigger when turning off.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "true = on, false = off.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_toggle"
+    },
+    {
+      "description": "Turn Google Flow Agent on or off cleanly (omit active to toggle). Works reliably with the spark switch inside the prompt box, the older Agent pill, and expanded Agent side panels — waits for Standard composer and Settings trigger when turning off.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "true = on, false = off.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_toggle"
+    },
+    {
+      "description": "Configure Flow Agent settings: 100% autopilot ('Confirm before generating: Never'), default video/image model, aspect ratio, quality.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "16:9, 9:16 or 1:1.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Set Confirm before generating: Never (default true).",
+            "type": "boolean"
+          },
+          "image_model": {
+            "description": "Default agent image model.",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "video_model": {
+            "description": "Default agent video model.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_configure"
+    },
+    {
+      "description": "Configure Flow Agent settings: 100% autopilot ('Confirm before generating: Never'), default video/image model, aspect ratio, quality.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "16:9, 9:16 or 1:1.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Set Confirm before generating: Never (default true).",
+            "type": "boolean"
+          },
+          "image_model": {
+            "description": "Default agent image model.",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "video_model": {
+            "description": "Default agent video model.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_configure"
+    },
+    {
+      "description": "Write persistent custom instructions into Flow Agent (article_spark panel) for style/character consistency.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions_text": {
+            "description": "Instructions text (default: DeepX Master Autopilot Director).",
+            "type": "string"
+          },
+          "title": {
+            "description": "Entry title.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_set_instructions"
+    },
+    {
+      "description": "Write persistent custom instructions into Flow Agent (article_spark panel) for style/character consistency.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions_text": {
+            "description": "Instructions text (default: DeepX Master Autopilot Director).",
+            "type": "string"
+          },
+          "title": {
+            "description": "Entry title.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_set_instructions"
+    },
+    {
+      "description": "Approve any pending Flow Agent credit card ('Always approve in project' / 'Approve') and answer a pending Agent question.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "keywords": {
+            "description": "Topic words to pick the matching choice.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_approve_all"
+    },
+    {
+      "description": "Approve any pending Flow Agent credit card ('Always approve in project' / 'Approve') and answer a pending Agent question.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "keywords": {
+            "description": "Topic words to pick the matching choice.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_approve_all"
+    },
+    {
+      "description": "Agent Mode dispatch of a storyboard/prompt list (user already chose Agent Mode). Auto-splits into parts of ≤24 pasted back-to-back. Returns a job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Auto-approve + auto-answer (default true).",
+            "type": "boolean"
+          },
+          "character_names": {
+            "description": "Character @handles to keep in every item.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_instructions": {
+            "description": "Instructions to sync into Flow Agent first.",
+            "type": "string"
+          },
+          "download": {
+            "description": "Download new media when done.",
+            "type": "boolean"
+          },
+          "download_concurrency": {
+            "description": "Parallel downloads per part (default 8). Each part downloads while the next part generates.",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Video seconds per clip.",
+            "type": "integer"
+          },
+          "image_model": {
+            "description": "Agent image model.",
+            "type": "string"
+          },
+          "max_per_batch": {
+            "description": "Items per part (max 24).",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Target project.",
+            "type": "string"
+          },
+          "prompt_or_storyboard": {
+            "description": "Bulk request ('100 images of cyber cars', '1 to 1000 numbers') or multi-item storyboard text (blank-line separated).",
+            "type": "string"
+          },
+          "prompts": {
+            "description": "Explicit prompt list (split into parts of ≤24).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "range_end": {
+            "description": "Range end.",
+            "type": "integer"
+          },
+          "range_start": {
+            "description": "Range start (default 1).",
+            "type": "integer"
+          },
+          "storyboard_text": {
+            "description": "Alias of prompt_or_storyboard.",
+            "type": "string"
+          },
+          "total_count": {
+            "description": "Explicit total item count.",
+            "type": "integer"
+          },
+          "video_model": {
+            "description": "Agent video model.",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning (0–45).",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_dispatch"
+    },
+    {
+      "description": "Agent Mode dispatch of a storyboard/prompt list (user already chose Agent Mode). Auto-splits into parts of ≤24 pasted back-to-back. Returns a job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Auto-approve + auto-answer (default true).",
+            "type": "boolean"
+          },
+          "character_names": {
+            "description": "Character @handles to keep in every item.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_instructions": {
+            "description": "Instructions to sync into Flow Agent first.",
+            "type": "string"
+          },
+          "download": {
+            "description": "Download new media when done.",
+            "type": "boolean"
+          },
+          "download_concurrency": {
+            "description": "Parallel downloads per part (default 8). Each part downloads while the next part generates.",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Video seconds per clip.",
+            "type": "integer"
+          },
+          "image_model": {
+            "description": "Agent image model.",
+            "type": "string"
+          },
+          "max_per_batch": {
+            "description": "Items per part (max 24).",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Target project.",
+            "type": "string"
+          },
+          "prompt_or_storyboard": {
+            "description": "Bulk request ('100 images of cyber cars', '1 to 1000 numbers') or multi-item storyboard text (blank-line separated).",
+            "type": "string"
+          },
+          "prompts": {
+            "description": "Explicit prompt list (split into parts of ≤24).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "range_end": {
+            "description": "Range end.",
+            "type": "integer"
+          },
+          "range_start": {
+            "description": "Range start (default 1).",
+            "type": "integer"
+          },
+          "storyboard_text": {
+            "description": "Alias of prompt_or_storyboard.",
+            "type": "string"
+          },
+          "total_count": {
+            "description": "Explicit total item count.",
+            "type": "integer"
+          },
+          "video_model": {
+            "description": "Agent video model.",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning (0–45).",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_dispatch"
+    },
+    {
+      "description": "Agent Mode bulk queue for 1–5000 items (ranges like 1 to 1000, '100 images of X', or long prompt lists): ≤24 items per part, back-to-back, autopilot approvals. Returns a job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Auto-approve + auto-answer (default true).",
+            "type": "boolean"
+          },
+          "character_names": {
+            "description": "Character @handles to keep in every item.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_instructions": {
+            "description": "Instructions to sync into Flow Agent first.",
+            "type": "string"
+          },
+          "download": {
+            "description": "Download new media when done.",
+            "type": "boolean"
+          },
+          "download_concurrency": {
+            "description": "Parallel downloads per part (default 8). Each part downloads while the next part generates.",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Video seconds per clip.",
+            "type": "integer"
+          },
+          "image_model": {
+            "description": "Agent image model.",
+            "type": "string"
+          },
+          "max_per_batch": {
+            "description": "Items per part (max 24).",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Target project.",
+            "type": "string"
+          },
+          "prompt_or_storyboard": {
+            "description": "Bulk request ('100 images of cyber cars', '1 to 1000 numbers') or multi-item storyboard text (blank-line separated).",
+            "type": "string"
+          },
+          "prompts": {
+            "description": "Explicit prompt list (split into parts of ≤24).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "range_end": {
+            "description": "Range end.",
+            "type": "integer"
+          },
+          "range_start": {
+            "description": "Range start (default 1).",
+            "type": "integer"
+          },
+          "storyboard_text": {
+            "description": "Alias of prompt_or_storyboard.",
+            "type": "string"
+          },
+          "total_count": {
+            "description": "Explicit total item count.",
+            "type": "integer"
+          },
+          "video_model": {
+            "description": "Agent video model.",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning (0–45).",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_agent_batch_queue"
+    },
+    {
+      "description": "Agent Mode bulk queue for 1–5000 items (ranges like 1 to 1000, '100 images of X', or long prompt lists): ≤24 items per part, back-to-back, autopilot approvals. Returns a job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "autopilot": {
+            "description": "Auto-approve + auto-answer (default true).",
+            "type": "boolean"
+          },
+          "character_names": {
+            "description": "Character @handles to keep in every item.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_instructions": {
+            "description": "Instructions to sync into Flow Agent first.",
+            "type": "string"
+          },
+          "download": {
+            "description": "Download new media when done.",
+            "type": "boolean"
+          },
+          "download_concurrency": {
+            "description": "Parallel downloads per part (default 8). Each part downloads while the next part generates.",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "duration": {
+            "description": "Video seconds per clip.",
+            "type": "integer"
+          },
+          "image_model": {
+            "description": "Agent image model.",
+            "type": "string"
+          },
+          "max_per_batch": {
+            "description": "Items per part (max 24).",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "media_type": {
+            "description": "'image' or 'video'. Pass it explicitly when known.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Target project.",
+            "type": "string"
+          },
+          "prompt_or_storyboard": {
+            "description": "Bulk request ('100 images of cyber cars', '1 to 1000 numbers') or multi-item storyboard text (blank-line separated).",
+            "type": "string"
+          },
+          "prompts": {
+            "description": "Explicit prompt list (split into parts of ≤24).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "quality": {
+            "description": "720p, 1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "range_end": {
+            "description": "Range end.",
+            "type": "integer"
+          },
+          "range_start": {
+            "description": "Range start (default 1).",
+            "type": "integer"
+          },
+          "storyboard_text": {
+            "description": "Alias of prompt_or_storyboard.",
+            "type": "string"
+          },
+          "total_count": {
+            "description": "Explicit total item count.",
+            "type": "integer"
+          },
+          "video_model": {
+            "description": "Agent video model.",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning (0–45).",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_batch_queue"
+    },
+    {
+      "description": "Upscale a Flow image (2K/4K) or video (1080p/4K). Omit media_id to upscale the latest media.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "media_id": {
+            "description": "Media id (default latest).",
+            "type": "string"
+          },
+          "quality": {
+            "description": "1080p, 2k or 4k.",
+            "type": "string"
+          },
+          "type": {
+            "description": "image or video.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "0–45.",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_upscale_media"
+    },
+    {
+      "description": "Extract the last frame of a Flow video and (by default) upload it as a reference for the next scene.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "media_id": {
+            "description": "Video media id.",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Project id.",
+            "type": "string"
+          },
+          "upload": {
+            "description": "Upload frame to the project (default true).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_extract_last_frame"
+    },
+    {
+      "description": "Set the Google Flow tab zoom factor (e.g. 0.8).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "zoom_factor": {
+            "description": "Zoom factor 0.25–2.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "zoom_factor"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_set_zoom"
+    },
+    {
+      "description": "Read the Google Flow tab zoom factor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_get_zoom"
+    },
+    {
+      "description": "Reload the Google Flow tab (use only after an error).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_reload_tab"
+    },
+    {
+      "description": "Diagnostics: AntiGem APIs, Flow tab UI state, Agent pill, visible block notices, running jobs. Use only when something fails.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_doctor"
+    },
+    {
+      "description": "Return the default DeepX Master Autopilot Director instructions used for Agent Mode.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_get_master_instructions"
+    },
+    {
+      "description": "Detect protagonist characters/vehicles/animals/products in a script and propose @handles + reference prompts.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "protagonist_override": {
+            "description": "Force a protagonist name.",
+            "type": "string"
+          },
+          "raw_input": {
+            "description": "Script or story.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "raw_input"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_detect_entities"
+    },
+    {
+      "description": "Check Google Flow: opens the Flow tab if needed and reports logged_in (with the account and remaining credits), the open project, current composer settings and the job queue. If logged_in is false, tell the user to sign in to Flow in the AntiGem browser and stop.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_status"
+    },
+    {
+      "description": "List the image and video model families Google Flow currently offers.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_list_models"
+    },
+    {
+      "description": "List the user's Google Flow projects (projectId, title, created).",
+      "inputSchema": {
+        "properties": {
+          "limit": {
+            "description": "Max projects to return (default 20)",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_list_projects"
+    },
+    {
+      "description": "Create a new Google Flow project (direct, no generation). Opens it in the Flow tab by default, so the next flow_generate_image/flow_generate_video goes into it.",
+      "inputSchema": {
+        "properties": {
+          "open": {
+            "description": "Open the new project in the Flow tab (default true)",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "Project title (default: date/time like Flow's UI)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_create_project"
+    },
+    {
+      "description": "Rename a Google Flow project.",
+      "inputSchema": {
+        "properties": {
+          "project_id": {
+            "description": "Project ID",
+            "type": "string"
+          },
+          "title": {
+            "description": "New title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "flow_rename_project"
+    },
+    {
+      "description": "Open a Google Flow project in the Flow tab. Generation always goes into the project open in the tab.",
+      "inputSchema": {
+        "properties": {
+          "project_id": {
+            "description": "Project ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_open_project"
+    },
+    {
+      "description": "Read Flow's current composer settings (mode, model, aspect, count) from its settings chip, without changing anything.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_get_settings"
+    },
+    {
+      "description": "List images and videos in a Flow project (mediaId, type, title, prompt, size, pending). Optional query filters by title/prompt (like Flow's search box); pending_only lists videos still generating. cached_path is set when the file is already saved locally; use flow_get_media to fetch one.",
+      "inputSchema": {
+        "properties": {
+          "include_trashed": {
+            "description": "Also list media in Flow's trash (default false)",
+            "type": "boolean"
+          },
+          "pending_only": {
+            "description": "Only media still generating (default false)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project ID (default: the project open in the Flow tab)",
+            "type": "string"
+          },
+          "query": {
+            "description": "Optional case-insensitive text to search in titles and prompts",
+            "type": "string"
+          },
+          "type": {
+            "description": "Only images or only videos",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_list_media"
+    },
+    {
+      "description": "Get a Flow image or video as a local file (saved once in ~/flow-media; later calls reuse the same file, never copy it). Set view=true to also receive an image inline so you can look at it. To show it in chat, write ![caption](\u003cpath\u003e) on its own line.",
+      "inputSchema": {
+        "properties": {
+          "media_id": {
+            "description": "media_id from flow_list_media or flow_generate_image/flow_generate_video",
+            "type": "string"
+          },
+          "view": {
+            "description": "Also return the image inline for viewing (images only, default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_get_media"
+    },
+    {
+      "description": "Upload local image/video files into a Flow project (through Flow's own upload, so they appear in the project). Returns their new media ids, usable as references or frames. Not needed before flow_generate_*: those accept local paths directly.",
+      "inputSchema": {
+        "properties": {
+          "file_paths": {
+            "description": "Absolute local file paths (.png .jpg .jpeg .webp .gif .heic .mp4 .mov ...)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "project_id": {
+            "description": "Project to upload into (default: the open project, or a new one)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_paths"
+        ],
+        "type": "object"
+      },
+      "name": "flow_upload_media"
+    },
+    {
+      "description": "Generate IMAGES (not videos) on Google Flow with the user's own account. For videos use flow_generate_video. For several different prompts, pass them all at once in items (each with its own prompt and optional settings): they are sent to Flow one right after another and generate in parallel — do NOT call this tool once per prompt and wait in between. All settings are applied explicitly (defaults shown). Takes 15-30 s; images cost 0 credits on most plans. Waits up to wait_seconds; if not finished, returns job_id — call flow_get_job to keep waiting. Results are saved once in ~/flow-media; to show one in chat write ![caption](\u003cpath\u003e) on its own line.",
+      "inputSchema": {
+        "properties": {
+          "aspect_ratio": {
+            "description": "Default 16:9",
+            "enum": [
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Number of images 1-4 (default 1)",
+            "type": "integer"
+          },
+          "dry_run": {
+            "description": "Only build and check the request, then block it before sending (no credits); returns what would be sent",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "model": {
+            "description": "Default Nano Banana 3",
+            "enum": [
+              "Nano Banana 3",
+              "Nano Banana 2.1",
+              "Nano Banana Pro",
+              "Nano Banana 2 Lite"
+            ],
+            "type": "string"
+          },
+          "new_project": {
+            "description": "Create a new project first (default false)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project to generate in (default: the open project, or a new one)",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What to generate (single prompt; use items for several)",
+            "type": "string"
+          },
+          "references": {
+            "description": "Optional reference images (variants, edits, same character): Flow media ids and/or local file paths (absolute, ~/..., or relative to the Termux home; uploaded automatically)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait for all results before returning the job ids (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_generate_image"
+    },
+    {
+      "description": "Generate VIDEOS (not images) on Google Flow — from text, from a start (and optional end) frame, or from reference images with the user's own account. For images use flow_generate_image. For several different prompts, pass them all at once in items: they generate in parallel. Videos cost credits (Nov 2026): Omni Flash 1.2 (default) = 3 credits/s at 720p, 1 credit/s at 360p (3-15s); Veo 3.1 Lite = 10 credits (5 on Ultra; 4/6/8s); Omni 1.1 Flash / Veo 3.1 Fast \u0026 Quality retire Dec 5, 2026. Times count — set max_credits to cap it. Results are saved once in ~/flow-media.",
+      "inputSchema": {
+        "properties": {
+          "aspect_ratio": {
+            "description": "Default 16:9",
+            "enum": [
+              "16:9",
+              "9:16"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Number of videos 1-4 (default 1)",
+            "type": "integer"
+          },
+          "dry_run": {
+            "description": "Only build and check the request, then block it before sending (no credits); returns what would be sent",
+            "type": "boolean"
+          },
+          "duration": {
+            "description": "Clip seconds (Omni Flash 1.2: 3-15s [default 10s]; Veo 3.1: 4/6/8s; Omni 1.1 Flash: 4/5/6/8/10s)",
+            "enum": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ],
+            "type": "integer"
+          },
+          "end_frame": {
+            "description": "Optional last frame; needs start_frame",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "description": "Total credit limit for the whole call; prompts that would go over it are skipped before generating",
+            "type": "integer"
+          },
+          "model": {
+            "description": "Default Omni Flash 1.2 (Veo 3.1 Fast/Quality \u0026 Omni 1.1 Flash retire Dec 5, 2026)",
+            "enum": [
+              "Omni Flash 1.2",
+              "Omni 1.1 Flash",
+              "Veo 3.1 - Lite",
+              "Veo 3.1 - Fast",
+              "Veo 3.1 - Quality"
+            ],
+            "type": "string"
+          },
+          "new_project": {
+            "description": "Create a new project first (default false)",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "Project to generate in (default: the open project, or a new one)",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What should happen in the video (single prompt; use items for several)",
+            "type": "string"
+          },
+          "references": {
+            "description": "Optional reference images (Ingredients mode, max 3 recommended): Flow media ids and/or local file paths. Cannot be combined with start_frame/end_frame. Not supported by Veo 3.1 - Quality",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "description": "Video resolution (default 720p; Omni Flash 1.2 supports 360p/720p/1080p)",
+            "enum": [
+              "360p",
+              "720p",
+              "1080p",
+              "2k",
+              "4k",
+              "High",
+              "Medium",
+              "Low"
+            ],
+            "type": "string"
+          },
+          "start_frame": {
+            "description": "Optional first frame (Frames mode): a Flow image media id or a local image path (uploaded automatically)",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait for all results before returning the job ids (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_generate_video"
+    },
+    {
+      "description": "Get the status of one or more Flow generation jobs, waiting up to wait_seconds for them to finish. Returns local file paths when done.",
+      "inputSchema": {
+        "properties": {
+          "job_id": {
+            "description": "Job ID returned by flow_generate_image or flow_generate_video",
+            "type": "string"
+          },
+          "job_ids": {
+            "description": "Several job IDs at once",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_get_job"
+    },
+    {
+      "description": "Check Flow video generation status by media id (done / pending / failed). Finished videos are downloaded once to ~/flow-media and their paths returned.",
+      "inputSchema": {
+        "properties": {
+          "download": {
+            "description": "Download finished videos (default true)",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "type": "object"
+      },
+      "name": "flow_video_status"
+    },
+    {
+      "description": "Get the newest images or videos (\"the last image\", \"the previous 2 videos\"): first the results of this session's tools, then the newest items of the project. Use the returned media_id with other flow_* tools.",
+      "inputSchema": {
+        "properties": {
+          "count": {
+            "description": "How many (default 1)",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Project to look in (default: the open project)",
+            "type": "string"
+          },
+          "type": {
+            "description": "Only images or only videos",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_get_last_media"
+    },
+    {
+      "description": "Rename an image or video in Flow.",
+      "inputSchema": {
+        "properties": {
+          "media_id": {
+            "description": "Media id",
+            "type": "string"
+          },
+          "title": {
+            "description": "New title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "flow_rename_media"
+    },
+    {
+      "description": "Move images/videos to Flow's trash (reversible with flow_restore_media). Always confirm with the user before calling this.",
+      "inputSchema": {
+        "properties": {
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "type": "object"
+      },
+      "name": "flow_trash_media"
+    },
+    {
+      "description": "Restore images/videos from Flow's trash.",
+      "inputSchema": {
+        "properties": {
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "type": "object"
+      },
+      "name": "flow_restore_media"
+    },
+    {
+      "description": "Join, trim and reorder Flow videos into one MP4 with Flow's own export (no credits). Clips play in the given order and may repeat; mixed aspects use the first clip's size. Saved in ~/flow-media; show it in chat with ![caption](\u003cpath\u003e).",
+      "inputSchema": {
+        "properties": {
+          "clips": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "upload_back": {
+            "description": "Also upload the result into the open Flow project (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clips"
+        ],
+        "type": "object"
+      },
+      "name": "flow_combine_videos"
+    },
+    {
+      "description": "Export a Flow video as an animated GIF (270p, no credits), saved in ~/flow-media.",
+      "inputSchema": {
+        "properties": {
+          "media_id": {
+            "description": "Video media id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_video_to_gif"
+    },
+    {
+      "description": "Save one frame of a Flow video as a PNG (done on the phone, no credits), e.g. the last frame to continue a video with start_frame. Optionally uploads it into Flow and returns its media_id.",
+      "inputSchema": {
+        "properties": {
+          "at_seconds": {
+            "description": "Time of the frame (default: the last frame)",
+            "type": "number"
+          },
+          "media_id": {
+            "description": "Video media id",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Target project for an uploaded frame; defaults to current project.",
+            "type": "string"
+          },
+          "upload": {
+            "description": "Also upload the frame into the open Flow project (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_extract_frame"
+    },
+    {
+      "description": "Create a Flow scene (timeline saved in Flow) from videos in the given order. For just a combined file use flow_combine_videos.",
+      "inputSchema": {
+        "properties": {
+          "aspect_ratio": {
+            "description": "Default 16:9",
+            "enum": [
+              "16:9",
+              "9:16"
+            ],
+            "type": "string"
+          },
+          "media_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "type": "object"
+      },
+      "name": "flow_create_scene"
+    },
+    {
+      "description": "Edit a whole Flow video with a text instruction (Omni edit; costs credits like an Omni video of the clip length). Returns a job; the edited video is a new media item.",
+      "inputSchema": {
+        "properties": {
+          "dry_run": {
+            "description": "Only check the request and block it before sending (no credits)",
+            "type": "boolean"
+          },
+          "media_id": {
+            "description": "Video media id",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "How to change the video",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning the job_id (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "flow_edit_video"
+    },
+    {
+      "description": "Edit one image into a NEW VERSION of the same tile (iterations: \"make the jacket red\", \"add a ladybug\"). Works on any version of the tile (pass that version's media_id). For a separate new image based on it, use flow_generate_image with references instead. Returns a job; the result is a new media_id in the same tile.",
+      "inputSchema": {
+        "properties": {
+          "aspect_ratio": {
+            "description": "Optional; default keeps the current aspect",
+            "enum": [
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "Only check the request and block it before sending",
+            "type": "boolean"
+          },
+          "media_id": {
+            "description": "The image (version) to edit",
+            "type": "string"
+          },
+          "model": {
+            "description": "Optional; default keeps Flow's current model",
+            "enum": [
+              "Nano Banana 3",
+              "Nano Banana 2.1",
+              "Nano Banana Pro",
+              "Nano Banana 2 Lite"
+            ],
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What to change",
+            "type": "string"
+          },
+          "references": {
+            "description": "Optional extra reference images (media ids in the same project, or local file paths)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning the job_id (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "flow_edit_image"
+    },
+    {
+      "description": "Extend an Omni Flash 1.2 video seamlessly with a new 3-10 s clip (\"Omni Extend\", Google AI Plus/Pro/Ultra, web only). Only for Omni Flash 1.2 clips — Veo Extend was retired Nov 5, 2026 (for Veo clips use flow_extract_frame upload:true then flow_generate_video with start_frame). Returns a job.",
+      "inputSchema": {
+        "properties": {
+          "dry_run": {
+            "description": "Only check the request and block it before sending (no credits)",
+            "type": "boolean"
+          },
+          "media_id": {
+            "description": "Omni Flash 1.2 video media id",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "What happens next",
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning the job_id (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "flow_extend_video"
+    },
+    {
+      "description": "Upscale a Flow video (360p Omni → 720p; 720p videos may offer 1080p / 4K). The upscaled copy is a new media item saved in ~/flow-media. Returns a job.",
+      "inputSchema": {
+        "properties": {
+          "media_id": {
+            "description": "Video media id",
+            "type": "string"
+          },
+          "resolution": {
+            "description": "Default 720p",
+            "enum": [
+              "720p",
+              "1080p",
+              "4K"
+            ],
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning the job_id (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_upscale_video"
+    },
+    {
+      "description": "Upscale a Flow image to 2K or 4K (4K may only be offered for Nano Banana Pro images). Takes about 40 s; the upscaled copy is a new media item saved in ~/flow-media.",
+      "inputSchema": {
+        "properties": {
+          "media_id": {
+            "description": "Image media id",
+            "type": "string"
+          },
+          "resolution": {
+            "description": "Default 2K",
+            "enum": [
+              "2K",
+              "4K"
+            ],
+            "type": "string"
+          },
+          "wait_seconds": {
+            "description": "Seconds to wait before returning the job_id (0-50, default 45)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "flow_upscale_image"
+    },
+    {
+      "description": "Stop waiting for a queued/running Flow job (or all when job_id is omitted). A generation Flow already accepted keeps running in Flow.",
+      "inputSchema": {
+        "properties": {
+          "job_id": {
+            "description": "Optional job ID",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_cancel"
+    },
+    {
+      "description": "Lock or unlock the Flow tab for the user. When locked, the user sees an overlay on the Flow tab and cannot interact with it unless they press Unlock, which only lasts until they leave the tab (it locks again when they come back). The lock is kept across app restarts until you unlock it. While any flow_* tool is working, the tab is blocked anyway.",
+      "inputSchema": {
+        "properties": {
+          "locked": {
+            "description": "true to lock, false to remove the lock",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "locked"
+        ],
+        "type": "object"
+      },
+      "name": "flow_lock_tab"
+    },
+    {
+      "description": "Heuristic script segmentation, entity detection, reference prompts and local-asset matching. No external LLM is called.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Target aspect ratio ('16:9' landscape, '9:16' vertical/shorts, '1:1' square).",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "asset_dirs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "genre_or_style": {
+            "description": "Optional genre or visual style (e.g. 'cinematic photorealistic 8k', 'cyberpunk sci-fi', 'luxury commercial', '2.5D anime').",
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "pacing": {
+            "default": "cinematic",
+            "description": "Pacing of the video storyboard.",
+            "enum": [
+              "cinematic",
+              "dynamic",
+              "slow",
+              "fast-paced"
+            ],
+            "type": "string"
+          },
+          "protagonist_override": {
+            "description": "Optional explicit protagonist name or handle if requested by user.",
+            "type": "string"
+          },
+          "raw_input": {
+            "description": "The user's raw input: exact story text, script, bullet points, Hindi or multilingual script, or commercial brief. Strictly prioritized and preserved.",
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "style_preset": {
+            "description": "Style preset based on skills: 'retro_8bit' (8-bit/16-bit arcade pixel art), 'matanyone_matting' (chroma key green screen character matting), 'gemini_multimodal' (multimodal AI director), 'hindi_2d_documentary' (2D Hindi Spy \u0026 Intelligence Documentary), or 'cinematic' (photorealistic 8k).",
+            "enum": [
+              "cinematic",
+              "retro_8bit",
+              "matanyone_matting",
+              "gemini_multimodal",
+              "hindi_2d_documentary"
+            ],
+            "type": "string"
+          },
+          "target_scene_count": {
+            "description": "Optional desired scene count (auto-detected if omitted, typically 3-6 scenes).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_analyze_script"
+    },
+    {
+      "description": "Queue up to 500 image/video prompts. Warm text-only submissions reuse verified settings. Optional bounded concurrency, pacing, pre-send retries, downloads and last-frame scene chaining. Returns a job; poll flow_get_job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_batch_generate"
+    },
+    {
+      "description": "Analyze a script, prepare missing entity reference images and render a scene chain. Returns a workflow job; dry runs stop when a later stage needs generated IDs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Target aspect ratio ('16:9' landscape, '9:16' vertical/shorts, '1:1' square).",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "genre_or_style": {
+            "description": "Optional genre or visual style (e.g. 'cinematic photorealistic 8k', 'cyberpunk sci-fi', 'luxury commercial', '2.5D anime').",
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "image_model": {
+            "type": "string"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing": {
+            "default": "cinematic",
+            "description": "Pacing of the video storyboard.",
+            "enum": [
+              "cinematic",
+              "dynamic",
+              "slow",
+              "fast-paced"
+            ],
+            "type": "string"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "protagonist_override": {
+            "description": "Optional explicit protagonist name or handle if requested by user.",
+            "type": "string"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "description": "The user's raw input: exact story text, script, bullet points, Hindi or multilingual script, or commercial brief. Strictly prioritized and preserved.",
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "style_preset": {
+            "description": "Style preset based on skills: 'retro_8bit' (8-bit/16-bit arcade pixel art), 'matanyone_matting' (chroma key green screen character matting), 'gemini_multimodal' (multimodal AI director), 'hindi_2d_documentary' (2D Hindi Spy \u0026 Intelligence Documentary), or 'cinematic' (photorealistic 8k).",
+            "enum": [
+              "cinematic",
+              "retro_8bit",
+              "matanyone_matting",
+              "gemini_multimodal",
+              "hindi_2d_documentary"
+            ],
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "target_scene_count": {
+            "description": "Optional desired scene count (auto-detected if omitted, typically 3-6 scenes).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_storyboard"
+    },
+    {
+      "description": "Generate or upload named reference assets, persist @handles, optionally render linked video scenes. Returns a workflow job.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "characters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "local_path": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "image_model": {
+            "type": "string"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "video_model": {
+            "type": "string"
+          },
+          "video_scenes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action_prompt": {
+                  "type": "string"
+                },
+                "character_name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_character_pipeline"
+    },
+    {
+      "description": "List stored named reference assets and native character tiles visible in the project.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_list_characters"
+    },
+    {
+      "description": "Generate and name a character through Character Studio (default), or create a named image reference with native_studio=false. Returns a job. Studio dry run validates UI preparation only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "character_name": {
+            "type": "string"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "model": {
+            "type": "string"
+          },
+          "native_studio": {
+            "type": "boolean"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_generate_character"
+    },
+    {
+      "description": "Upload an image once, rename the library asset and persist its reusable @handle. Does not create a native Character Studio entry.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_attach": {
+            "description": "Automatically attach the uploaded character reference to the active Flow prompt box.",
+            "type": "boolean"
+          },
+          "character_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_upload_character"
+    },
+    {
+      "description": "Rename a persisted reference asset or a native character visible in the current page.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "new_name": {
+            "type": "string"
+          },
+          "old_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_rename_character"
+    },
+    {
+      "description": "Attach existing media IDs, registered @handles or unambiguous library titles to the composer, verifying exact chip IDs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_name": {
+            "type": "string"
+          },
+          "asset_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "clear_stale": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slot": {
+            "enum": [
+              "Start",
+              "End"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_attach_references"
+    },
+    {
+      "description": "Extract the last frame of a completed video and use it as the start frame for the next prompt. Supply previous_media_id or use the most recent video.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "media_id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "next_prompt": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_chain_scene"
+    },
+    {
+      "description": "Download media by ID, a list of IDs (media_ids — parallel, ordered names) or URL into local terminal storage, with an optional filename and folder.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "concurrency": {
+            "description": "Parallel downloads (default 8).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "media_id": {
+            "type": "string"
+          },
+          "media_ids": {
+            "description": "Bulk download (v1.2.4): many media IDs at once, downloaded in parallel (8 at a time) and saved with ordered names 001_, 002_ … in this exact order. Use this instead of one call per image.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prefix": {
+            "description": "Optional name part after the number, e.g. 'quote' -\u003e 001_quote_\u003cid\u003e.jpg.",
+            "type": "string"
+          },
+          "start_index": {
+            "description": "Number offset for ordered names (e.g. 24 -\u003e first file is 025_).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "Media type hint; skips a lookup per file.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_download_media"
+    },
+    {
+      "description": "Evaluate JavaScript in the Flow page MAIN world for diagnostics. Returns its serializable result.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "flow_eval_script"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_generate_video. Generate VIDEOS (not images) on Google Flow — from text, from a start (and optional end) frame, or from reference images with the user's own account. For images use flow_generate_image. For several different prompts, pass them all at once in items (each with its own prompt and optional settings): they are sent one right after another and generate in parallel — do NOT call this tool once per prompt and wait in between. max_credits is the total for the whole call. All settings are applied explicitly (defaults shown). Videos cost credits: Omni 1.1 Flash 360p = 4/5/6/7 and 720p = 7/10/12/15 for 4/6/8/10 s; Veo 3.1 Lite 10, Fast 20, Quality 100 (fixed 720p, 8 s); times count — set max_credits to cap it. Takes about 1-5 min: waits up to wait_seconds, then returns job_id and media_ids — call flow_get_job (or flow_video_status) to keep waiting. Results are saved once in ~/flow-media; to show one in chat write ![caption](\u003cpath\u003e) on its own line.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Aspect ratio: '16:9' (landscape), '9:16' (portrait/shorts), or '1:1' (square).",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "description": "Omni: 4, 6, 8 or 10 seconds; Veo: 8 seconds.",
+            "type": "integer"
+          },
+          "end_image_id": {
+            "description": "Media ID of end frame in Flow library (required for startAndEndVideo).",
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "mode": {
+            "default": "textToVideo",
+            "description": "Generation mode: 'textToVideo', 'imageToVideo' (animates start frame), 'startAndEndVideo' (interpolates start \u0026 end), or 'referenceImagesToVideo' (style/character reference).",
+            "enum": [
+              "textToVideo",
+              "imageToVideo",
+              "startAndEndVideo",
+              "referenceImagesToVideo"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "Current model name from flow_get_options. Legacy aliases imagen-3, veo-omni, veo-quality, veo-lite and veo-fast are accepted.",
+            "type": "string"
+          },
+          "no_references": {
+            "default": false,
+            "description": "Set true ONLY if user explicitly instructed not to use reference characters or images.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The descriptive prompt for the video generation.",
+            "type": "string"
+          },
+          "reference_assets": {
+            "description": "Names of reference characters, hero vehicles, or images from project library to bind into the ingredient bar (e.g. ['tesla_roadster']).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reference_media_ids": {
+            "description": "Media IDs of character or style reference assets.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seed": {
+            "description": "Not selectable through the current Flow website UI. Passing seed returns an explicit error.",
+            "type": "number"
+          },
+          "start_image_id": {
+            "description": "Media ID of start frame in Flow library (required for imageToVideo or startAndEndVideo).",
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_generate_video"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_generate_image. Generate IMAGES (not videos) on Google Flow with the user's own account. For videos use flow_generate_video. For several different prompts, pass them all at once in items (each with its own prompt and optional settings): they are sent to Flow one right after another and generate in parallel — do NOT call this tool once per prompt and wait in between. All settings are applied explicitly (defaults shown). Takes 15-30 s; images cost 0 credits on most plans. Waits up to wait_seconds; if not finished, returns job_id — call flow_get_job to keep waiting. Results are saved once in ~/flow-media; to show one in chat write ![caption](\u003cpath\u003e) on its own line.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Aspect ratio: '16:9', '9:16', '1:1', etc.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "default": 1,
+            "description": "Number of output images (1-4).",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The descriptive prompt for image generation.",
+            "type": "string"
+          },
+          "reference_media_ids": {
+            "description": "Optional reference media IDs to blend or guide styling.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seed": {
+            "description": "Not selectable through the current Flow website UI. Passing seed returns an explicit error.",
+            "type": "number"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_generate_image"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_batch_generate. Queue up to 500 image/video prompts. Warm text-only submissions reuse verified settings. Optional bounded concurrency, pacing, pre-send retries, downloads and last-frame scene chaining. Returns a job; poll flow_get_job.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_batch_generate"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_batch_generate. Queue up to 500 image/video prompts. Warm text-only submissions reuse verified settings. Optional bounded concurrency, pacing, pre-send retries, downloads and last-frame scene chaining. Returns a job; poll flow_get_job.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "script_text"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_rapid_batch_dispatch"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_analyze_script. Heuristic script segmentation, entity detection, reference prompts and local-asset matching. No external LLM is called.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Target aspect ratio ('16:9' landscape, '9:16' vertical/shorts, '1:1' square).",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "genre_or_style": {
+            "description": "Optional genre or visual style (e.g. 'cinematic photorealistic 8k', 'cyberpunk sci-fi', 'luxury commercial', '2.5D anime').",
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "pacing": {
+            "default": "cinematic",
+            "description": "Pacing of the video storyboard.",
+            "enum": [
+              "cinematic",
+              "dynamic",
+              "slow",
+              "fast-paced"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "protagonist_override": {
+            "description": "Optional explicit protagonist name or handle if requested by user.",
+            "type": "string"
+          },
+          "raw_input": {
+            "description": "The user's raw input: exact story text, script, bullet points, Hindi or multilingual script, or commercial brief. Strictly prioritized and preserved.",
+            "type": "string"
+          },
+          "style_preset": {
+            "description": "Style preset based on skills: 'retro_8bit' (8-bit/16-bit arcade pixel art), 'matanyone_matting' (chroma key green screen character matting), 'gemini_multimodal' (multimodal AI director), 'hindi_2d_documentary' (2D Hindi Spy \u0026 Intelligence Documentary), or 'cinematic' (photorealistic 8k).",
+            "enum": [
+              "cinematic",
+              "retro_8bit",
+              "matanyone_matting",
+              "gemini_multimodal",
+              "hindi_2d_documentary"
+            ],
+            "type": "string"
+          },
+          "target_scene_count": {
+            "description": "Optional desired scene count (auto-detected if omitted, typically 3-6 scenes).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "raw_input"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_analyze_and_breakdown_script"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_storyboard. Analyze a script, prepare missing entity reference images and render a scene chain. Returns a workflow job; dry runs stop when a later stage needs generated IDs.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "type": "string"
+          },
+          "auto_breakdown": {
+            "type": "boolean"
+          },
+          "auto_download": {
+            "type": "boolean"
+          },
+          "concurrent_prompts": {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "download_folder": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_frame": {
+            "type": "string"
+          },
+          "hero_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "is_concat": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "max_retries": {
+            "maximum": 3,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "textToVideo",
+              "textToImage"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "no_references": {
+            "type": "boolean"
+          },
+          "pacing_delay_sec": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "number"
+          },
+          "previous_media_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "prompts": {
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "aspect_ratio": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 4,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "duration": {
+                      "type": "integer"
+                    },
+                    "end_frame": {
+                      "type": "string"
+                    },
+                    "max_credits": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "no_references": {
+                      "type": "boolean"
+                    },
+                    "project_id": {
+                      "type": "string"
+                    },
+                    "prompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "start_frame": {
+                      "type": "string"
+                    },
+                    "wait_for_completion": {
+                      "type": "boolean"
+                    },
+                    "wait_seconds": {
+                      "maximum": 50,
+                      "minimum": 0,
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "rapid_dispatch": {
+            "type": "boolean"
+          },
+          "raw_input": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "script_text": {
+            "type": "string"
+          },
+          "start_frame": {
+            "type": "string"
+          },
+          "tag_filenames": {
+            "type": "boolean"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_rapid_storyboard_autopilot"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_character_pipeline. Generate or upload named reference assets, persist @handles, optionally render linked video scenes. Returns a workflow job.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "Aspect ratio for all outputs.",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ],
+            "type": "string"
+          },
+          "characters": {
+            "description": "List of characters or entities to generate and register. If omitted, extracted from script_text.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Character/entity name, e.g. 'samurai', 'tesla_roadster', 'golden_tiger'.",
+                  "type": "string"
+                },
+                "prompt": {
+                  "description": "Portrait generation prompt describing character appearance, clothes, and style.",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Entity type (default: 'character').",
+                  "enum": [
+                    "character",
+                    "vehicle",
+                    "animal",
+                    "product"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "prompt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "raw_input": {
+            "description": "Alias for script_text: raw story, prompt, or script to auto-extract characters and universal entities from.",
+            "type": "string"
+          },
+          "script_text": {
+            "description": "Optional raw script or story. If characters array is omitted, entities will be auto-detected from this script.",
+            "type": "string"
+          },
+          "video_model": {
+            "default": "veo-quality",
+            "description": "Veo model for video scenes.",
+            "enum": [
+              "veo-quality",
+              "veo-lite",
+              "veo-omni"
+            ],
+            "type": "string"
+          },
+          "video_scenes": {
+            "description": "Optional list of sequential video scenes to generate back-to-back.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action_prompt": {
+                  "description": "What happens in this video scene.",
+                  "type": "string"
+                },
+                "character_name": {
+                  "description": "Which character to reference.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "character_name",
+                "action_prompt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_auto_character_pipeline"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_video_status. Check Flow video generation status by media id (done / pending / failed). Finished videos are downloaded once to ~/flow-media and their paths returned.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "media_id": {
+            "description": "The media ID returned from deepx_generate_video.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_check_status"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_upload_media. Upload local image/video files into a Flow project (through Flow's own upload, so they appear in the project). Returns their new media ids, usable as references or frames. Not needed before flow_generate_*: those accept local paths directly.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "asset_name": {
+            "description": "Optional alias/display name for the uploaded asset in Flow.",
+            "type": "string"
+          },
+          "auto_attach": {
+            "description": "Automatically attach the uploaded asset to the active Flow prompt box.",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "file_name": {
+            "description": "Optional display filename.",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Absolute local path to the image or video file.",
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_upload_asset"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_list_characters. List stored named reference assets and native character tiles visible in the project.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_list_characters"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_download_media. Download media by ID, a list of IDs (media_ids — parallel, ordered names) or URL into local terminal storage, with an optional filename and folder.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "concurrency": {
+            "description": "Parallel downloads (default 8).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "filename": {
+            "description": "Target filename e.g. 'hero_scene_01.mp4'.",
+            "type": "string"
+          },
+          "folder": {
+            "default": "deepx_renders",
+            "description": "Subfolder under Chrome Downloads.",
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "media_id": {
+            "type": "string"
+          },
+          "media_ids": {
+            "description": "Bulk download (v1.2.4): many media IDs at once, downloaded in parallel (8 at a time) and saved with ordered names 001_, 002_ … in this exact order. Use this instead of one call per image.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prefix": {
+            "description": "Optional name part after the number, e.g. 'quote' -\u003e 001_quote_\u003cid\u003e.jpg.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "start_index": {
+            "description": "Number offset for ordered names (e.g. 24 -\u003e first file is 025_).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "Media type hint; skips a lookup per file.",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Direct FifeURL or download redirect URL of the media.",
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_download_media"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_rename_project. Rename a Google Flow project.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "new_name": {
+            "description": "New title for the Google Flow project.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "new_name"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_rename_project"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_create_project. Create a new Google Flow project (direct, no generation). Opens it in the Flow tab by default, so the next flow_generate_image/flow_generate_video goes into it.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "deepx_open_new_project"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_rename_character. Rename a persisted reference asset or a native character visible in the current page.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "new_name": {
+            "description": "New character name/handle.",
+            "type": "string"
+          },
+          "old_name": {
+            "description": "Current character name/handle to rename.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "old_name",
+          "new_name"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_rename_character"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_upload_character. Upload an image once, rename the library asset and persist its reusable @handle. Does not create a native Character Studio entry.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "auto_attach": {
+            "description": "Automatically attach the uploaded character reference to the active Flow prompt box.",
+            "type": "boolean"
+          },
+          "character_name": {
+            "description": "Name/handle for the character (e.g. 'deepesh').",
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "file_path": {
+            "description": "Absolute local path to the image file (e.g. from user uploaded images in chat).",
+            "type": "string"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "file_path",
+          "character_name"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_upload_character"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_generate_character. Generate and name a character through Character Studio (default), or create a named image reference with native_studio=false. Returns a job. Studio dry run validates UI preparation only.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "character_name": {
+            "description": "Character name/handle according to the story/script (e.g. 'rohan_student', 'rohan_ca', 'saraswati_mother').",
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "model": {
+            "description": "Current model name from flow_get_options. Legacy aliases imagen-3, veo-omni, veo-quality, veo-lite and veo-fast are accepted.",
+            "type": "string"
+          },
+          "native_studio": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "Detailed visual description of character (features, expression, clothes, age, 2.5D or cinematic style).",
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "character_name",
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_generate_character"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_attach_references. Attach existing media IDs, registered @handles or unambiguous library titles to the composer, verifying exact chip IDs.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "asset_name": {
+            "description": "Name of the character or library asset to attach (e.g. 'rohan_student', 'rohan_ca', or previous video title).",
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset_name"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_attach_library_reference"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_attach_references. Attach existing media IDs, registered @handles or unambiguous library titles to the composer, verifying exact chip IDs.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "asset_names": {
+            "description": "List of character, image, or video asset names to attach into the prompt box (up to 5).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset_names"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_attach_references_batch"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_chain_scene. Extract the last frame of a completed video and use it as the start frame for the next prompt. Supply previous_media_id or use the most recent video.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "aspect_ratio": {
+            "default": "16:9",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ],
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "duration": {
+            "description": "Omni: 4, 6, 8 or 10 seconds; Veo: 8 seconds.",
+            "type": "integer"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "model": {
+            "description": "Current model name from flow_get_options. Legacy aliases imagen-3, veo-omni, veo-quality, veo-lite and veo-fast are accepted.",
+            "type": "string"
+          },
+          "next_prompt": {
+            "description": "The prompt text for the next scene to generate.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reference_assets": {
+            "description": "Optional additional reference assets to stack alongside the terminal frame.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "next_prompt"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_auto_chain_scene"
+    },
+    {
+      "description": "Chrome Flow MCP compatibility alias for flow_eval_script. Evaluate JavaScript in the Flow page MAIN world for diagnostics. Returns its serializable result.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "JavaScript code string (can include 'return \u003cvalue\u003e').",
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "max_credits": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "wait_for_completion": {
+            "type": "boolean"
+          },
+          "wait_seconds": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_eval_script"
+    },
+    {
+      "description": "Search assets inside a Google Flow project with Flow's new semantic search. Returns 'exact' matches first (name / prompt / metadata text) and then 'similar' results that Flow found from the image or video content itself (color, subject, mood). Use it to find a shot or ingredient by describing it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_after": {
+            "description": "Clear the search box afterwards.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Max results (default 60).",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Flow project to search (default: current project).",
+            "type": "string"
+          },
+          "query": {
+            "description": "What to find: an asset name, words from its prompt, OR a description of what it looks like / is about (e.g. 'blue neon city at night', 'sad mood close-up', 'red car').",
+            "type": "string"
+          },
+          "wait_ms": {
+            "description": "How long to wait for Similar results to load (800–15000, default 3500).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "flow_search_assets"
+    },
+    {
+      "description": "Search assets inside a Google Flow project with Flow's new semantic search. Returns 'exact' matches first (name / prompt / metadata text) and then 'similar' results that Flow found from the image or video content itself (color, subject, mood). Use it to find a shot or ingredient by describing it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_after": {
+            "description": "Clear the search box afterwards.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Max results (default 60).",
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Flow project to search (default: current project).",
+            "type": "string"
+          },
+          "query": {
+            "description": "What to find: an asset name, words from its prompt, OR a description of what it looks like / is about (e.g. 'blue neon city at night', 'sad mood close-up', 'red car').",
+            "type": "string"
+          },
+          "wait_ms": {
+            "description": "How long to wait for Similar results to load (800–15000, default 3500).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "deepx_search_assets"
+    },
+    {
+      "description": "Open the full Google Flow Agent chat. Flow now shows quick Agent answers right above the prompt box; this clicks 'Use side panel' / 'Read more' to open the full conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "flow_agent_open_chat"
+    },
+    {
+      "description": "Open the full Google Flow Agent chat. Flow now shows quick Agent answers right above the prompt box; this clicks 'Use side panel' / 'Read more' to open the full conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "deepx_flow_agent_open_chat"
+    }
+  ],
+  "name": "DeepX Google Flow Studio (DeepX MCP)",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "debugger",
+    "storage",
+    "downloads",
+    "alarms",
+    "antigemFiles"
+  ],
+  "skills": "skills",
+  "version": "1.2.8",
+  "worker": "worker.js"
+}
