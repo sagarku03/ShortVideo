@@ -6,7 +6,9 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 
 ---
 
-## Core Style Philosophy
+## Owner Rules & Core Style Philosophy (`RULES.md`)
+Read [`RULES.md`](./RULES.md) before making any changes or generating videos — it is the **Single Source of Truth** loaded live by `shortvideo_get_playbook` and `shortvideo playbook`. AI agents must strictly follow only what is in `RULES.md` without improvising unrequested styles or effects:
+- **Strictly 2D Flat Comic Artwork ONLY (Zero Realistic/3D Images):** Clean 2D flat cartoon comic illustrations with uniform bold black ink outlines and flat cel-shading (`Nano Banana 3` ONLY). Strictly NO photorealistic photos, NO 3D CGI, and automated `NON_2D_STYLE` rejection in `qa.py` / `sync_flow_media` / `validate_project`.
 - **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
 - **Strict Niche Lock (`"What If Scenarios"` ONLY):** Focused 100% on speculative cause-and-effect `"What If"` scenarios (alternate history, Earth/space physics, economy, society) — strictly NO psychology lectures, NO self-help moralizing, and NO unrelated tutorials.
 - **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap + 100% Unique Cuts):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — with 1 unique artwork per cut (zero repeated frames) and Act 3 scaling into 2nd/3rd-order scenario fallout.

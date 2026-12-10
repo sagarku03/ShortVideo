@@ -80,8 +80,9 @@ def setup_python_env(use_system: bool = False) -> Path:
 
 
 def install_skills():
-    """Install SKILL.md into standard cross-agent skill directories."""
+    """Install SKILL.md and RULES.md into standard cross-agent skill directories."""
     skill_src = REPO_ROOT / "SKILL.md"
+    rules_src = REPO_ROOT / "RULES.md"
     home = Path.home()
     targets = [
         home / ".agents" / "skills" / "shortvideo",
@@ -95,6 +96,8 @@ def install_skills():
     for target_dir in targets:
         target_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(skill_src, target_dir / "SKILL.md")
+        if rules_src.exists():
+            shutil.copy2(rules_src, target_dir / "RULES.md")
         print(f"[OK] Installed skill -> {target_dir / 'SKILL.md'}")
 
 

@@ -123,6 +123,8 @@ def test_mcp_stdio(
     assert pb_data["niche_lock"]["niche"] == "What If Scenarios"
     assert pb_data["niche_lock"]["channel_name"] == "SochWhatIf"
     assert pb_data["niche_lock"]["default_handle"] == "@SochWhatIf"
+    assert pb_data["owner_rules"]["exists"] and pb_data["owner_rules"]["no_ai_improvisation"] is True
+    assert "2d flat cartoon comic" in pb_data["master_style_lock"].lower() and "never photorealistic" in pb_data["master_style_lock"].lower()
     assert not lines[3]["result"]["isError"], lines[3]
     plan_data = json.loads(lines[3]["result"]["content"][0]["text"])
     assert plan_data["world_count"] == 2 and plan_data["frame_count"] >= 2
@@ -138,6 +140,7 @@ def test_mcp_stdio(
     assert fjob["frame_count"] >= 2 and len(fjob["anchor_job"]["prompts"]) == 3
     assert fjob["anchors_by_kind"]["subject"] == ["hero", "pilot"]
     assert fjob["anchors_by_kind"]["style"] == ["comic_ink"]
+    assert all("2d flat cartoon comic" in p.lower() and "no photorealistic" in p.lower() for p in fjob["scene_job"]["prompts"])
     # Verify per-beat reference isolation excludes unrelated anchors
     assert all("pilot" in fm["forbidden_refs"] for fm in fjob["frame_map"])
 
@@ -972,6 +975,32 @@ def main():
             encoding="utf-8",
         )
         test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, comments_json, out_mp4)
+
+        # Verify strict 2D guard rejects noisy photorealistic textures and banned style prompts, and Android canonical URI helper
+        import numpy as np
+        from shortvideo.qa import inspect_scene_image
+        from shortvideo.flow_bridge import _enforce_2d_prompt
+        from shortvideo.renderer import _to_android_canonical_path
+
+        rng = np.random.default_rng(7)
+        photo_like = np.clip(
+            128.0 + rng.normal(0.0, 26.0, size=(256, 256, 3)),
+            0,
+            255,
+        ).astype(np.uint8)
+        bad_img = tmp / "fake_photo.png"
+        Image.fromarray(photo_like).save(bad_img)
+        rep_bad = inspect_scene_image(bad_img, min_dim=128, require_2d=True)
+        assert not rep_bad["style_2d_ok"] and any("NON_2D_STYLE" in e for e in rep_bad["issues"]), rep_bad
+
+        try:
+            _enforce_2d_prompt("DSLR photorealistic portrait of a runner", strict_2d=True)
+            raise AssertionError("Expected ValueError on banned photorealistic keyword")
+        except ValueError:
+            pass
+
+        assert _to_android_canonical_path(Path("/sdcard/Download/ShortVideos/test.mp4")) == "/storage/emulated/0/Download/ShortVideos/test.mp4"
+        print("[PASS] Strict RULES.md 2D guard, banned prompt check & Android canonical MediaStore path verified")
 
 
 if __name__ == "__main__":

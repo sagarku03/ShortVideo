@@ -4,12 +4,41 @@ import re
 from pathlib import Path
 
 MASTER_STYLE_LOCK = (
-    "Clean 2D flat cartoon comic illustration style, bold uniform black ink outlines, "
-    "cozy flat cel-shading, consistent topic color palette, minimalist cartoon characters "
-    "with simple dot eyes and expressive eyebrows, NO embedded text, NO watermarks, "
+    "STRICTLY Clean 2D flat cartoon comic illustration style ONLY — NEVER photorealistic photography, "
+    "NEVER DSLR photo, NEVER 3D CGI render, NEVER live-action human skin/textures. "
+    "Bold uniform black ink outlines, cozy flat cel-shading, consistent topic color palette, "
+    "minimalist 2D cartoon characters with clean inked features, NO embedded text, NO watermarks, "
     "NO corner logos, 1:1 full-bleed square aspect ratio (strictly NO multi-panel grids, "
     "NO turnaround character sheets, NO white margins or borders)."
 )
+
+STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading"
+STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO real-life photography"
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+RULES_FILE = REPO_ROOT / "RULES.md"
+
+
+def load_owner_rules() -> dict:
+    """Read RULES.md dynamically from repo root so owner rule edits take immediate effect."""
+    text = RULES_FILE.read_text(encoding="utf-8") if RULES_FILE.exists() else ""
+    headings = [line.lstrip("# ").strip() for line in text.splitlines() if line.startswith("## ")]
+    return {
+        "rules_file": str(RULES_FILE),
+        "exists": RULES_FILE.exists(),
+        "no_ai_improvisation": True,
+        "sections": headings,
+        "markdown": text,
+    }
+
+
+def get_playbook() -> dict:
+    """Return PLAYBOOK enriched with live RULES.md contents so edits to RULES.md apply automatically."""
+    rules_info = load_owner_rules()
+    return {
+        **PLAYBOOK,
+        "owner_rules": rules_info,
+    }
 
 CONTINUITY_PROMPT_SUFFIX = (
     "Keep the EXACT same character designs, outfits, color palette, lighting, and 360-degree "
@@ -275,8 +304,11 @@ PLAYBOOK = {
         "NEVER inject English-only <emotion> or generation-splitting <break> SSML tags onto Hindi (language='hi') transcripts — Cartesia officially documents emotion tags for English only, and mid-stream tags cause slurred Hindi pronunciation.",
     ],
     "hook_formulas_count": 21,
+    "strict_2d_prefix": STRICT_2D_PREFIX,
+    "strict_2d_negative": STRICT_2D_NEGATIVE,
     "master_style_lock": MASTER_STYLE_LOCK,
     "continuity_prompt_suffix": CONTINUITY_PROMPT_SUFFIX,
+    "owner_rules_file": str(RULES_FILE),
     "supported_emojis": ["⚡", "💀", "🔥", "💡", "⚠️", "👊", "🧠", "✅", "❌"],
 }
 
@@ -736,12 +768,12 @@ def build_continuity_plan(
             ),
             "carryover_motif": carryover,
             "prompt_guidance": (
-                f"{visual_subject}. "
+                f"{STRICT_2D_PREFIX}: {visual_subject}. "
                 f"[SPOKEN NOW ({slot['start']:.2f}s-{slot['end']:.2f}s): \"{slot['spoken_text']}\" | "
                 f"FULL PHRASE: \"{slot['spoken_phrase']}\"] "
                 f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}]{ref_lock_note} "
                 f"{strict_excl} World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
-                f"{CONTINUITY_PROMPT_SUFFIX}"
+                f"{CONTINUITY_PROMPT_SUFFIX} ({STRICT_2D_NEGATIVE})."
             ),
         })
         prev_world = world_label

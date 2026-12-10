@@ -7,8 +7,32 @@ from pathlib import Path
 from PIL import Image
 
 from .qa import audit_visual_assets
-from .templates import MASTER_STYLE_LOCK
+from .templates import MASTER_STYLE_LOCK, STRICT_2D_NEGATIVE, STRICT_2D_PREFIX
 from .watermark import remove_corner_watermark
+
+_BANNED_STYLE_RE = re.compile(
+    r"\b(photorealistic|photo-realistic|hyperrealistic|dslr|live[- ]action|3d\s+render|unreal\s+engine|cgi\s+render|real-life\s+photo)\b",
+    re.IGNORECASE,
+)
+
+
+def _enforce_2d_prompt(prompt: str, strict_2d: bool = True) -> str:
+    """Reject positive non-2D style requests and enforce explicit 2D flat comic style prefix+suffix."""
+    cleaned = str(prompt or "").strip()
+    if strict_2d:
+        positive_only = re.sub(r"\b(?:no|never|without|zero|avoid)\s+[^.,;()\n]+", "", cleaned, flags=re.IGNORECASE)
+        match = _BANNED_STYLE_RE.search(positive_only)
+        if match:
+            raise ValueError(
+                f"Rule violation: banned non-2D style term '{match.group(0)}' in prompt. "
+                "Strictly 2D flat cartoon comic illustrations ONLY."
+            )
+        low = cleaned.lower()
+        if "2d flat" not in low and "2d cartoon" not in low:
+            cleaned = f"{STRICT_2D_PREFIX}: {cleaned}"
+        if "no photorealistic" not in low:
+            cleaned = f"{cleaned} ({STRICT_2D_NEGATIVE}).".strip()
+    return cleaned
 
 _TS_HMS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]+)?$")
 _TS_MS_RE = re.compile(r"^(\d+)[-_](\d{1,2})[._](\d{1,3})(?:\.[^.]+)?$")
@@ -84,8 +108,9 @@ def prepare_flow_job(
     anchors: list[dict] | None = None,
     project_id: str | None = None,
     image_model: str = DEFAULT_FLOW_IMAGE_MODEL,
+    strict_2d: bool = True,
 ) -> dict:
-    """Build 3-bucket (Subject/Scene/Style) per-beat Flow payloads from continuity_plan.json."""
+    """Build 3-bucket (Subject/Scene/Style) strict-2D per-beat Flow payloads from continuity_plan.json."""
     keyframes = plan.get("keyframes", [])
     style_lock = plan.get("style_lock", MASTER_STYLE_LOCK)
 
@@ -107,15 +132,15 @@ def prepare_flow_job(
             anchors_by_kind["style"].append(handle)
 
         prefix = (
-            "Object anchor sheet (centered on plain dark backdrop, zero text):"
+            f"{STRICT_2D_PREFIX}, Object anchor sheet (centered on plain dark backdrop, zero text):"
             if kind == "prop"
             else (
-                "Style palette sheet (abstract swatch & ink line reference, zero text):"
+                f"{STRICT_2D_PREFIX}, Style palette sheet (flat cel-shading swatch & bold black ink line reference, zero text):"
                 if kind == "style"
-                else "Character anchor sheet (front and 3/4 view on plain cream backdrop, zero text):"
+                else f"{STRICT_2D_PREFIX}, Character anchor sheet (front and 3/4 view on plain cream backdrop, zero text):"
             )
         )
-        anchor_prompts.append(f"{prefix} {desc}")
+        anchor_prompts.append(_enforce_2d_prompt(f"{prefix} {desc}", strict_2d=strict_2d))
         rename_handles.append(handle)
 
     scene_prompts = []
@@ -138,7 +163,7 @@ def prepare_flow_job(
         primary_subject = (kf.get("primary_visual_subject") or "").strip()
         if primary_subject and primary_subject.lower() not in prompt_text.lower():
             prompt_text = f"Subject priority: {primary_subject}. {prompt_text}".strip()
-        scene_prompts.append(prompt_text)
+        scene_prompts.append(_enforce_2d_prompt(prompt_text, strict_2d=strict_2d))
         frame_map.append({
             "file": kf.get("file"),
             "start": kf.get("start"),
@@ -218,6 +243,7 @@ def sync_flow_media(
     plan_path: Path | None = None,
     expected_names: list[str] | None = None,
     strict_conflicts: bool = False,
+    strict_2d: bool = True,
 ) -> dict:
     """Validate numbering order, naming/manifest integrity, clean corner AI badges, and sync sequential scene_NNN.png."""
     src_dir = (flow_dir or (Path.home() / "flow-media")).expanduser().resolve()
@@ -364,8 +390,14 @@ def sync_flow_media(
                 src.unlink()
 
     remaining = [p.name for p in src_dir.iterdir() if p.is_file()] if src_dir.exists() else []
-    qa_report = audit_visual_assets(dst_dir, [f["target"] for f in synced], min_dim=min_dim) if synced else {"passed": True, "errors": [], "warnings": []}
+    qa_report = (
+        audit_visual_assets(dst_dir, [f["target"] for f in synced], min_dim=min_dim, require_2d=strict_2d)
+        if synced
+        else {"passed": True, "non_2d_files": [], "errors": [], "warnings": []}
+    )
     warnings.extend(qa_report.get("warnings", []))
+    for err in qa_report.get("errors", []):
+        warnings.append(f"VISUAL_QA_REJECT: {err}")
 
     return {
         "flow_dir": str(src_dir),
@@ -376,6 +408,7 @@ def sync_flow_media(
         "end_index": cur_idx - 1 if synced else int(start_index) - 1,
         "files": synced,
         "visual_qa": qa_report,
+        "non_2d_files": qa_report.get("non_2d_files", []),
         "conflicts": conflicts,
         "warnings": warnings,
         "flow_dir_clean": len(remaining) == 0,

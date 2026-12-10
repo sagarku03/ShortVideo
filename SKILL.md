@@ -6,7 +6,9 @@ description: Universal Faceless 2D Comic "What If Scenarios" Short & Reel Produc
 
 # ShortVideo Studio — "What If Scenarios" 2D Comic Reel Producer
 
-Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"What If Scenarios"` videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels** using genuine **film directing craft** instead of repetitive slideshows or post-processing camera effects.
+Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"What If Scenarios"` videos** for **YouTube Shorts, Instagram Reels, and Facebook Reels** using strictly **2D flat cartoon comic illustrations**, genuine **film directing craft**, and **exact owner rules**.
+
+> **NON-NEGOTIABLE OWNER RULES (`RULES.md`):** Before running any step, read [`RULES.md`](./RULES.md) (or inspect `owner_rules` returned by `shortvideo_get_playbook`). **Strictly follow only what is defined in `RULES.md` — NEVER improvise, mix styles, insert photorealistic/3D photos, add video zoom/pan/pill-boxes/kicker badges, switch away from Hindi Rohan (`sonic-3.6`), or downgrade from `Nano Banana 3`.** Any edits the owner makes to `RULES.md` override defaults automatically.
 
 ---
 
@@ -18,9 +20,10 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 1. Non-Negotiable Visual Philosophy
+## 1. Non-Negotiable Visual Philosophy (Strictly 2D Flat Comic ONLY)
 
-- **Zero Artificial Video Effects:** Never apply zoom-in, zoom-out, pan, shake, white flash, or synthetic video overlays. Every `1080x1080` square comic image must be shown **clean, crisp, full-frame, and still**.
+- **100% 2D Flat Cartoon Comic Art (ZERO Realistic Photos or 3D CGI):** Every scene (`scene_001.png ... scene_NNN.png`) MUST be clean 2D flat cartoon comic artwork with bold black ink outlines and flat cel-shading generated via **`Nano Banana 3`**. Strictly NEVER allow photorealistic photos, live-action skin/street shots, or 3D CGI (`shortvideo_sync_flow_media` & `shortvideo_validate_project` automatically reject `NON_2D_STYLE` images).
+- **Zero Artificial Video Effects:** Never apply zoom-in, zoom-out, pan, shake, white flash, or synthetic video overlays. Every `1:1` square comic image must be shown **clean, crisp, full-frame, and still**.
 - **100% Unique Sequential Frames (ZERO Image Repetition):** Every single `1.2s – 2.5s` cut MUST display a fresh, never-before-seen artwork (`1 cut = 1 unique scene_NNN.png`). Strictly NEVER reuse, loop, or ping-pong the same image twice anywhere in the timeline (`shortvideo_validate_project` rejects duplicate scenes).
 - **Trigger-Word Millisecond Sync (`-33ms` Perceptual Lead, `>=0.90s` Comprehension Floor):** Concrete spoken nouns/cities/numbers/actions lock onto Cartesia `/tts/sse` word timestamps (or 10ms RMS acoustic energy valleys). Each visual snaps `33ms` ahead of word onset (`V > A` human psychophysics window) while enforcing a minimum `0.90s` (`900ms`) Working Memory + P300 + `3–4` fixation hold (`0.45s` only for explicit `--trigger` lists) so viewers absorb every frame without flash-cut fatigue.
 - **Think Like a Film Director First (`1.2s – 2.5s` medium beats, `1.65s` target):** A 55–65s video needs **~32–46 unique sequential frames** (`~1.25s–1.50s` in the 0–3s hook, `1.6s–2.5s` in the core story, up to `3.0s` for complex cutaways). Do NOT paste the same central trigger object (`hero_prop`) into every frame or flash images faster than human comprehension.
@@ -97,7 +100,7 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 - **Top Header (`y = 296..515` at 2K):** Clean 2-line **Title Case (mixed capital + small letters, never ALL CAPS)** condensed sans-serif hook title positioned just above the comic panel (`<=96px` auto-fit, White `#FFFFFF` + Yellow `#FFD400` + inline vector emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, Devanagari `LAYOUT_RAQM` shaping) with zero kicker pill clutter.
 - **Center Comic Frame (`1040x1040` at `y = 368..1408` or `1040x1180` 4:5 panel):** Shared `master_style_lock` (`still` fast PPM concat or optional `subtle_drift`), with `@SochWhatIf` watermark cleanly positioned at `panel_h - 72` above bottom border.
 - **Safe-Zone Borderless Captions (`y = 1446 / 1458`, `<= 810px` width, zero rounded box):** Clean bold black-outlined captions clearing Shorts (`380-576px` bottom) and Reels (`400-422px` bottom + right icon rail), with `54px->36px` auto-fit & Devanagari HarfBuzz support.
-- **Render, Audio Mix & Auto-Publish Bundle:** Fast uncompressed `.ppm` `-f concat`, YouTube specs (`-colorspace bt709`, `-g 15`, `-tune stillimage`), `-14 LUFS / -1.0 dBTP @ 48 kHz`, De-Esser/boxy-cut Voice EQ, tension `riser`/`subdrop` SFX, Visual QA (blank + 2x2 grid check), automatic `.srt` + `4:5`-safe `_cover.png` + `_publish_pack.json`, checkpoint resume (`shortvideo_episode_state`), and `channel_memory.json` feedback loop.
+- **Render, Audio Mix & Android Gallery/Player Visibility:** Stage final `+faststart` muxing cleanly in local `$TMPDIR` before sequential `fsync` write into `/sdcard/Download/ShortVideos/` + synchronize a playable `.mp4` copy to `/sdcard/Movies/ShortVideos/` on Android + broadcast MediaStore scan so **phone Albums & Video Player apps display every new render immediately**. Includes YouTube specs (`-colorspace bt709`, `-g 15`, `-tune stillimage`), `-14 LUFS / -1.0 dBTP @ 48 kHz`, De-Esser Voice EQ, SFX, Visual QA (`NON_2D_STYLE` + blank + 2x2 grid check), automatic `.srt` + `4:5`-safe `_cover.png` + `_publish_pack.json`, checkpoint resume (`shortvideo_episode_state`), and `channel_memory.json`.
 
 ---
 

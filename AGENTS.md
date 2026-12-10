@@ -1,11 +1,16 @@
 # AGENTS.md — Universal Agent Instructions (Codex / Antigravity / Universal)
 
-This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Server + CLI** strictly for **"What If Scenarios"** 9:16 2D comic vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
+This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Server + CLI** strictly for **"What If Scenarios"** 9:16 **2D flat comic** vertical videos (YouTube Shorts, Instagram Reels, Facebook Reels).
 
-1. **Read `SKILL.md` first** for the **Strict `"What If Scenarios"` Niche Lock** (`@SochWhatIf`, zero psychology/self-help moralizing), the **Film-Director Visual Planning Framework** (`LITERAL_ACTION`, `REACTION_SHOT`, `INSERT_CUTAWAY`, `METAPHORICAL_SYMBOL`, `CONTRAST_SCALE`), **<=35% Hero-Prop Cap**, 100% unique cuts, anti-tripod neutral `@character` anchors, **millisecond trigger-word cuts (`-33ms` lead)** with **medium readable pacing (`1.2s–2.5s`, `1.65s` target, `>=0.90s` floor)**, 360° camera rotation, and the AntiGem Flow Bridge.
-2. **Use the 24-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (supports all 3 user flows: use explicit given topic -> evaluate directly; no topic -> auto-pick via `shortvideo_discover_topics`; ask for 10-20 topics -> MMR-diversified calibrated list; always loop `shortvideo_fact_check_script` until `APPROVED_FINAL` before generating `sonic-3` voice):
+1. **Read `RULES.md` AND `SKILL.md` FIRST (Strictly ZERO AI Improvisation):**
+   - `RULES.md` is the **Single Source of Truth** containing all non-negotiable owner rules (`2D flat comic art ONLY — NEVER photorealistic or 3D CGI`, `Nano Banana 3`, `Title Case header`, `borderless captions`, `Hindi Rohan sonic-3.6 ONLY`, `45–66s / 40–70s 7-yr everyday Hindi`, `2K 60fps -> /sdcard/Download/ShortVideos/ + /sdcard/Movies/ShortVideos/ Android Albums sync`, `zero video FX`, `zero psychology/moralizing`, and `3-platform persistent ledger`).
+   - Follow `RULES.md` literally. **Never improvise, inject realistic photos, or add features outside `RULES.md`.** Any edits the owner makes to `RULES.md` take immediate effect via `shortvideo_get_playbook`.
+2. **Use the 27-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (supports all 3 user flows: use explicit given topic -> evaluate directly; no topic -> auto-pick via `shortvideo_discover_topics`; ask for 10-20 topics -> MMR-diversified calibrated list; always loop `shortvideo_fact_check_script` until `APPROVED_FINAL` before generating `sonic-3.6` voice):
    - `shortvideo_get_playbook` / `shortvideo playbook`
    - `shortvideo_discover_topics` / `shortvideo topics`
+   - `shortvideo_check_duplicate` / `shortvideo check-duplicate`
+   - `shortvideo_list_published` / `shortvideo ledger`
+   - `shortvideo_mark_published` / `shortvideo mark-published`
    - `shortvideo_mine_comments` / `shortvideo mine-comments`
    - `shortvideo_score_hooks` / `shortvideo hooks`
    - `shortvideo_score_script` / `shortvideo score-script`

@@ -21,7 +21,7 @@ from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import inspect_episode_state, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.scroll_stop import check_scroll_stop
-from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from shortvideo.topics import discover_topics
 from shortvideo.visual_continuity import check_visual_continuity
 from shortvideo.voice import generate_cartesia_voiceover
@@ -211,6 +211,7 @@ TOOLS = [
                 },
                 "project_id": {"type": "string", "description": "Optional Google Flow project ID."},
                 "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 3; do not use legacy 2.1/2 Lite)."},
+                "strict_2d": {"type": "boolean", "description": "Enforce strict 2D flat comic prompts and reject photorealistic/3D keywords (default true)."},
                 "output_job_path": {"type": "string", "description": "Optional path to save flow_jobs.json."},
             },
             "additionalProperties": False,
@@ -236,6 +237,7 @@ TOOLS = [
                 "expected_names": {"type": "array", "items": {"type": "string"}, "description": "Optional ordered expected filenames/slugs to verify downloaded order."},
                 "strict_conflicts": {"type": "boolean", "description": "Abort sync with an error if any duplicate suffix or manifest naming conflict is detected (default false)."},
                 "clean_corner_badge": {"type": "boolean", "description": "Detect & cleanly remove bottom-right AI corner sparkle badge via NCC + reverse alpha (default false)."},
+                "strict_2d": {"type": "boolean", "description": "Detect and reject photorealistic/3D non-2D images during visual QA (default true)."},
             },
             "required": ["scenes_dir"],
             "additionalProperties": False,
@@ -608,7 +610,7 @@ def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
 def handle_tool_call(name: str, args: dict) -> dict:
     """Dispatch MCP tool invocation to shared shortvideo modules."""
     if name == "shortvideo_get_playbook":
-        return {"version": __version__, **PLAYBOOK}
+        return {"version": __version__, **get_playbook()}
 
     if name == "shortvideo_analyze_audio":
         return detect_speech_segments(
@@ -736,6 +738,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             anchors=args.get("anchors"),
             project_id=args.get("project_id"),
             image_model=args.get("image_model", "Nano Banana 3"),
+            strict_2d=bool(args.get("strict_2d", True)),
         )
         out_job = args.get("output_job_path")
         if out_job:
@@ -757,6 +760,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             plan_path=Path(args["plan_path"]) if args.get("plan_path") else None,
             expected_names=args.get("expected_names"),
             strict_conflicts=bool(args.get("strict_conflicts", False)),
+            strict_2d=bool(args.get("strict_2d", True)),
         )
 
     if name == "shortvideo_score_hooks":

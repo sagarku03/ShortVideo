@@ -5,6 +5,7 @@ import gc
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -850,11 +851,14 @@ def validate_project(config_path: Path) -> dict:
             "Use sequential in-art keyframes instead of video motion/overlays."
         )
 
-    # Pre-render Visual QA Guard: blank renders & accidental 2x2 grids
+    # Pre-render Visual QA Guard: blank renders, 2x2 grids, and non-2D/photorealistic drift
+    non_2d_files: list[str] = []
     if scenes_dir.exists() and cfg.get("scenes"):
-        vqa = audit_visual_assets(scenes_dir, [sc["file"] for sc in cfg["scenes"]], min_dim=256)
+        require_2d = not bool(cfg.get("allow_non_2d", False))
+        vqa = audit_visual_assets(scenes_dir, [sc["file"] for sc in cfg["scenes"]], min_dim=256, require_2d=require_2d)
         errors.extend(vqa["errors"])
         warnings.extend(vqa["warnings"])
+        non_2d_files = list(vqa.get("non_2d_files") or [])
 
     slow_count = sum(1 for d in durations if d > 3.5)
     if slow_count:
@@ -941,6 +945,7 @@ def validate_project(config_path: Path) -> dict:
             "flash_scenes_under_0_85s": flash_count,
             "unique_scene_count": len(file_uses),
             "duplicate_scene_count": sum(1 for cuts in file_uses.values() if len(cuts) > 1),
+            "non_2d_scenes": len(non_2d_files),
             "cross_phrase_bleed_cuts": cross_phrase_bleed_cuts,
             "trigger_locked_cuts": trigger_locked_cuts,
             "trigger_drift_warnings": trigger_drift_warnings,
@@ -958,14 +963,79 @@ def validate_project(config_path: Path) -> dict:
     }
 
 
-def _scan_media_file(path: Path) -> None:
-    """Trigger Android MediaStore indexing when available so Gallery/Video Players detect new renders."""
+def _to_android_canonical_path(path: Path) -> str:
+    """Normalize /sdcard/... to /storage/emulated/0/... so Android MediaProvider recognizes URIs cleanly."""
+    raw = str(path)
+    if raw == "/sdcard" or raw.startswith("/sdcard/"):
+        return "/storage/emulated/0" + raw[len("/sdcard"):]
+    return raw
+
+
+def _publish_media_copy(src: Path, dst: Path) -> None:
+    """Stream a completed media file sequentially + fsync so Android FUSE triggers a clean MediaStore scan."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with open(src, "rb") as rf, open(dst, "wb") as wf:
+        shutil.copyfileobj(rf, wf, length=1024 * 1024)
+        wf.flush()
+        os.fsync(wf.fileno())
+    now = time.time()
+    try:
+        os.utime(dst, (now, now))
+    except Exception:
+        pass
+
+
+def _scan_media_file(path: Path) -> dict:
+    """Trigger Android MediaStore indexing via Termux:API (when functional) + Android broadcast fallback."""
+    info = {"path": str(path), "termux_scan": False, "broadcast_sent": False}
+    if not path.exists():
+        return info
+    canonical = _to_android_canonical_path(path)
     scanner = shutil.which("termux-media-scan")
-    if scanner and path.exists():
+    if scanner:
         try:
-            subprocess.run([scanner, str(path)], capture_output=True, check=False, timeout=5)
+            proc = subprocess.run([scanner, canonical], capture_output=True, text=True, check=False, timeout=5)
+            info["termux_scan"] = proc.returncode == 0
         except Exception:
             pass
+    am_bin = shutil.which("am")
+    if am_bin:
+        try:
+            subprocess.run(
+                [
+                    am_bin,
+                    "broadcast",
+                    "-a",
+                    "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                    "-d",
+                    f"file://{canonical}",
+                ],
+                capture_output=True,
+                check=False,
+                timeout=5,
+            )
+            info["broadcast_sent"] = True
+        except Exception:
+            pass
+    return info
+
+
+def _mirror_to_android_movies(src_mp4: Path, resolved_output: Path, cfg: dict) -> Path | None:
+    """Mirror Download/ShortVideos MP4 into /sdcard/Movies/ShortVideos/ so OEM Albums & Video apps always index it."""
+    if not bool(cfg.get("mirror_to_movies", True)):
+        return None
+    norm = _to_android_canonical_path(resolved_output)
+    if not norm.startswith("/storage/emulated/0/Download/"):
+        return None
+    movies_root = Path("/sdcard/Movies")
+    if not movies_root.is_dir():
+        return None
+    target = movies_root / "ShortVideos" / resolved_output.name
+    if target.resolve() == resolved_output.resolve():
+        return None
+    _publish_media_copy(src_mp4, target)
+    _scan_media_file(target)
+    return target
 
 
 def _pipe_silent_video(
@@ -1482,6 +1552,7 @@ def build_video(
 
         # Compatibility fix: amix does not accept inputs_weight in all ffmpeg builds; omit weights when uniform
         fc_str = ";".join(fc_parts).replace(":inputs_weight=1", "")
+        staged_output = tmp / "final_faststart.mp4"
         mix_cmd = [
             "ffmpeg",
             "-y",
@@ -1500,11 +1571,13 @@ def build_video(
             "-b:a", "192k",
             "-movflags", "+faststart",
             "-t", f"{total_frames / fps:.3f}",
-            str(resolved_output),
+            str(staged_output),
         ]
         _run_ffmpeg_with_progress(mix_cmd, duration, stage="mix")
+        _publish_media_copy(staged_output, resolved_output)
+        movies_mirror_path = _mirror_to_android_movies(staged_output, resolved_output, cfg)
 
-    _scan_media_file(resolved_output)
+    scan_info = _scan_media_file(resolved_output)
     export_bundle = bool(cfg.get("export_publish_bundle", True))
     srt_path = None
     cover_path = None
@@ -1522,6 +1595,7 @@ def build_video(
                 width=width,
                 height=height,
             )
+            _scan_media_file(cover_path)
         pack_path = resolved_output.with_name(f"{resolved_output.stem}_publish_pack.json")
         build_publish_pack(cfg, resolved_output, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
 
@@ -1536,6 +1610,8 @@ def build_video(
     return {
         "output_path": str(resolved_output),
         "output_dir": str(resolved_output.parent),
+        "movies_mirror_path": str(movies_mirror_path) if movies_mirror_path else None,
+        "media_scan": scan_info,
         "ledger_recorded": bool(ledger_info.get("recorded")),
         "canonical_key": ledger_info.get("canonical_key"),
         "quality": quality,

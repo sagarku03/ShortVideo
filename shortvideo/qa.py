@@ -5,8 +5,59 @@ import numpy as np
 from PIL import Image
 
 
-def inspect_scene_image(img_path: Path, min_dim: int = 512) -> dict:
-    """Inspect a single scene image for blank renders, resolution issues, or accidental 2x2 comic grids."""
+def _assess_2d_comic_style(im: Image.Image) -> dict:
+    """Measure black ink-outline vs photorealistic gradient density to verify 2D flat comic art."""
+    probe = im.resize((512, 512), Image.Resampling.BILINEAR)
+    arr = np.asarray(probe, dtype=np.float32)
+    luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+
+    dx = np.abs(arr[:, 1:] - arr[:, :-1]).mean(axis=2)
+    dy = np.abs(arr[1:, :] - arr[:-1, :]).mean(axis=2)
+    grad = np.zeros_like(luma)
+    grad[:, :-1] += dx
+    grad[:-1, :] += dy
+
+    med_grad = float(((grad >= 4.0) & (grad <= 18.0)).mean())
+    ink_ratio = float(((luma < 70.0) & (grad > 25.0)).mean())
+    ink_to_grad = ink_ratio / max(0.05, med_grad)
+
+    lap = np.abs(
+        4.0 * luma[1:-1, 1:-1]
+        - luma[:-2, 1:-1]
+        - luma[2:, 1:-1]
+        - luma[1:-1, :-2]
+        - luma[1:-1, 2:]
+    )
+    flat_plateau = float((lap < 2.2).mean())
+
+    q5 = (arr.astype(np.uint8) >> 3)
+    codes = (
+        (q5[:, :, 0].astype(np.uint32) << 10)
+        | (q5[:, :, 1].astype(np.uint32) << 5)
+        | q5[:, :, 2].astype(np.uint32)
+    )
+    uniq_5bit = int(np.unique(codes).size)
+
+    is_non_2d = bool(
+        (ink_ratio < 0.022 and med_grad > 0.19)
+        or (ink_to_grad < 0.14 and uniq_5bit > 1300)
+        or (uniq_5bit > 2600 and ink_to_grad < 0.22)
+        or (med_grad > 0.44 and ink_to_grad < 0.15)
+        or (med_grad > 0.42 and uniq_5bit > 1400 and flat_plateau < 0.18)
+    )
+
+    return {
+        "style_2d_ok": not is_non_2d,
+        "ink_ratio": round(ink_ratio, 4),
+        "med_grad": round(med_grad, 4),
+        "ink_to_grad": round(ink_to_grad, 3),
+        "flat_plateau": round(flat_plateau, 3),
+        "uniq_5bit_colors": uniq_5bit,
+    }
+
+
+def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = True) -> dict:
+    """Inspect a single scene image for blank renders, resolution issues, 2x2 grids, and non-2D/photorealistic drift."""
     p = Path(img_path)
     issues: list[str] = []
     warnings: list[str] = []
@@ -14,7 +65,7 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512) -> dict:
         with Image.open(p) as raw_im:
             im = raw_im.convert("RGB")
     except Exception as exc:
-        return {"file": p.name, "ok": False, "issues": [f"Unreadable image '{p.name}': {exc}"], "warnings": []}
+        return {"file": p.name, "ok": False, "style_2d_ok": False, "issues": [f"Unreadable image '{p.name}': {exc}"], "warnings": []}
 
     w, h = im.size
     if min(w, h) < min_dim:
@@ -34,9 +85,6 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512) -> dict:
     if min(w, h) >= 256:
         gray = arr.mean(axis=2)
         cy, cx = h // 2, w // 2
-        row_band = gray[max(0, cy - 3) : min(h, cy + 4), :]
-        col_band = gray[:, max(0, cx - 3) : min(w, cx + 4)]
-        # Strong continuous border/gutter: low longitudinal variance OR strong edge jump vs nearby interior band
         h_seam_jump = float(np.mean(np.abs(gray[cy, :] - gray[cy - 6, :])))
         v_seam_jump = float(np.mean(np.abs(gray[:, cx] - gray[:, cx - 6])))
         h_flat = float(np.std(gray[cy, :])) < 14.0
@@ -47,9 +95,19 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512) -> dict:
                 f"Possible multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 1:1 scene)."
             )
 
+    style_metrics = _assess_2d_comic_style(im)
+    if require_2d and std_lum >= 7.5 and not style_metrics["style_2d_ok"]:
+        issues.append(
+            f"NON_2D_STYLE photorealistic/3D image detected on '{p.name}' "
+            f"(ink_to_grad={style_metrics['ink_to_grad']}, med_grad={style_metrics['med_grad']}, "
+            f"colors5={style_metrics['uniq_5bit_colors']}): regenerate as 2D flat cartoon comic ONLY."
+        )
+
     return {
         "file": p.name,
         "ok": len(issues) == 0,
+        "style_2d_ok": style_metrics["style_2d_ok"],
+        "style_metrics": style_metrics,
         "size": [w, h],
         "mean_luma": round(mean_lum, 2),
         "std_luma": round(std_lum, 2),
@@ -59,24 +117,33 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512) -> dict:
     }
 
 
-def audit_visual_assets(scenes_dir: Path, scene_files: list[str], min_dim: int = 512) -> dict:
+def audit_visual_assets(
+    scenes_dir: Path,
+    scene_files: list[str],
+    min_dim: int = 512,
+    require_2d: bool = True,
+) -> dict:
     """Run visual QA across unique scene assets before video encoding."""
     seen = set()
     reports = []
     errors = []
     warnings = []
+    non_2d_files = []
     for fname in scene_files:
         if fname in seen:
             continue
         seen.add(fname)
-        rep = inspect_scene_image(scenes_dir / fname, min_dim=min_dim)
+        rep = inspect_scene_image(scenes_dir / fname, min_dim=min_dim, require_2d=require_2d)
         reports.append(rep)
         errors.extend(rep["issues"])
         warnings.extend(rep["warnings"])
+        if not rep.get("style_2d_ok", True):
+            non_2d_files.append(fname)
 
     return {
         "passed": len(errors) == 0,
         "checked_count": len(reports),
+        "non_2d_files": non_2d_files,
         "errors": errors,
         "warnings": warnings,
         "reports": reports,

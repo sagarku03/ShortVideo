@@ -23,7 +23,7 @@ from .monetization import check_ad_suitability
 from .orchestrator import inspect_episode_state, save_episode_checkpoint
 from .renderer import build_video, validate_project
 from .scroll_stop import check_scroll_stop
-from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold
+from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from .topics import discover_topics
 from .visual_continuity import check_visual_continuity
 from .voice import format_storytelling_script, generate_cartesia_voiceover
@@ -250,7 +250,7 @@ def main():
     args = parser.parse_args()
 
     if args.cmd == "playbook":
-        print(json.dumps(PLAYBOOK, indent=2, ensure_ascii=False))
+        print(json.dumps(get_playbook(), indent=2, ensure_ascii=False))
     elif args.cmd == "analyze":
         res = detect_speech_segments(args.audio, args.noise_db, args.min_silence)
         txt = json.dumps(res, indent=2, ensure_ascii=False)
