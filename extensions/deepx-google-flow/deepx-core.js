@@ -3,7 +3,7 @@
 // trusted Android touch, request guard, job polling). Agent Mode is the DeepX engine
 // (deepx-agent.js / deepx-agent-page.js). When Google Flow rejects standard generation with
 // an "unusual activity / extension / captcha" block, prompts are re-sent through Agent Mode.
-import { FlowClient, IMAGE_MODELS, VIDEO_MODELS } from './flow-client.js';
+import { FlowClient, IMAGE_MODELS, IMAGE_QUOTA_CHAIN, VIDEO_MODELS, isQuotaLimitError, nextFallbackImageModel } from './flow-client.js';
 import { RPC } from './constants.js';
 import { createFlowWorkflows } from './flow-workflows.js';
 import { getDeepXKnowledgeMarkdown } from './deepx-knowledge.js';
@@ -72,8 +72,30 @@ function normalizeModel(rawModel, video) {
   return rawModel;
 }
 
+const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+const exhaustedImageModels = new Map();
+function markImageModelQuotaExhausted(model) {
+  if (model) exhaustedImageModels.set(model, Date.now());
+}
+function resolveEffectiveImageModel(requested) {
+  let m = requested;
+  const now = Date.now();
+  for (const candidate of IMAGE_QUOTA_CHAIN) {
+    if (m !== candidate) continue;
+    const at = exhaustedImageModels.get(candidate);
+    if (at && now - at < QUOTA_COOLDOWN_MS) {
+      const nxt = nextFallbackImageModel(candidate);
+      if (nxt) m = nxt;
+    } else if (at) {
+      exhaustedImageModels.delete(candidate);
+    }
+  }
+  return m;
+}
+
 function request(args, video) {
-  const model = normalizeModel(args.model, video);
+  const requestedModel = normalizeModel(args.model, video);
+  const model = video ? requestedModel : resolveEffectiveImageModel(requestedModel);
   if (!(video ? VIDEO_MODELS : IMAGE_MODELS).includes(model)) throw new Error('Unknown Flow model: ' + model);
   const prompt = String(args.prompt || '').trim(); if(!prompt)throw new Error('prompt is required');
   const aspect = args.aspect_ratio || '16:9'; if(!(video?['16:9','9:16']:['16:9','4:3','1:1','3:4','9:16']).includes(aspect))throw new Error('Unsupported aspect ratio');
@@ -93,10 +115,48 @@ function request(args, video) {
 }
 
 function engineEnqueue(req) {
-  const job={job_id:crypto.randomUUID().slice(0,8),status:'queued',stage:'waiting in queue',type:req.video?'video':'image',model:req.model,prompt:req.prompt?.slice(0,200)||'',files:[],request:req,abort:new AbortController()};
-  jobs.set(job.job_id,job);if(jobs.size>2000)for(const [id,j] of jobs){if(finished(j))jobs.delete(id);if(jobs.size<=2000)break;}
-  const submission=client.exclusive(async()=>{if(job.abort.signal.aborted)return null;job.status='running';return req.action ? client.submitEdit(job) : client.submit(job);});
-  job.completion=submission.then(async sub=>{if(sub)await client.collect(job,sub);}).catch(error=>{if(job.status!=='cancelled'){job.status='failed';job.stage='failed';job.error=error.message;}});
+  const initialModel = !req.video ? resolveEffectiveImageModel(req.model) : req.model;
+  req = { ...req, model: initialModel };
+  const job = {
+    job_id: crypto.randomUUID().slice(0, 8), status: 'queued', stage: 'waiting in queue',
+    type: req.video ? 'video' : 'image', model: req.model,
+    requested_model: req.model, fallback_history: [], prompt: req.prompt?.slice(0, 200) || '',
+    files: [], request: req, abort: new AbortController()
+  };
+  jobs.set(job.job_id, job);
+  if (jobs.size > 2000) for (const [id, j] of jobs) { if (finished(j)) jobs.delete(id); if (jobs.size <= 2000) break; }
+
+  const runWithQuotaFallback = async () => {
+    for (;;) {
+      job.abort.signal.throwIfAborted();
+      try {
+        const sub = await client.exclusive(async () => {
+          if (job.abort.signal.aborted) return null;
+          job.status = 'running';
+          return req.action ? client.submitEdit(job) : client.submit(job);
+        });
+        if (sub) await client.collect(job, sub);
+        return;
+      } catch (error) {
+        const msg = String(error?.message || error || '');
+        const nxt = !req.video && isQuotaLimitError(msg) ? nextFallbackImageModel(req.model) : null;
+        if (!nxt || job.abort.signal.aborted || req.no_model_fallback) throw error;
+        markImageModelQuotaExhausted(req.model);
+        job.fallback_history.push({ from: req.model, to: nxt, reason: msg.slice(0, 160) });
+        job.stage = `quota limit on ${req.model} → auto-switching to ${nxt}`;
+        job.model = nxt;
+        if (job.reserved && req.budget) { req.budget.used = Math.max(0, req.budget.used - job.reserved); job.reserved = 0; }
+        job.credits_used = 0;
+        job.send_attempted = false;
+        req = { ...req, model: nxt };
+        job.request = req;
+        await sleep(300);
+      }
+    }
+  };
+  job.completion = runWithQuotaFallback().catch(error => {
+    if (job.status !== 'cancelled') { job.status = 'failed'; job.stage = 'failed'; job.error = error.message; }
+  });
   return job;
 }
 
@@ -238,7 +298,7 @@ const SAFETY_ERR_RE = /safety|policy|violat|prohibited|sensitive|inappropriate|g
 
 function standardRequest(args, prompt, media) {
   const video = media === 'video';
-  const model = video ? STD_VIDEO(args.video_model || args.model) : STD_IMAGE(args.image_model || args.model);
+  const model = video ? STD_VIDEO(args.video_model || args.model) : resolveEffectiveImageModel(STD_IMAGE(args.image_model || args.model));
   let aspect = args.aspect_ratio || '16:9';
   if (video && !['16:9', '9:16'].includes(aspect)) aspect = '16:9';
   if (!video && !['16:9', '4:3', '1:1', '3:4', '9:16'].includes(aspect)) aspect = '16:9';
@@ -263,7 +323,7 @@ function standardRequest(args, prompt, media) {
 function agentOptions(args, media, extra = {}) {
   return {
     mediaType: media, aspectRatio: args.aspect_ratio || (media === 'video' ? '16:9' : '16:9'), quality: args.quality,
-    imageModel: args.image_model || (media === 'image' ? args.model : null), videoModel: args.video_model || (media === 'video' ? args.model : null),
+    imageModel: media === 'image' ? resolveEffectiveImageModel(STD_IMAGE(args.image_model || args.model)) : null, videoModel: args.video_model || (media === 'video' ? args.model : null),
     duration: args.duration, maxPerPart: args.max_per_part || args.max_per_batch || AGENT_MAX_PER_PART,
     customInstructions: args.custom_instructions, autopilot: args.autopilot !== false, projectId: args.project_id,
     download: args.download !== false, styleLock: args.style_lock || args.genre_or_style || '', partTimeoutSec: args.part_timeout_sec, downloadConcurrency: args.download_concurrency,

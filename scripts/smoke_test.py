@@ -913,6 +913,13 @@ def test_mcp_stdio(
     sc_34 = score_script(tight_34s)
     assert sc_34["dimensions"]["PACING_DURATION"] == 100, sc_34
 
+    from shortvideo.flow_bridge import is_quota_limit_error, next_fallback_image_model
+    assert next_fallback_image_model("Nano Banana 3") == "Nano Banana 2.1"
+    assert next_fallback_image_model("Nano Banana 2.1") == "Nano Banana 2 Lite"
+    assert next_fallback_image_model("Nano Banana 2 Lite") is None
+    assert is_quota_limit_error("RESOURCE_EXHAUSTED: daily quota limit reached (429)")
+    assert not is_quota_limit_error("Safety policy violation detected")
+
     from shortvideo.renderer import get_default_output_dir, resolve_render_output_path
     auto_out = resolve_render_output_path(fx_cfg_path, None)
     assert auto_out.parent == get_default_output_dir() and auto_out.parent.name == "ShortVideos", auto_out

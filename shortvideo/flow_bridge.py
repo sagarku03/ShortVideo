@@ -103,6 +103,40 @@ def _natural_sort_key(path: Path):
 
 
 DEFAULT_FLOW_IMAGE_MODEL = "Nano Banana 3"
+FLOW_IMAGE_MODEL_FALLBACK_CHAIN: tuple[str, ...] = (
+    "Nano Banana 3",
+    "Nano Banana 2.1",
+    "Nano Banana 2 Lite",
+)
+_QUOTA_ERR_RE = re.compile(
+    r"quota|rate\s*limit|resource[_\s-]*exhausted|limit\s*(?:reached|exceeded|hit)|"
+    r"daily\s*limit|too\s*many\s*requests|\b429\b|insufficient.*credits|"
+    r"credits.*exceeded|out\s*of\s*credits|generation\s*limit|model\s*limit|"
+    r"exceeded.*allowance",
+    re.IGNORECASE,
+)
+
+
+def is_quota_limit_error(message: str | None) -> bool:
+    """Detect whether a Google Flow error string indicates a model quota, rate, or credit limit."""
+    return bool(_QUOTA_ERR_RE.search(str(message or "")))
+
+
+def next_fallback_image_model(current_model: str | None) -> str | None:
+    """Step cleanly down the quota fallback ladder: Nano Banana 3 -> Nano Banana 2.1 -> Nano Banana 2 Lite."""
+    cur = str(current_model or DEFAULT_FLOW_IMAGE_MODEL).strip()
+    try:
+        idx = FLOW_IMAGE_MODEL_FALLBACK_CHAIN.index(cur)
+    except ValueError:
+        low = cur.lower()
+        if "lite" in low:
+            return None
+        if "2.1" in low or "imagen" in low:
+            return "Nano Banana 2 Lite"
+        return "Nano Banana 2.1"
+    return FLOW_IMAGE_MODEL_FALLBACK_CHAIN[idx + 1] if (idx + 1 < len(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)) else None
+
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -265,11 +299,32 @@ def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: fl
 
     if "error" in data and data["error"]:
         err_msg = data["error"].get("message") if isinstance(data["error"], dict) else str(data["error"])
-        return {"isError": True, "content": [{"type": "text", "text": f"Flow MCP error: {err_msg}"}]}
-    res = data.get("result")
-    if isinstance(res, dict) and isinstance(res.get("content"), list):
-        return res
-    return {"isError": False, "content": [{"type": "text", "text": json.dumps(res, indent=2, ensure_ascii=False)}]}
+        res = {"isError": True, "content": [{"type": "text", "text": f"Flow MCP error: {err_msg}"}]}
+    else:
+        raw_res = data.get("result")
+        res = raw_res if (isinstance(raw_res, dict) and isinstance(raw_res.get("content"), list)) else {
+            "isError": False,
+            "content": [{"type": "text", "text": json.dumps(raw_res, indent=2, ensure_ascii=False)}],
+        }
+
+    # Outer safeguard: if an image generation proxy call still returns a quota error, cascade down the model chain
+    if res.get("isError") and isinstance(args, dict) and not args.get("_no_quota_fallback"):
+        err_text = " ".join(str(c.get("text", "")) for c in (res.get("content") or []) if isinstance(c, dict))
+        cur_m = str(args.get("image_model") or args.get("model") or DEFAULT_FLOW_IMAGE_MODEL)
+        if is_quota_limit_error(err_text) and tool_name in (
+            "deepx_generate", "deepx_generate_image", "flow_generate_image",
+            "flow_edit_image", "flow_batch_generate", "deepx_batch_generate",
+            "deepx_rapid_batch_dispatch", "flow_storyboard", "flow_character_pipeline",
+        ):
+            nxt_m = next_fallback_image_model(cur_m)
+            if nxt_m:
+                retry_args = dict(args)
+                if "image_model" in retry_args or tool_name.startswith("deepx_"):
+                    retry_args["image_model"] = nxt_m
+                if "model" in retry_args or not tool_name.startswith("deepx_"):
+                    retry_args["model"] = nxt_m
+                return call_bundled_flow_tool(tool_name, retry_args, timeout=timeout)
+    return res
 
 
 def inspect_bundled_flow_extension() -> dict:
@@ -467,7 +522,7 @@ def prepare_flow_job(
         })
 
     preflight_steps = [
-        f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', BELUGA_THINKING_MED, auto_fallback=True). If using Agent Mode, call deepx_flow_agent_status FIRST and collapse full_chat_open before configuring '{image_model}'.",
+        f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', BELUGA_THINKING_MED, auto_fallback=True). Auto quota fallback ladder is active: {' -> '.join(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)}.",
         "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
         f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
         "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
@@ -492,6 +547,7 @@ def prepare_flow_job(
 
     return {
         "antigem_flow_extension_required": "extension_deepx-google-flow",
+        "image_model_fallback_chain": list(FLOW_IMAGE_MODEL_FALLBACK_CHAIN),
         "bundled_flow_extension": inspect_bundled_flow_extension(),
         "preflight_steps": preflight_steps,
         "deepx_mcp_sequence": deepx_mcp_sequence,

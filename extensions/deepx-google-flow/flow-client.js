@@ -1,7 +1,15 @@
 import { RPC, HELPER_VERSION } from './constants.js';
 export const IMAGE_MODELS = ['Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana Pro', 'Nano Banana 2 Lite'];
+export const IMAGE_QUOTA_CHAIN = ['Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana 2 Lite'];
 export const VIDEO_MODELS = ['Omni Flash 1.2', 'Omni 1.1 Flash', 'Veo 3.1 - Lite', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality'];
 const IMAGE_KEYS = { 'Nano Banana 3': 'BELUGA_THINKING_MED', 'Nano Banana 2.1': 'BELUGA', 'Nano Banana Pro': 'GEM_PIX_2', 'Nano Banana 2 Lite': 'HARBOR_SEAL' };
+const IMAGE_QUOTA_ERR_RE = /quota|rate\s*limit|resource[_\s-]*exhausted|limit\s*(?:reached|exceeded|hit)|daily\s*limit|too\s*many\s*requests|\b429\b|insufficient.*credits|credits.*exceeded|out\s*of\s*credits|generation\s*limit|model\s*limit|try\s*again\s*later|temporarily\s*unavailable.*model|exceeded.*allowance/i;
+export const isQuotaLimitError = text => IMAGE_QUOTA_ERR_RE.test(String(text || ''));
+export function nextFallbackImageModel(currentModel) {
+  const idx = IMAGE_QUOTA_CHAIN.indexOf(currentModel);
+  if (idx >= 0 && idx + 1 < IMAGE_QUOTA_CHAIN.length) return IMAGE_QUOTA_CHAIN[idx + 1];
+  return null;
+}
 const IMAGE_ASPECTS = { '1:1':1, '9:16':2, '16:9':3, '3:4':4, '4:3':5 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const DOWNLOAD_CONCURRENCY = 8;
@@ -262,7 +270,11 @@ export class FlowClient {
           const offered = (await this.js(tabId, 's.menuItems()').catch(() => [])) || [];
           const preferred = req.video
             ? (offered.find(o => /omni.*1\.2/i.test(o)) || offered.find(o => /omni/i.test(o) && !/leaving/i.test(o)) || offered.find(o => /veo.*lite/i.test(o)) || offered[0])
-            : (offered.find(o => /nano banana 3/i.test(o)) || offered.find(o => /nano banana 2\.1|nano banana/i.test(o) && !/pro/i.test(o)) || offered.find(o => /nano banana|imagen/i.test(o)) || offered[0]);
+            : (req.model === 'Nano Banana 2 Lite'
+                ? (offered.find(o => /2\s*lite/i.test(o)) || offered.find(o => /2\.1/i.test(o)) || offered[0])
+                : req.model === 'Nano Banana 2.1'
+                  ? (offered.find(o => /2\.1/i.test(o)) || offered.find(o => /2\s*lite/i.test(o)) || offered[0])
+                  : (offered.find(o => /nano banana 3/i.test(o)) || offered.find(o => /nano banana 2\.1|nano banana/i.test(o) && !/pro/i.test(o)) || offered.find(o => /nano banana|imagen/i.test(o)) || offered[0]));
           if (preferred && (await this.js(tabId, `s.menuClick(${quoted(preferred)})`))?.ok) {
             clickedModel = preferred;
             candidateModels.push(preferred);

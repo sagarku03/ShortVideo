@@ -3,6 +3,8 @@
 // persistent custom instructions, credit auto-approval, question auto-resolver and the
 // 24-item back-to-back batch queue. Page DOM work lives in deepx-agent-page.js (MAIN world).
 
+import { isQuotaLimitError, nextFallbackImageModel } from './flow-client.js';
+
 export const AGENT_MAX_PER_PART = 24;
 export const AGENT_PAGE_VERSION = 19;
 export const AGENT_DOWNLOAD_CONCURRENCY = 8;
@@ -69,7 +71,12 @@ export const DEFAULT_MASTER_AGENT_INSTRUCTIONS =
 - Same background environment, canvas texture, color palette and rendering medium across the sequence.
 - Zero style drift between items. Lock characters with their @handles: same face, hair, clothing and proportions, no morphing.
 - Keep lighting physics (key light angle, shadow density, temperature) and camera framing unified.
-- Follow the user's prompts faithfully: do not rewrite the story, skip items or merge items.`;
+- Follow the user's prompts faithfully: do not rewrite the story, skip items or merge items.
+
+3. AUTOMATIC IMAGE MODEL QUOTA FALLBACK:
+- Always start image generation with Nano Banana 3.
+- If Nano Banana 3 hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2.1 and continue without stopping.
+- If Nano Banana 2.1 also hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2 Lite and finish all remaining items.`;
 
 const BLOCK_RE = /unusual (?:activity|traffic|behaviou?r|request|usage)|suspicious (?:activity|traffic|request)|automated (?:queries|requests|traffic|software|access)|extensions? (?:is |are |may be |might be )?(?:interfering|blocking|not (?:allowed|supported))|unsupported (?:browser|extension)|disable (?:your |any )?(?:browser )?extensions?|verify (?:that )?(?:you(?:'|’)re|you are) (?:a )?human|not a robot|re-?captcha|captcha|couldn(?:'|’)t verify|PUBLIC_ERROR_UNUSUAL|UNUSUAL_ACTIVITY|PERMISSION_DENIED|HTTP 403|status 403|request (?:was )?blocked by google/i;
 export const isBlockError = text => BLOCK_RE.test(String(text || ''));
@@ -468,27 +475,58 @@ export function createDeepXAgent({ chrome, client, jobs, awaitJobs }) {
           job.attached_references = attachedRefs;
         }
         const keywords = String(opts.keywords || plan.parts[0]?.items?.[0] || '').slice(0, 120);
+        let curAgentImageModel = mediaType === 'image' ? agentImageModel(opts.imageModel) : null;
+        job.model = curAgentImageModel || plan.model;
+        job.fallback_history = [];
         if (opts.autopilot !== false) startWatcher(tabId, keywords);
         for (let i = 0; i < plan.parts.length; i++) {
           job.abort.signal.throwIfAborted();
           const part = plan.parts[i], rec = job.parts[i];
-          job.stage = `Part ${part.part}/${plan.parts.length}: pasting items ${part.label}`;
+          const bMark = await page(tabId, 'blockMark').catch(() => ({ texts: [] }));
+          job.stage = `Part ${part.part}/${plan.parts.length}: pasting items ${part.label} (${curAgentImageModel || plan.model})`;
           rec.status = 'submitting'; rec.submitted_at = new Date().toISOString();
           const sent = await submit(tabId, part.prompt);
           rec.method = sent.method;
           rec.status = 'generating';
-          job.stage = `Part ${part.part}/${plan.parts.length}: Flow Agent generating items ${part.label}`;
+          job.stage = `Part ${part.part}/${plan.parts.length}: Flow Agent generating items ${part.label} (${curAgentImageModel || plan.model})`;
           const idle = await waitIdle(tabId, job, partTimeout, keywords);
           rec.status = idle ? 'done' : 'timeout_continued';
           rec.finished_at = new Date().toISOString();
           job.parts_done = i + 1;
+          let gotFresh = false;
           // v1.2.4: collect this part's media now and download it in parallel while the next part generates.
-          if (opts.download !== false && before.projectId) {
+          if (before.projectId) {
             const isLast = i + 1 === plan.parts.length;
             const fresh = await settledFresh(tabId, before.projectId, known, isLast ? 90000 : 4000);
             fresh.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')));
             const mine = fresh.filter(m => !claimed.has(m.mediaId) && (!m.type || m.type === mediaType) && !m.pending);
-            if (mine.length) queuePart(part, mine, rec);
+            gotFresh = mine.length > 0;
+            if (mine.length && opts.download !== false) queuePart(part, mine, rec);
+          }
+          if (!gotFresh && mediaType === 'image') {
+            const scan = await page(tabId, 'blockScan', bMark || { texts: [] }).catch(() => null);
+            const scanErr = (scan?.texts || []).join(' | ');
+            const nxt = isQuotaLimitError(scanErr) ? nextFallbackImageModel(curAgentImageModel) : null;
+            if (nxt) {
+              job.fallback_history.push({ from: curAgentImageModel, to: nxt, part: part.part, reason: scanErr.slice(0, 160) });
+              curAgentImageModel = nxt;
+              job.model = nxt;
+              job.stage = `quota limit on part ${part.part} → auto-switching Agent Mode to ${nxt}`;
+              await page(tabId, 'configure', {
+                autopilot: opts.autopilot !== false,
+                aspectRatio: opts.aspectRatio,
+                quality: opts.quality,
+                agentVideoModel: null,
+                agentImageModel: nxt,
+              }).catch(() => {});
+              if (part.prompt) {
+                part.prompt = part.prompt.replace(/using\s+Nano Banana[^\n,]+/i, `using ${nxt}`);
+              }
+              rec.status = 'retrying_fallback';
+              i--;
+              await sleep(600);
+              continue;
+            }
           }
           if (i + 1 < plan.parts.length) await sleep(opts.partGapMs ?? 1200);
         }
