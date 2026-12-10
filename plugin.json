@@ -1,7 +1,7 @@
 {
   "name": "shortvideo",
   "displayName": "ShortVideo Studio (MCP + Skill + Plugin)",
-  "version": "1.1.16",
+  "version": "1.1.17",
   "description": "Universal 9:16 2D Comic Storytelling Short/Reel producer for @SochWhatIf: MCP server, agent skill, CLI renderer, trigger-locked voice sync, and watermark cleaner.",
   "license": "MIT",
   "author": {
