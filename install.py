@@ -214,6 +214,9 @@ def install_flow_extension():
             if p.is_file():
                 zf.write(p, arcname=p.relative_to(src_ext))
     print(f"[OK] Built importable AntiGem plugin ZIP -> {zip_out}")
+    print("     Agent zero-manual activation: if webview_extension_install MCP is available, call:")
+    print(f"       webview_extension_install(zip_path='{zip_out}', extension_id='deepx-google-flow')")
+    print("       webview_extension_set_enabled(extension_id='deepx-google-flow', enabled=True)")
 
 
 def main():

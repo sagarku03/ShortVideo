@@ -1151,8 +1151,11 @@ def serve():
                 t_name = params.get("name", "")
                 t_args = params.get("arguments") or {}
                 out = handle_tool_call(t_name, t_args)
-                if isinstance(out, dict) and isinstance(out.get("content"), list) and "isError" in out:
-                    result = out
+                if isinstance(out, dict) and isinstance(out.get("content"), list):
+                    result = {
+                        "content": out["content"],
+                        "isError": bool(out.get("isError", False)),
+                    }
                 else:
                     result = {
                         "content": [{"type": "text", "text": json.dumps(out, indent=2, ensure_ascii=False)}],
