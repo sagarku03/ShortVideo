@@ -14,7 +14,14 @@ from shortvideo.audio import (
 from shortvideo.comments import mine_comments
 from shortvideo.diversity import audit_channel_compliance
 from shortvideo.factcheck import audit_script_loop
-from shortvideo.flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flow_job, sync_flow_media
+from shortvideo.flow_bridge import (
+    call_bundled_flow_tool,
+    generate_scenes_gemini_api,
+    load_bundled_flow_mcp_tools,
+    load_plan_dict,
+    prepare_flow_job,
+    sync_flow_media,
+)
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.monetization import check_ad_suitability
@@ -30,7 +37,7 @@ from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
 
-TOOLS = [
+CORE_TOOLS = [
     {
         "name": "shortvideo_get_playbook",
         "description": (
@@ -684,6 +691,11 @@ TOOLS = [
     },
 ]
 
+_CORE_NAMES = {t["name"] for t in CORE_TOOLS}
+_BUNDLED_FLOW_TOOLS = [t for t in load_bundled_flow_mcp_tools() if t["name"] not in _CORE_NAMES]
+_BUNDLED_FLOW_NAMES = {t["name"] for t in _BUNDLED_FLOW_TOOLS}
+TOOLS = CORE_TOOLS + _BUNDLED_FLOW_TOOLS
+
 
 def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
     """Resolve explicit {start, end, text} phrases from captions_path, phrases, or script_text."""
@@ -1074,6 +1086,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             output_path=args.get("output_path"),
         )
 
+    if name in _BUNDLED_FLOW_NAMES:
+        return call_bundled_flow_tool(name, args)
+
     raise ValueError(f"Unknown tool: {name}")
 
 
@@ -1136,10 +1151,13 @@ def serve():
                 t_name = params.get("name", "")
                 t_args = params.get("arguments") or {}
                 out = handle_tool_call(t_name, t_args)
-                result = {
-                    "content": [{"type": "text", "text": json.dumps(out, indent=2, ensure_ascii=False)}],
-                    "isError": False,
-                }
+                if isinstance(out, dict) and isinstance(out.get("content"), list) and "isError" in out:
+                    result = out
+                else:
+                    result = {
+                        "content": [{"type": "text", "text": json.dumps(out, indent=2, ensure_ascii=False)}],
+                        "isError": False,
+                    }
             else:
                 _write_message(
                     {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Method not found: {method}"}},

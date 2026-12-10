@@ -111,6 +111,167 @@ def get_bundled_flow_extension_dir() -> Path:
     return REPO_ROOT / "extensions" / "deepx-google-flow"
 
 
+def load_bundled_flow_mcp_tools() -> list[dict]:
+    """Load all 94 mcp_tools schemas directly from bundled extensions/deepx-google-flow/manifest.json."""
+    manifest_p = get_bundled_flow_extension_dir() / "manifest.json"
+    if not manifest_p.exists():
+        return []
+    try:
+        data = json.loads(manifest_p.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    out = []
+    seen = set()
+    for t in data.get("mcp_tools") or []:
+        name = str(t.get("name") or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        schema = t.get("inputSchema") or {"type": "object", "properties": {}, "additionalProperties": False}
+        out.append({
+            "name": name,
+            "description": str(t.get("description") or f"DeepX Google Flow tool: {name}"),
+            "inputSchema": schema,
+        })
+    return out
+
+
+def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
+    """Discover the configured AntiGem WebView Flow extension MCP URL and X-Device-Id from env or mcp_config.json."""
+    env_url = os.environ.get("SHORTVIDEO_FLOW_MCP_URL") or os.environ.get("ANTIGEM_FLOW_MCP_URL")
+    env_dev = os.environ.get("ANTIGEM_DEVICE_ID") or os.environ.get("X_DEVICE_ID")
+    if env_url and env_dev:
+        return env_url.strip(), env_dev.strip()
+
+    home = Path.home()
+    cfg_paths = [
+        home / ".gemini" / "config" / "mcp_config.json",
+        home / ".gemini" / "antigravity-cli" / "mcp_config.json",
+        home / ".gemini" / "antigravity" / "mcp_config.json",
+    ]
+    found_dev: str | None = env_dev
+    found_url: str | None = env_url
+    found_port = "8867"
+
+    for p in cfg_paths:
+        if not p.exists():
+            continue
+        try:
+            servers = json.loads(p.read_text(encoding="utf-8")).get("mcpServers") or {}
+        except Exception:
+            continue
+        # Pass 1: exact deepx-google-flow entry
+        for srv_name, srv in servers.items():
+            if not isinstance(srv, dict):
+                continue
+            s_url = str(srv.get("serverUrl") or "")
+            hdrs = srv.get("headers") or {}
+            dev_id = hdrs.get("X-Device-Id") or hdrs.get("x-device-id")
+            if dev_id and not found_dev:
+                found_dev = str(dev_id).strip()
+            if "127.0.0.1:" in s_url and "/mcp?extension=" in s_url:
+                m_port = re.search(r"127\.0\.0\.1:(\d+)", s_url)
+                if m_port:
+                    found_port = m_port.group(1)
+            if (
+                not found_url
+                and not srv.get("disabled")
+                and ("extension=deepx-google-flow" in s_url or srv_name == "extension_deepx-google-flow")
+            ):
+                found_url = s_url
+                if dev_id:
+                    found_dev = str(dev_id).strip()
+                break
+        if found_url and found_dev:
+            break
+
+    if not found_url:
+        found_url = f"http://127.0.0.1:{found_port}/mcp?extension=deepx-google-flow"
+    return found_url, found_dev
+
+
+def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: float = 190.0) -> dict:
+    """Proxy a deepx_*/flow_* tool call cleanly to the live AntiGem deepx-google-flow WebView MCP worker."""
+    import urllib.error
+    import urllib.request
+
+    url, device_id = _resolve_antigem_flow_endpoint()
+    if not url or not device_id:
+        return {
+            "isError": True,
+            "content": [{
+                "type": "text",
+                "text": (
+                    f"Cannot execute '{tool_name}': AntiGem WebView MCP device header (X-Device-Id) was not found in "
+                    "~/.gemini/config/mcp_config.json. In AntiGem -> Settings -> Custom AntiGem Plugins -> Repositories, "
+                    "add 'sagarku03/ShortVideo', enable 'DeepX Google Flow Studio', and enable one AntiGem MCP preset "
+                    "(e.g. Custom AntiGem Plugin MCP or Browser Automation)."
+                ),
+            }],
+        }
+
+    payload = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool_name, "arguments": args or {}},
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-Device-Id": device_id,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            pass
+        if exc.code == 404:
+            return {
+                "isError": True,
+                "content": [{
+                    "type": "text",
+                    "text": (
+                        f"DeepX Google Flow extension ('deepx-google-flow') is currently disabled or unloaded in AntiGem "
+                        f"(HTTP 404 at {url}). Open AntiGem -> Settings -> Custom AntiGem Plugins -> enable "
+                        "'DeepX Google Flow Studio' (or install from repo 'sagarku03/ShortVideo') and keep the app open."
+                    ),
+                }],
+            }
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": f"AntiGem Flow MCP HTTP {exc.code} calling {tool_name}: {err_body}"}],
+        }
+    except Exception as exc:
+        return {
+            "isError": True,
+            "content": [{
+                "type": "text",
+                "text": (
+                    f"Could not reach AntiGem Flow extension host ({url}) for '{tool_name}': {exc}. "
+                    "Ensure AntiGem app is running and 'DeepX Google Flow Studio' is enabled in Settings -> Custom AntiGem Plugins."
+                ),
+            }],
+        }
+
+    if "error" in data and data["error"]:
+        err_msg = data["error"].get("message") if isinstance(data["error"], dict) else str(data["error"])
+        return {"isError": True, "content": [{"type": "text", "text": f"Flow MCP error: {err_msg}"}]}
+    res = data.get("result")
+    if isinstance(res, dict) and isinstance(res.get("content"), list):
+        return res
+    return {"isError": False, "content": [{"type": "text", "text": json.dumps(res, indent=2, ensure_ascii=False)}]}
+
+
 def inspect_bundled_flow_extension() -> dict:
     """Inspect both repo-bundled and AntiGem-installed deepx-google-flow extension readiness."""
     repo_ext = get_bundled_flow_extension_dir()

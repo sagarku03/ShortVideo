@@ -91,11 +91,15 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 23, f"Expected 23 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 30, f"Expected 30 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 124, f"Expected 124 unified tools (30 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic",
         "shortvideo_prep_episode",
+        "deepx_generate",
+        "deepx_job_status",
+        "deepx_flow_agent_status",
+        "flow_rename_media",
         "shortvideo_finish_episode",
         "shortvideo_discover_topics",
         "shortvideo_mark_published",
@@ -156,6 +160,54 @@ def test_mcp_stdio(
     assert idx_json["plugins"][0]["id"] == "deepx-google-flow" and idx_json["plugins"][0]["version"] == "1.2.8", idx_json
     bund_manifest = json.loads((ROOT / "extensions" / "deepx-google-flow" / "manifest.json").read_text(encoding="utf-8"))
     assert bund_manifest["version"] == "1.2.8" and "Nano Banana 3" in json.dumps(bund_manifest), bund_manifest["version"]
+    # Verify unified MCP tool proxy forwarding via local stub HTTP server
+    import http.server
+    import os
+    import threading
+    from shortvideo.flow_bridge import call_bundled_flow_tool
+
+    captured_req = {}
+
+    class _MockFlowHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            ln = int(self.headers.get("Content-Length", "0"))
+            captured_req["device"] = self.headers.get("X-Device-Id")
+            captured_req["body"] = json.loads(self.rfile.read(ln).decode("utf-8"))
+            resp_bytes = json.dumps({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {"isError": False, "content": [{"type": "text", "text": json.dumps({"ok": True, "default_model": "Nano Banana 3"})}]},
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp_bytes)))
+            self.end_headers()
+            self.wfile.write(resp_bytes)
+
+        def log_message(self, *args):
+            return
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockFlowHandler)
+    thr = threading.Thread(target=srv.serve_forever, daemon=True)
+    thr.start()
+    prev_url, prev_dev = os.environ.get("SHORTVIDEO_FLOW_MCP_URL"), os.environ.get("ANTIGEM_DEVICE_ID")
+    try:
+        os.environ["SHORTVIDEO_FLOW_MCP_URL"] = f"http://127.0.0.1:{srv.server_port}/mcp?extension=deepx-google-flow"
+        os.environ["ANTIGEM_DEVICE_ID"] = "test-device-123"
+        proxy_res = call_bundled_flow_tool("deepx_get_options", {"media_type": "image"})
+        assert proxy_res.get("isError") is False and "Nano Banana 3" in proxy_res["content"][0]["text"], proxy_res
+        assert captured_req["device"] == "test-device-123" and captured_req["body"]["params"]["name"] == "deepx_get_options"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        if prev_url is None:
+            os.environ.pop("SHORTVIDEO_FLOW_MCP_URL", None)
+        else:
+            os.environ["SHORTVIDEO_FLOW_MCP_URL"] = prev_url
+        if prev_dev is None:
+            os.environ.pop("ANTIGEM_DEVICE_ID", None)
+        else:
+            os.environ["ANTIGEM_DEVICE_ID"] = prev_dev
     # Verify per-beat reference isolation excludes unrelated anchors
     assert all("pilot" in fm["forbidden_refs"] for fm in fjob["frame_map"])
 

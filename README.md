@@ -18,7 +18,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 30 tools:
+- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **124 tools** in one connection (**30 ShortVideo tools + all 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 3 tools** proxied cleanly to AntiGem's live WebView worker):
   - `shortvideo_research_topic` *(Real-time 50+ source TODAY-dated deep web research + full page reading + consensus cross-checking)*
   - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 3` Flow jobs)*
   - `shortvideo_finish_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, scaffold, audit & 2K 60fps render)*

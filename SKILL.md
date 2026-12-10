@@ -31,7 +31,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (30 MCP Tools & CLI Commands)
+## 2. Available Tools (124 Unified MCP Tools: 30 ShortVideo + 94 Bundled Google Flow `deepx_*`/`flow_*`)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
