@@ -41,7 +41,11 @@ def build_voice_fx_filter(voice_fx) -> str:
     ratio = strength / 100.0
     if effect == "clarity":
         gain = 1.5 + ratio * 5.0
-        return f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f},highpass=f=85,equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=6500:t=q:w=1.2:g=-2.8"
+        return (
+            f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f},highpass=f=85,"
+            f"equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=6500:t=q:w=1.2:g=-2.8,"
+            f"acompressor=threshold=0.16:ratio=2.8:attack=10:release=120"
+        )
     if effect == "broadcast":
         gain = 1.8 + ratio * 3.5
         return (
@@ -51,7 +55,11 @@ def build_voice_fx_filter(voice_fx) -> str:
     if effect == "warm_story":
         warm = 1.5 + ratio * 3.2
         pres = 1.2 + ratio * 2.8
-        return f"highpass=f=80,equalizer=f=360:t=q:w=1.2:g=-2.0,bass=g={warm:.2f}:f=115,equalizer=f=2800:t=q:w=1.1:g={pres:.2f},equalizer=f=6500:t=q:w=1.2:g=-2.5"
+        return (
+            f"highpass=f=80,equalizer=f=360:t=q:w=1.2:g=-2.0,bass=g={warm:.2f}:f=115,"
+            f"equalizer=f=2800:t=q:w=1.1:g={pres:.2f},equalizer=f=6500:t=q:w=1.2:g=-2.5,"
+            f"acompressor=threshold=0.16:ratio=2.8:attack=10:release=120"
+        )
     if effect == "bass":
         gain = 1.5 + ratio * 7.5
         return f"bass=g={gain:.2f}:f=110"

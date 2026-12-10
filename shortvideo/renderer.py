@@ -1691,7 +1691,7 @@ def build_video(
         if voice_fx_filter:
             vo_filters.append(voice_fx_filter)
         if bool(cfg.get("normalize_vo_bus", True)):
-            vo_filters.append("loudnorm=I=-22:TP=-2.0:LRA=9")
+            vo_filters.append("loudnorm=I=-16:TP=-1.5:LRA=7")
         else:
             vo_filters.insert(0, "volume=1.20")
         fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]

@@ -4,6 +4,7 @@ import base64
 import functools
 import json
 import os
+import re
 import struct
 import time
 import urllib.error
@@ -11,7 +12,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from .audio import align_words_in_phrases, split_script_into_phrases
+from .audio import align_phrases_to_audio, align_words_in_phrases, detect_speech_segments, split_script_into_phrases, tighten_pauses
 
 
 def _tts_retry(max_retries: int = 2, base_delay: float = 1.2):
@@ -42,46 +43,92 @@ CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
 CARTESIA_VERSION = "2026-08-14"
 DEFAULT_ROHAN_VOICE_ID = "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
 
-# Cartesia Sonic-3 / 3.6 generation_config defaults (per docs, emotion tags apply strictly to English)
+# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for punchy 165-178 WPM Shorts delivery
 VOICE_STYLE_PRESETS = {
     "storyteller": {
-        "speed": "normal",
-        "speed_ratio": 1.03,
+        "speed": "fast",
+        "speed_ratio": 1.09,
         "emotion": ["curiosity:medium"],
         "sonic3_emotion": "curious",
         "recommended_fx": "clarity",
     },
     "urgent": {
         "speed": "fast",
-        "speed_ratio": 1.07,
+        "speed_ratio": 1.13,
         "emotion": ["surprise:high", "curiosity:high"],
         "sonic3_emotion": "excited",
         "recommended_fx": "clarity",
     },
     "mysterious": {
         "speed": "normal",
-        "speed_ratio": 1.0,
+        "speed_ratio": 1.05,
         "emotion": ["curiosity:high"],
         "sonic3_emotion": "mysterious",
         "recommended_fx": "broadcast",
     },
     "dramatic": {
         "speed": "normal",
-        "speed_ratio": 1.01,
+        "speed_ratio": 1.06,
         "emotion": ["anger:low", "curiosity:high"],
         "sonic3_emotion": "determined",
         "recommended_fx": "broadcast",
     },
     "documentary": {
         "speed": "normal",
-        "speed_ratio": 1.02,
+        "speed_ratio": 1.07,
         "emotion": [],
         "sonic3_emotion": "confident",
         "recommended_fx": "clarity",
     },
 }
 
-import re
+_PRESERVE_UPPER_ACRONYMS = {
+    "AI", "ATM", "COVID", "DNA", "EMI", "EU", "GDP", "GPS", "GST", "INR", "ISRO", "IMF",
+    "LED", "MRI", "NASA", "NPCI", "OTP", "PDF", "PIN", "RBI", "SIM", "TV", "UAE", "UK",
+    "UN", "UPI", "USA", "USD", "USB", "WHO",
+}
+_SPELL_SPACED_ACRONYMS = {
+    "UPI": "U-P-I",
+    "RBI": "R-B-I",
+    "OTP": "O-T-P",
+    "GST": "G-S-T",
+    "EMI": "E-M-I",
+    "GDP": "G-D-P",
+    "NPCI": "N-P-C-I",
+    "DNA": "D-N-A",
+    "GPS": "G-P-S",
+    "ATM": "A-T-M",
+    "SIM": "S-I-M",
+}
+_EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", flags=re.UNICODE)
+
+
+def normalize_hinglish_for_tts(text: str) -> str:
+    """Normalize Hinglish script for crisp Cartesia Sonic-3.6 pronunciation without XML tags or markdown clutter."""
+    t = clean_manual_punctuation(text)
+    t = _EMOJI_STRIP_RE.sub("", t)
+    t = re.sub(r"[*_`#]", "", t)
+    # Spoken unit & currency expansions so Sonic doesn't mumble symbols
+    t = re.sub(r"₹\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 rupaye", t)
+    t = re.sub(r"\$\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 dollars", t)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*C\b", r"\1 degree Celsius", t, flags=re.I)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*F\b", r"\1 degree Fahrenheit", t, flags=re.I)
+    t = re.sub(r"\b(\d[\d,]*(?:\.\d+)?)\s*km/h\b", r"\1 kilometer per hour", t, flags=re.I)
+    t = re.sub(r"\b(\d[\d,]*(?:\.\d+)?)\s*m/s\b", r"\1 meter per second", t, flags=re.I)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)x\b", r"\1 guna", t, flags=re.I)
+
+    def _fix_upper_token(m: re.Match) -> str:
+        tok = m.group(0)
+        if tok in _SPELL_SPACED_ACRONYMS:
+            return _SPELL_SPACED_ACRONYMS[tok]
+        if tok in _PRESERVE_UPPER_ACRONYMS or len(tok) <= 1:
+            return tok
+        # Accidental ALL-CAPS emphasis words get read letter-by-letter unless lowercased
+        return tok.lower()
+
+    t = re.sub(r"\b[A-Z]{2,}\b", _fix_upper_token, t)
+    t = re.sub(r"\s{2,}", " ", t)
+    return t.strip()
 
 _REHOOK_CUE_RE = re.compile(
     r"\b(?:lekin|par|magar|asli|tabhi|suddenly|however|but|actually|twist|sach toh)\b",
@@ -120,11 +167,21 @@ def format_storytelling_script(
     uses_ssml = str(model_id).startswith("sonic-3") and is_english
 
     if not uses_ssml:
-        clean_punct = [p if p[-1] in ".?!।—" else (p + ".") for p in cleaned_phrases]
+        # Preserve original sentence punctuation for continuous prosody (never slap fake periods onto comma clauses)
+        full_sentences = [
+            normalize_hinglish_for_tts(s)
+            for ln in script_text.strip().splitlines()
+            if ln.strip()
+            for s in re.split(r"(?<=[.?!।])\s+", ln.strip())
+            if normalize_hinglish_for_tts(s)
+        ]
+        if not full_sentences:
+            full_sentences = [normalize_hinglish_for_tts(p) for p in cleaned_phrases]
+        annotated_hi = [s if s[-1] in ".?!।—" else (s + ".") for s in full_sentences]
         return {
             "phrases": cleaned_phrases,
-            "annotated_phrases": clean_punct,
-            "continuous_transcript": " ".join(clean_punct),
+            "annotated_phrases": [normalize_hinglish_for_tts(p) for p in cleaned_phrases],
+            "continuous_transcript": " ".join(annotated_hi),
             "uses_ssml": False,
         }
 
@@ -358,13 +415,16 @@ def _build_cartesia_payload(
     }
     if is_sonic3:
         gen_cfg = {
-            "speed": float(style_cfg.get("speed_ratio", 1.03)),
+            "speed": float(style_cfg.get("speed_ratio", 1.09)),
             "volume": 1.0,
         }
         # Emotion controls apply strictly to English transcripts; omitting on Hindi avoids voice distortion
         if str(language).strip().lower().startswith("en") and style_cfg.get("sonic3_emotion"):
             gen_cfg["emotion"] = style_cfg["sonic3_emotion"]
         payload["generation_config"] = gen_cfg
+        # Per Cartesia Sonic-3.6 Hinglish docs: pair language='hi' with normalization='en-IN' when Romanized/digits appear
+        if str(language).strip().lower().startswith("hi"):
+            payload["normalization"] = "en-IN" if re.search(r"[A-Za-z0-9]", transcript) else "hi-IN"
     if add_timestamps:
         payload["add_timestamps"] = True
         payload["use_normalized_timestamps"] = True
@@ -557,6 +617,34 @@ def synthesize_gemini_tts_wav(
 
     dur = get_duration(out_resolved)
     aligned = align_phrases_to_audio(out_resolved, plain_phrases, total_duration=dur)
+    if res is not None and tighten_dead_air:
+        try:
+            vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
+            segs = vad_info.get("speech_segments") or []
+            has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
+            has_long_gaps = bool(vad_info.get("silences"))
+            if segs and (has_lead_air or has_long_gaps):
+                tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
+                tight_res = tighten_pauses(
+                    out_resolved,
+                    tight_tmp,
+                    max_pause=max_pause_sec,
+                    min_silence=max_pause_sec,
+                )
+                os.replace(tight_tmp, out_resolved)
+                new_dur = float(tight_res["new_duration"])
+                res["duration"] = new_dur
+                res["dead_air_trimmed"] = True
+                res["original_duration"] = float(tight_res["original_duration"])
+                res["phrases"] = align_phrases_to_audio(
+                    out_resolved,
+                    [p["text"] for p in res["phrases"]],
+                    total_duration=new_dur,
+                )
+                word_source = f"{word_source}+tightened_vad_sync"
+        except Exception:
+            pass
+
     if out_phrases_json is not None:
         pj = out_phrases_json.resolve()
         pj.parent.mkdir(parents=True, exist_ok=True)
@@ -588,6 +676,8 @@ def generate_cartesia_voiceover(
     continuous: bool = True,
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
+    tighten_dead_air: bool = True,
+    max_pause_sec: float = 0.22,
 ) -> dict:
     """Synthesize continuous expressive Sonic-3.6 Hindi Rohan narration and automatic Gemini TTS backup."""
     token = (api_key or os.environ.get("CARTESIA_API_KEY", "")).strip()
@@ -682,6 +772,34 @@ def generate_cartesia_voiceover(
         if any("words" not in p for p in res["phrases"]):
             res["phrases"] = align_words_in_phrases(out_resolved, res["phrases"])
             word_source = "cartesia_sse+acoustic_fallback" if sse_words_used else "acoustic_rms_aligner"
+
+    if res is not None and tighten_dead_air:
+        try:
+            vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
+            segs = vad_info.get("speech_segments") or []
+            has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
+            has_long_gaps = bool(vad_info.get("silences"))
+            if segs and (has_lead_air or has_long_gaps):
+                tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
+                tight_res = tighten_pauses(
+                    out_resolved,
+                    tight_tmp,
+                    max_pause=max_pause_sec,
+                    min_silence=max_pause_sec,
+                )
+                os.replace(tight_tmp, out_resolved)
+                new_dur = float(tight_res["new_duration"])
+                res["duration"] = new_dur
+                res["dead_air_trimmed"] = True
+                res["original_duration"] = float(tight_res["original_duration"])
+                res["phrases"] = align_phrases_to_audio(
+                    out_resolved,
+                    [p["text"] for p in res["phrases"]],
+                    total_duration=new_dur,
+                )
+                word_source = f"{word_source}+tightened_vad_sync"
+        except Exception:
+            pass
 
     if out_phrases_json is not None:
         pj = out_phrases_json.resolve()

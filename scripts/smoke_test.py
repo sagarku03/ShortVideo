@@ -1210,7 +1210,34 @@ def main():
             raise AssertionError("Expected FileExistsError for fail_if_exists")
         except FileExistsError:
             pass
-        print("[PASS] All 15-repo security, research, QA, hashing, clause-split, ducking & FFmpeg verify checks passed")
+
+        # Verify viral Shorts voiceover optimizations: en-IN Hinglish normalization, phonetic cleanup, no period-slapping, speed & compressor
+        from shortvideo.sfx import build_voice_fx_filter
+        from shortvideo.voice import VOICE_STYLE_PRESETS, _build_cartesia_payload, format_storytelling_script, normalize_hinglish_for_tts
+        norm_tts = normalize_hinglish_for_tts("Aaj ₹115 petrol aur UPI 2x KHATAM ho gaya ⚡")
+        assert "115 rupaye" in norm_tts and "U-P-I" in norm_tts and "2 guna" in norm_tts and "khatam" in norm_tts and "⚡" not in norm_tts, norm_tts
+        hi_fmt = format_storytelling_script(
+            "Agar duniya mein ₹115 petrol ho jaye, toh UPI aur saare shops 24 ghante mein ruk jayenge kyunki log cash dhoondhenge.",
+            style="storyteller",
+            model_id="sonic-3.6",
+            language="hi",
+        )
+        assert not hi_fmt["uses_ssml"] and "<emotion" not in hi_fmt["continuous_transcript"] and "<break" not in hi_fmt["continuous_transcript"], hi_fmt
+        assert len(hi_fmt["phrases"]) >= 2 and "jaye, toh" in hi_fmt["continuous_transcript"], hi_fmt
+        cart_payload = _build_cartesia_payload(
+            hi_fmt["continuous_transcript"],
+            "vid-test",
+            "hi",
+            VOICE_STYLE_PRESETS["storyteller"],
+            "sonic-3.6",
+            44100,
+            "raw",
+            True,
+        )
+        assert cart_payload.get("normalization") == "en-IN", cart_payload
+        assert cart_payload["generation_config"]["speed"] >= 1.08, cart_payload
+        assert "acompressor=" in build_voice_fx_filter("clarity") and "acompressor=" in build_voice_fx_filter("warm_story")
+        print("[PASS] All 15-repo security, research, QA, hashing, clause-split, ducking, Shorts voiceover & FFmpeg verify checks passed")
 
 
 if __name__ == "__main__":
