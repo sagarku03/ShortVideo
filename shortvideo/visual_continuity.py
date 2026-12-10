@@ -1,5 +1,6 @@
 """Visual continuity checker (dHash + 32-bin RGB histograms) and FFmpeg palette harmonizer."""
 
+import concurrent.futures
 import json
 import os
 import statistics
@@ -102,6 +103,32 @@ def _apply_ffmpeg_harmonize(src: Path, dst: Path, brightness: float, contrast: f
     return ok
 
 
+def _analyze_scene_continuity(p: Path) -> dict:
+    with Image.open(p) as raw:
+        im = raw.convert("RGB")
+        w, h = im.size
+        probe = im.resize((256, 256), Image.Resampling.BILINEAR) if min(w, h) > 256 else im
+        arr = np.asarray(probe, dtype=np.uint8)
+        luma_map = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+        lum = float(np.mean(luma_map))
+        contrast_std = float(np.std(luma_map))
+        sat = _mean_saturation(arr)
+        dh = compute_dhash(im)
+        hist = compute_rgb_hist32(arr)
+    return {
+        "file": p.name,
+        "path": p,
+        "size": [w, h],
+        "aspect": round(w / max(1, h), 3),
+        "luma": round(lum, 2),
+        "contrast_std": round(contrast_std, 2),
+        "saturation": round(sat, 3),
+        "dhash_hex": f"{dh:016x}",
+        "_dhash": dh,
+        "_hist": hist,
+    }
+
+
 def check_visual_continuity(
     scenes_dir: Path | None = None,
     config_path: Path | None = None,
@@ -112,31 +139,13 @@ def check_visual_continuity(
     """Check dHash duplication, 32-bin RGB palette drift, exposure jumps, and optionally harmonize via FFmpeg eq."""
     resolved_dir, scene_paths = _resolve_ordered_scene_files(scenes_dir=scenes_dir, config_path=config_path)
 
-    records = []
-    ratios = set()
-    for p in scene_paths:
-        with Image.open(p) as raw:
-            im = raw.convert("RGB")
-            w, h = im.size
-            ratios.add(round(w / max(1, h), 2))
-            arr = np.asarray(im, dtype=np.uint8)
-            lum = float(np.mean(0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]))
-            contrast_std = float(np.std(0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]))
-            sat = _mean_saturation(arr)
-            dh = compute_dhash(im)
-            hist = compute_rgb_hist32(arr)
-        records.append({
-            "file": p.name,
-            "path": p,
-            "size": [w, h],
-            "aspect": round(w / max(1, h), 3),
-            "luma": round(lum, 2),
-            "contrast_std": round(contrast_std, 2),
-            "saturation": round(sat, 3),
-            "dhash_hex": f"{dh:016x}",
-            "_dhash": dh,
-            "_hist": hist,
-        })
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(scene_paths)))
+    if workers > 1 and len(scene_paths) >= 3:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            records = list(pool.map(_analyze_scene_continuity, scene_paths))
+    else:
+        records = [_analyze_scene_continuity(p) for p in scene_paths]
+    ratios = {round(r["size"][0] / max(1, r["size"][1]), 2) for r in records}
 
     med_luma = float(statistics.median(r["luma"] for r in records))
     med_sat = float(statistics.median(r["saturation"] for r in records))

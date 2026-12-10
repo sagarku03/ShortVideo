@@ -1,6 +1,8 @@
 """AntiGem Google Flow bridge: timestamp filename mapping, 3-bucket ref routing, corner cleanup, and sync guard."""
 
+import concurrent.futures
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -8,7 +10,7 @@ from PIL import Image
 
 from .qa import audit_visual_assets
 from .templates import MASTER_STYLE_LOCK, STRICT_2D_NEGATIVE, STRICT_2D_PREFIX
-from .watermark import remove_corner_watermark
+from .watermark import mark_watermark_cleaned, remove_corner_watermark
 
 _BANNED_STYLE_RE = re.compile(
     r"\b(photorealistic|photo-realistic|hyperrealistic|dslr|live[- ]action|3d\s+render|unreal\s+engine|cgi\s+render|real-life\s+photo)\b",
@@ -109,8 +111,9 @@ def prepare_flow_job(
     project_id: str | None = None,
     image_model: str = DEFAULT_FLOW_IMAGE_MODEL,
     strict_2d: bool = True,
+    safe_batch_size: int = 10,
 ) -> dict:
-    """Build 3-bucket (Subject/Scene/Style) strict-2D per-beat Flow payloads from continuity_plan.json."""
+    """Build 3-bucket (Subject/Scene/Style) strict-2D per-beat Flow payloads & safe pre-chunked batches."""
     keyframes = plan.get("keyframes", [])
     style_lock = plan.get("style_lock", MASTER_STYLE_LOCK)
 
@@ -202,30 +205,50 @@ def prepare_flow_job(
         "wait_seconds": 35,
     } if anchor_prompts else None
 
+    chunk_sz = max(4, min(12, int(safe_batch_size or 10)))
     scene_job = {
         **base_args,
         "prompts": scene_prompts,
         "prompt_ref_map": [f["prompt_refs"] for f in frame_map],
-        "max_per_part": 24,
+        "max_per_part": chunk_sz,
         "download_concurrency": 8,
         "wait_seconds": 35,
     }
+    scene_job_parts = []
+    ref_maps = [f["prompt_refs"] for f in frame_map]
+    for start_i in range(0, len(scene_prompts), chunk_sz):
+        end_i = min(len(scene_prompts), start_i + chunk_sz)
+        part_num = (start_i // chunk_sz) + 1
+        scene_job_parts.append({
+            "part": part_num,
+            "scene_range": f"{start_i + 1}-{end_i}",
+            "generation_mode": "agent",
+            **base_args,
+            "prompts": scene_prompts[start_i:end_i],
+            "prompt_ref_map": ref_maps[start_i:end_i],
+            "download_concurrency": 8,
+            "wait_seconds": 35,
+        })
+
+    preflight_steps = [
+        f"1. Call deepx_flow_agent_status FIRST: if full_chat_open is true, close expanded right side panel BEFORE configuring '{image_model}' via deepx_flow_agent_configure(image_model='{image_model}', media_type='image', aspect_ratio='1:1', autopilot=True) (prevents agent_settings timeout / TrustedHTML hang).",
+        "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
+        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch, NEVER >15 at once) via deepx_generate(generation_mode='agent', image_model='{image_model}', aspect_ratio='1:1', ...).",
+        "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
+    ]
 
     return {
         "antigem_flow_extension_required": "extension_deepx-google-flow",
-        "preflight_steps": [
-            f"1. Call deepx_doctor; ensure Google Flow uses '{image_model}' (always use Nano Banana 3, NEVER old Nano Banana 2.1/2 Lite) via deepx_flow_agent_configure(image_model='{image_model}', media_type='image').",
-            "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
-            f"3. Dispatch via deepx_generate(generation_mode='agent', image_model='{image_model}', aspect_ratio='1:1', ...) in parts <=24 items (do NOT downgrade to legacy 2.1/2 Lite).",
-            "4. Pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs from other scenes.",
-        ],
+        "preflight_steps": preflight_steps,
+        "safe_batch_size": chunk_sz,
         "anchors_by_kind": anchors_by_kind,
         "anchor_job": anchor_job,
         "rename_handles": rename_handles,
         "scene_job": scene_job,
+        "scene_job_parts": scene_job_parts,
         "frame_count": len(scene_prompts),
         "unique_images_required": len(scene_prompts),
-        "estimated_flow_parts": (len(scene_prompts) + 23) // 24 if scene_prompts else 0,
+        "estimated_flow_parts": len(scene_job_parts),
         "frame_map": frame_map,
     }
 
@@ -348,36 +371,50 @@ def sync_flow_media(
     if strict_conflicts and conflicts:
         raise ValueError(f"Flow download naming/manifest conflicts aborted sync: {conflicts[:5]}")
 
-    synced = []
-    cleaned_badges = 0
-    cur_idx = int(start_index)
-
-    for src in candidates:
+    def _process_one_sync(item: tuple[int, Path]) -> tuple[dict, list[str], int]:
+        out_num, src = item
+        local_warnings: list[str] = []
+        did_badge = 0
+        out_name = f"scene_{out_num:03d}.png"
+        out_path = dst_dir / out_name
         with Image.open(src) as im:
             w, h = im.size
             if w < min_dim or h < min_dim:
-                warnings.append(f"{src.name} has small dimensions ({w}x{h})")
+                local_warnings.append(f"{src.name} has small dimensions ({w}x{h})")
             if w != h:
-                warnings.append(f"{src.name} is non-square ({w}x{h}); renderer will center-crop 1:1")
-
-            out_name = f"scene_{cur_idx:03d}.png"
-            out_path = dst_dir / out_name
+                local_warnings.append(f"{src.name} is non-square ({w}x{h}); renderer will center-crop 1:1")
             if clean_corner_badge:
                 cleaned_im, did_clean = clean_ai_corner_badge(im)
                 if did_clean:
-                    cleaned_badges += 1
-                    cleaned_im.save(out_path, format="PNG")
+                    did_badge = 1
+                    cleaned_im.save(out_path, format="PNG", compress_level=3)
                 elif src.suffix.lower() == ".png":
                     shutil.copy2(src, out_path)
                 else:
-                    im.convert("RGB").save(out_path, format="PNG")
+                    im.convert("RGB").save(out_path, format="PNG", compress_level=3)
             elif src.suffix.lower() == ".png":
                 shutil.copy2(src, out_path)
             else:
-                im.convert("RGB").save(out_path, format="PNG")
+                im.convert("RGB").save(out_path, format="PNG", compress_level=3)
+        return {"source": src.name, "target": out_name, "size": f"{w}x{h}"}, local_warnings, did_badge
 
-        synced.append({"source": src.name, "target": out_name, "size": f"{w}x{h}"})
-        cur_idx += 1
+    numbered_items = [(int(start_index) + i, src) for i, src in enumerate(candidates)]
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(numbered_items)))
+    if workers > 1 and len(numbered_items) >= 3:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            processed = list(pool.map(_process_one_sync, numbered_items))
+    else:
+        processed = [_process_one_sync(it) for it in numbered_items]
+
+    synced = []
+    cleaned_badges = 0
+    for rec, lwarns, b_inc in processed:
+        synced.append(rec)
+        warnings.extend(lwarns)
+        cleaned_badges += b_inc
+    cur_idx = int(start_index) + len(synced)
+    if clean_corner_badge and synced:
+        mark_watermark_cleaned(dst_dir, [f["target"] for f in synced])
 
     if candidates and (archive_dir or clear_flow_dir):
         if archive_dir is not None:

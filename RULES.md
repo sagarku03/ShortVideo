@@ -4,10 +4,11 @@
 
 ---
 
-## 1. Strictly 2D Flat Comic Artwork ONLY (Zero Realistic / 3D Images)
+## 1. Strictly 2D Flat Comic Artwork ONLY via Google Flow (Zero Realistic / 3D Images & Zero Gemini Image API Quota)
 - **Visual Medium Lock:** Every single scene (`scene_001.png ... scene_NNN.png`) MUST be a clean **2D flat cartoon comic illustration** with uniform bold black ink outlines and flat cel-shading.
 - **Zero Photorealism or 3D CGI:** Strictly **NEVER** generate or accept DSLR/live-action photography, photorealistic textures, hyperrealistic humans, bokeh photography, or 3D Pixar/Unreal CGI renders.
-- **Flow Model Lock:** Always use Google Flow **`Nano Banana 3`** (`aspect_ratio: 1:1`, `media_type: image`) — strictly **NEVER** downgrade to legacy `Nano Banana 2.1` or `2 Lite`.
+- **Google Flow Lock (`Nano Banana 3` ONLY):** Generate all scene and anchor images exclusively via **Google Flow (`extension_deepx-google-flow`, `Nano Banana 3`, `aspect_ratio: 1:1`, `media_type: image`)** — never downgrade to legacy `Nano Banana 2.1` / `2 Lite`, and do NOT spend Gemini API quota for scene generation.
+- **Fast Clean Flow Dispatch:** Always verify `deepx_flow_agent_status` first (`full_chat_open == false` before configuring), dispatch `scene_job_parts` (`<= 10–12` prompts per batch, never blasting >15 in one chat paste), monitor ONLY via `deepx_job_status(wait_seconds=30)` (zero `browser_computer` wait loops), and include an abstract `@comic_style` 2D swatch anchor so non-character shots never drift into realism.
 - **Every-Prompt Lock + Automated Guard:** Prepend explicit 2D comic style + negative anti-photorealism constraints to EVERY image prompt, and run `shortvideo_sync_flow_media` / `shortvideo_validate_project` (`strict_2d=True`) to reject non-2D scenes before rendering.
 
 ## 2. Strictly What-If Niche & Channel Brand (`@SochWhatIf`)

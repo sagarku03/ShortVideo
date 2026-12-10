@@ -1,6 +1,7 @@
 """Clean 9:16 @SochWhatIf sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
 
 import array
+import concurrent.futures
 import gc
 import hashlib
 import json
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from collections import OrderedDict, defaultdict
@@ -22,6 +24,9 @@ from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
 from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
 from .qa import audit_visual_assets
 from .sfx import build_voice_fx_filter, resolve_sfx_clips
+from .watermark import is_watermark_cleaned
+
+_FONT_TLS = threading.local()
 
 QUALITY_PRESETS: dict[str, tuple[int, int]] = {
     "720p": (720, 1280),
@@ -474,13 +479,22 @@ def _render_caption_group(
     words = [g[0] for g in active_chunk]
     has_dev = any(re.search(r"[\u0900-\u097f]", w) for w in words)
     kw_raqm = {"layout_engine": ImageFont.Layout.RAQM} if (has_dev and _HAS_RAQM) else {}
-    use_path = (find_font(DEVANAGARI_FONT_CANDIDATES) if has_dev else None) or sub_font_path or getattr(sub_font, "path", None)
+    dev_cache = getattr(_FONT_TLS, "dev_font_path", None)
+    if dev_cache is None:
+        dev_cache = find_font(DEVANAGARI_FONT_CANDIDATES) or ""
+        _FONT_TLS.dev_font_path = dev_cache
+    use_path = (dev_cache if has_dev and dev_cache else None) or sub_font_path or getattr(sub_font, "path", None)
 
     safe_max_w = int(round(810 * scale))
     safe_right_bound = int(round(895 * scale))
     min_x = int(round(54 * scale))
     max_y = int(round(1480 * scale))
     stroke_w = max(3, int(round(5 * scale)))
+
+    font_cache = getattr(_FONT_TLS, "fonts", None)
+    if font_cache is None:
+        font_cache = {}
+        _FONT_TLS.fonts = font_cache
 
     active_font = sub_font
     space_w = int(round(14 * scale))
@@ -489,7 +503,11 @@ def _render_caption_group(
     for base_sz in (54, 48, 42, 36):
         f_sz = int(round(base_sz * scale))
         if use_path and Path(str(use_path)).exists():
-            active_font = ImageFont.truetype(str(use_path), f_sz, **kw_raqm)
+            fkey = (str(use_path), f_sz, bool(kw_raqm))
+            active_font = font_cache.get(fkey)
+            if active_font is None:
+                active_font = ImageFont.truetype(str(use_path), f_sz, **kw_raqm)
+                font_cache[fkey] = active_font
         space_w = draw.textbbox((0, 0), " ", font=active_font)[2]
         widths = [draw.textbbox((0, 0), w, font=active_font)[2] for w in words]
         total_w = sum(widths) + space_w * max(0, len(words) - 1)
@@ -600,24 +618,29 @@ def load_scene_images(
     target_w: int = SQUARE_SIZE,
     target_h: int = SQUARE_SIZE,
 ):
-    """Preload each scene image cropped cleanly to (target_w, target_h) with zero distortion."""
+    """Preload and resize unique scene images in parallel cleanly, skipping redundant already-cleaned badges."""
     from .flow_bridge import clean_ai_corner_badge
 
-    cache = {}
-    cleaned_count = 0
-    target_ratio = target_w / max(1, target_h)
+    unique_names: list[str] = []
+    seen: set[str] = set()
     for sc in scenes:
         fname = sc["file"]
-        if fname in cache:
+        if fname in seen:
             continue
+        seen.add(fname)
         p = scenes_dir / fname
         if not p.exists():
             raise FileNotFoundError(f"Missing scene image: {p}")
-        im = Image.open(p).convert("RGB")
-        if clean_corner_badge:
-            im, did_clean = clean_ai_corner_badge(im)
-            if did_clean:
-                cleaned_count += 1
+        unique_names.append(fname)
+
+    target_ratio = target_w / max(1, target_h)
+
+    def _load_one(fname: str) -> tuple[str, Image.Image]:
+        p = scenes_dir / fname
+        with Image.open(p) as raw_im:
+            im = raw_im.convert("RGB")
+        if clean_corner_badge and not is_watermark_cleaned(scenes_dir, p):
+            im, _ = clean_ai_corner_badge(im)
         iw, ih = im.size
         src_ratio = iw / max(1, ih)
         if abs(src_ratio - target_ratio) > 0.01:
@@ -629,8 +652,15 @@ def load_scene_images(
                 new_h = max(1, int(round(iw / target_ratio)))
                 top = (ih - new_h) // 2
                 im = im.crop((0, top, iw, top + new_h))
-        cache[fname] = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
-    return cache
+        return fname, im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(unique_names)))
+    if workers > 1 and len(unique_names) >= 3:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            items = list(pool.map(_load_one, unique_names))
+    else:
+        items = [_load_one(fn) for fn in unique_names]
+    return dict(items)
 
 
 def _piano_voice(freq: float, age: float) -> float:
@@ -1239,6 +1269,7 @@ def _concat_silent_video(
     prev_key = None
     run_len = 0
 
+    state_jobs: list[tuple[tuple, Path]] = []
     for f_idx in range(total_frames):
         t = f_idx / fps
         while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
@@ -1253,23 +1284,10 @@ def _concat_silent_video(
             blend_alpha = round(3.0 * u * u - 2.0 * u * u * u, 3)
 
         state_key = (sc_file, c_idx, w_idx, blend_alpha)
-
         if state_key not in state_paths:
-            canvas = base_tpl.copy()
-            panel_im = (
-                Image.blend(scene_cache[sc_file], scene_cache[first_sc_file], blend_alpha)
-                if blend_alpha > 0.0
-                else scene_cache[sc_file]
-            )
-            canvas.paste(panel_im, (panel_x, panel_y))
-            if c_idx is not None:
-                _render_caption_group(
-                    canvas, chunks[c_idx][2], w_idx, sub_font,
-                    caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
-                )
             seg_path = seg_dir / f"seg_{len(state_paths):05d}.ppm"
-            canvas.save(seg_path, format="PPM")
             state_paths[state_key] = seg_path
+            state_jobs.append((state_key, seg_path))
 
         if state_key == prev_key:
             run_len += 1
@@ -1278,7 +1296,38 @@ def _concat_silent_video(
                 runs.append((state_paths[prev_key], run_len))
             prev_key = state_key
             run_len = 1
-        _yield_mobile_heartbeat(f_idx, yield_every=120, gc_every=480)
+
+    # Pre-compose one clean full-canvas base per unique scene (cuts full-frame copies ~4x)
+    scene_base_cache: dict[str, Image.Image] = {}
+    for sc_file, panel_im in scene_cache.items():
+        sc_canvas = base_tpl.copy()
+        sc_canvas.paste(panel_im, (panel_x, panel_y))
+        scene_base_cache[sc_file] = sc_canvas
+
+    def _emit_state_ppm(job: tuple[tuple, Path]) -> None:
+        (sc_file, c_idx, w_idx, blend_alpha), seg_path = job
+        if blend_alpha > 0.0:
+            canvas = base_tpl.copy()
+            panel_im = Image.blend(scene_cache[sc_file], scene_cache[first_sc_file], blend_alpha)
+            canvas.paste(panel_im, (panel_x, panel_y))
+        else:
+            canvas = scene_base_cache[sc_file].copy()
+        if c_idx is not None:
+            _render_caption_group(
+                canvas, chunks[c_idx][2], w_idx, sub_font,
+                caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+            )
+        canvas.save(seg_path, format="PPM")
+
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(state_jobs)))
+    if workers > 1 and len(state_jobs) >= 4:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            for done_i, _ in enumerate(pool.map(_emit_state_ppm, state_jobs), start=1):
+                _yield_mobile_heartbeat(done_i, yield_every=24, gc_every=96)
+    else:
+        for done_i, jb in enumerate(state_jobs, start=1):
+            _emit_state_ppm(jb)
+            _yield_mobile_heartbeat(done_i, yield_every=24, gc_every=96)
 
     if prev_key is not None and run_len > 0:
         runs.append((state_paths[prev_key], run_len))

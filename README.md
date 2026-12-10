@@ -18,7 +18,9 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 27 tools:
+- **Pure-Python MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server (zero external MCP SDK required) exposing 29 tools:
+  - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 3` Flow jobs)*
+  - `shortvideo_finish_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, scaffold, audit & 2K 60fps render)*
   - `shortvideo_get_playbook`
   - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions with published-video duplicate blocking)*
   - `shortvideo_check_duplicate` *(Cross-lingual Hindi/Hinglish/English duplicate detector against persistent repo + `/sdcard` published ledger)*
@@ -50,8 +52,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`
   - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
   - `plugin.json`, `.claude-plugin/plugin.json`
-- **Fast Rendering Engine (`shortvideo/`)**:
-  - `2K (1440x2560)` `60fps` mobile-safe (`H.264 High@L5.1 yuv420p` + `AAC 48kHz stereo` -> `/sdcard/Download/ShortVideos/`) Shorts+Reels renderer (`BT.709`, supports `720p/1080p/2k/4k`, uncompressed `.ppm` concat, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
+- **Fast Multi-Threaded Rendering Engine (`shortvideo/`)**:
+  - `2K (1440x2560)` `60fps` mobile-safe (`H.264 High@L5.1 yuv420p` + `AAC 48kHz stereo` -> `/sdcard/Download/ShortVideos/` + `/sdcard/Movies/ShortVideos/` Android gallery sync) Shorts+Reels renderer (`BT.709`, parallel resize & PPM state compositing, `.wm_cleaned.json` skip cache, Devanagari `LAYOUT_RAQM`, optional `subtle_drift`, de-essed Voice EQ, `-14 LUFS @ 48 kHz` audio, and automatic `.srt` + `_cover.png` + SEO publish bundle).
 - **Automatic Semantic Versioning (`.github/workflows/auto-version.yml`)**:
   - Automatically bumps patch (`1.0.0` → `1.0.1` → `1.0.2`), commits, tags `vX.Y.Z`, and creates a GitHub Release on code pushes to `main` (while skipping `registry/**` / `[skip ci]` published-video memory syncs so publishing videos never triggers unnecessary releases).
 

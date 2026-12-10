@@ -1,6 +1,9 @@
 """Multi-scale NCC corner sparkle detector and reverse-alpha watermark remover."""
 
+import concurrent.futures
+import json
 import math
+import os
 from functools import lru_cache
 from pathlib import Path
 from PIL import Image
@@ -720,24 +723,76 @@ def remove_corner_watermark(im: Image.Image, threshold: float = 0.43) -> tuple[I
     }
 
 
+_WM_RECEIPT_NAME = ".wm_cleaned.json"
+
+
+def mark_watermark_cleaned(target_dir: Path, filenames: list[str]) -> None:
+    """Record size + mtime_ns of already-cleaned scenes so render avoids redundant NCC rescans."""
+    d = Path(target_dir)
+    receipt_p = d / _WM_RECEIPT_NAME
+    existing: dict = {}
+    if receipt_p.exists():
+        try:
+            data = json.loads(receipt_p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                existing = data
+        except Exception:
+            existing = {}
+    for fname in filenames:
+        p = d / fname
+        if p.is_file():
+            st = p.stat()
+            existing[fname] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+    try:
+        receipt_p.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
+def is_watermark_cleaned(target_dir: Path, img_path: Path) -> bool:
+    """Return True if img_path was already watermark-cleaned cleanly and has not changed since."""
+    receipt_p = Path(target_dir) / _WM_RECEIPT_NAME
+    if not receipt_p.exists() or not img_path.is_file():
+        return False
+    try:
+        data = json.loads(receipt_p.read_text(encoding="utf-8"))
+        entry = data.get(img_path.name)
+        if not isinstance(entry, dict):
+            return False
+        st = img_path.stat()
+        return entry.get("size") == st.st_size and entry.get("mtime_ns") == st.st_mtime_ns
+    except Exception:
+        return False
+
+
+def _clean_single_watermark_file(p: Path, threshold: float, dry_run: bool) -> dict | None:
+    with Image.open(p) as im:
+        out_im, info = remove_corner_watermark(im, threshold=threshold)
+    if info is None:
+        return None
+    if not dry_run:
+        if p.suffix.lower() == ".png":
+            out_im.save(p, format="PNG", compress_level=3)
+        else:
+            out_im.save(p, quality=95)
+    return {"file": p.name, **info}
+
+
 def batch_clean_watermarks(target_dir: Path, threshold: float = 0.43, dry_run: bool = False) -> dict:
-    """Scan all images in target_dir and cleanly remove detected corner AI badges in place (unless dry_run)."""
+    """Scan all images in target_dir in parallel and cleanly remove corner AI badges (unless dry_run)."""
     exts = {".png", ".jpg", ".jpeg", ".webp"}
     files = sorted(p for p in target_dir.iterdir() if p.is_file() and p.suffix.lower() in exts)
-    cleaned = []
-    skipped = 0
-    for p in files:
-        with Image.open(p) as im:
-            out_im, info = remove_corner_watermark(im, threshold=threshold)
-        if info is None:
-            skipped += 1
-            continue
-        if not dry_run:
-            if p.suffix.lower() == ".png":
-                out_im.save(p, format="PNG")
-            else:
-                out_im.save(p, quality=95)
-        cleaned.append({"file": p.name, **info})
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(files)))
+    if workers > 1 and len(files) >= 3:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(lambda p: _clean_single_watermark_file(p, threshold, dry_run), files))
+    else:
+        results = [_clean_single_watermark_file(p, threshold, dry_run) for p in files]
+
+    cleaned = [r for r in results if r is not None]
+    skipped = len(files) - len(cleaned)
+    if not dry_run and files:
+        mark_watermark_cleaned(target_dir, [p.name for p in files])
     return {
         "directory": str(target_dir),
         "scanned": len(files),

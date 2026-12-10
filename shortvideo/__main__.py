@@ -20,7 +20,7 @@ from .flow_bridge import generate_scenes_gemini_api, load_plan_dict, prepare_flo
 from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from .ledger import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
 from .monetization import check_ad_suitability
-from .orchestrator import inspect_episode_state, save_episode_checkpoint
+from .orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from .renderer import build_video, validate_project
 from .scroll_stop import check_scroll_stop
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
@@ -244,6 +244,29 @@ def main():
 
     p_sm = sub.add_parser("sync-memory", help="Sync merged persistent published ledger to GitHub ([skip ci], no version bump)")
     p_sm.add_argument("--no-push", action="store_true")
+
+    p_pe = sub.add_parser("prep-episode", help="One-shot duplicate guard + fact-check + Rohan TTS + plan + strict-2D Flow batch jobs")
+    p_pe.add_argument("--dir", required=True)
+    p_pe.add_argument("--topic", required=True)
+    p_pe.add_argument("--script", required=True, help="Script text or file path")
+    p_pe.add_argument("--line1", default=None)
+    p_pe.add_argument("--line2", default=None)
+    p_pe.add_argument("--world", action="append", dest="worlds")
+    p_pe.add_argument("--project-id", default=None)
+    p_pe.add_argument("--batch-size", type=int, default=10)
+    p_pe.add_argument("--audio", default=None)
+    p_pe.add_argument("--phrases", default=None)
+    p_pe.add_argument("--no-web", action="store_true")
+
+    p_fe = sub.add_parser("finish-episode", help="One-shot Flow sync + dual badge clean + 2D QA + scaffold + validate + 2K render")
+    p_fe.add_argument("--dir", required=True)
+    p_fe.add_argument("--line1", default=None)
+    p_fe.add_argument("--line2", default=None)
+    p_fe.add_argument("--flow-dir", default=None)
+    p_fe.add_argument("--expected-count", type=int, default=None)
+    p_fe.add_argument("--quality", default="2k")
+    p_fe.add_argument("--fps", type=int, default=60)
+    p_fe.add_argument("--output", default=None)
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
 
@@ -544,6 +567,34 @@ def main():
         print(json.dumps(check_topic_duplicate(args.topic, title=args.title), indent=2, ensure_ascii=False))
     elif args.cmd == "sync-memory":
         print(json.dumps(sync_ledger_to_github(push=not args.no_push), indent=2, ensure_ascii=False))
+    elif args.cmd == "prep-episode":
+        raw_sc = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+        res = prep_episode(
+            Path(args.dir),
+            topic=args.topic,
+            script_text=raw_sc,
+            line1_text=args.line1,
+            line2_text=args.line2,
+            worlds=args.worlds,
+            project_id=args.project_id,
+            safe_batch_size=args.batch_size,
+            audio_path=args.audio,
+            phrases_path=args.phrases,
+            include_web_research=not args.no_web,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "finish-episode":
+        res = finish_episode(
+            Path(args.dir),
+            line1_text=args.line1,
+            line2_text=args.line2,
+            flow_dir=Path(args.flow_dir) if args.flow_dir else None,
+            expected_count=args.expected_count,
+            quality=args.quality,
+            fps=args.fps,
+            output_path=args.output,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}

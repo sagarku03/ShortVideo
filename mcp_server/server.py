@@ -18,7 +18,7 @@ from shortvideo.flow_bridge import generate_scenes_gemini_api, load_plan_dict, p
 from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
 from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.monetization import check_ad_suitability
-from shortvideo.orchestrator import inspect_episode_state, save_episode_checkpoint
+from shortvideo.orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from shortvideo.renderer import build_video, validate_project
 from shortvideo.scroll_stop import check_scroll_stop
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
@@ -212,6 +212,7 @@ TOOLS = [
                 "project_id": {"type": "string", "description": "Optional Google Flow project ID."},
                 "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 3; do not use legacy 2.1/2 Lite)."},
                 "strict_2d": {"type": "boolean", "description": "Enforce strict 2D flat comic prompts and reject photorealistic/3D keywords (default true)."},
+                "safe_batch_size": {"type": "integer", "description": "Max prompts per safe Google Flow Agent batch chunk inside scene_job_parts (4-12, default 10)."},
                 "output_job_path": {"type": "string", "description": "Optional path to save flow_jobs.json."},
             },
             "additionalProperties": False,
@@ -587,6 +588,66 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_prep_episode",
+        "description": (
+            "Fast 1-call pre-Flow pipeline: runs duplicate gate, live fact-check, Cartesia Sonic-3.6 Hindi Rohan voiceover "
+            "(or existing audio_path), 360-degree continuity plan, and strict-2D Google Flow Nano Banana 3 pre-chunked batch payloads."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "episode_dir": {"type": "string", "description": "Episode working folder path."},
+                "topic": {"type": "string", "description": "Topic title/question."},
+                "script_text": {"type": "string", "description": "Full spoken Hindi/Hinglish narration script."},
+                "line1_text": {"type": "string", "description": "Optional Top Header Line 1."},
+                "line2_text": {"type": "string", "description": "Optional Top Header Line 2."},
+                "worlds": {"type": "array", "items": {"type": "string"}, "description": "Up to 3 locked World Bibles."},
+                "anchors": {"type": "array", "items": {"type": "object"}, "description": "Subject/Style @anchors."},
+                "triggers": {"type": "array", "items": {"type": "string"}, "description": "Explicit visual trigger words."},
+                "target_frame_sec": {"type": "number", "description": "Target cut interval (default 1.65s)."},
+                "narrative_mode": {"type": "string", "description": "Narrative mode ('auto' default)."},
+                "project_id": {"type": "string", "description": "Google Flow project ID."},
+                "safe_batch_size": {"type": "integer", "description": "Prompts per Flow batch part (4-12, default 10)."},
+                "audio_path": {"type": "string", "description": "Optional pre-generated WAV path to skip TTS."},
+                "phrases_path": {"type": "string", "description": "Optional phrases JSON paired with audio_path."},
+                "include_web_research": {"type": "boolean", "description": "Verify claims online (default true)."},
+                "allow_unapproved": {"type": "boolean", "description": "Proceed even if fact-check flags warnings (default false)."},
+                "force_duplicate": {"type": "boolean", "description": "Bypass duplicate topic lock (default false)."},
+                "api_key": {"type": "string", "description": "Optional Cartesia API key override."},
+            },
+            "required": ["episode_dir", "topic", "script_text"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_finish_episode",
+        "description": (
+            "Fast 1-call post-Flow pipeline: syncs ~/flow-media in parallel, cleans dual corner watermarks, enforces "
+            "NON_2D_STYLE strict-2D QA, scaffolds project.json, validates, runs scroll-stop/ad/channel audits, and renders 2K 60fps MP4."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "episode_dir": {"type": "string", "description": "Episode working folder path."},
+                "line1_text": {"type": "string", "description": "Optional Top Header Line 1 override."},
+                "line2_text": {"type": "string", "description": "Optional Top Header Line 2 override."},
+                "topic": {"type": "string", "description": "Optional topic override."},
+                "flow_dir": {"type": "string", "description": "Source Flow downloads folder (default ~/flow-media)."},
+                "sync_from_flow": {"type": "boolean", "description": "Sync & clean from flow_dir when files exist (default true)."},
+                "clear_flow_dir": {"type": "boolean", "description": "Clear synced files from flow_dir (default true)."},
+                "clean_corner_badge": {"type": "boolean", "description": "Auto-remove Flow + Nano Banana 3 corner sparkles (default true)."},
+                "strict_2d": {"type": "boolean", "description": "Reject photorealistic/3D non-2D scenes (default true)."},
+                "expected_count": {"type": "integer", "description": "Optional strict Flow download count guard."},
+                "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Output preset (default '2k')."},
+                "fps": {"type": "integer", "description": "Frame rate (default 60)."},
+                "target_frame_sec": {"type": "number", "description": "Fallback frame duration if no plan exists."},
+                "output_path": {"type": "string", "description": "Optional explicit MP4 path."},
+            },
+            "required": ["episode_dir"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -739,6 +800,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             project_id=args.get("project_id"),
             image_model=args.get("image_model", "Nano Banana 3"),
             strict_2d=bool(args.get("strict_2d", True)),
+            safe_batch_size=int(args.get("safe_batch_size", 10)),
         )
         out_job = args.get("output_job_path")
         if out_job:
@@ -914,6 +976,46 @@ def handle_tool_call(name: str, args: dict) -> dict:
             args["topic"],
             title=str(args.get("title", "")),
             include_rendered=bool(args.get("include_rendered", True)),
+        )
+
+    if name == "shortvideo_prep_episode":
+        return prep_episode(
+            Path(args["episode_dir"]),
+            topic=args["topic"],
+            script_text=args["script_text"],
+            line1_text=args.get("line1_text"),
+            line2_text=args.get("line2_text"),
+            worlds=args.get("worlds"),
+            anchors=args.get("anchors"),
+            triggers=args.get("triggers"),
+            target_frame_sec=float(args.get("target_frame_sec", 1.65)),
+            narrative_mode=str(args.get("narrative_mode", "auto")),
+            project_id=args.get("project_id"),
+            safe_batch_size=int(args.get("safe_batch_size", 10)),
+            audio_path=args.get("audio_path"),
+            phrases_path=args.get("phrases_path"),
+            include_web_research=bool(args.get("include_web_research", True)),
+            allow_unapproved=bool(args.get("allow_unapproved", False)),
+            force_duplicate=bool(args.get("force_duplicate", False)),
+            api_key=args.get("api_key"),
+        )
+
+    if name == "shortvideo_finish_episode":
+        return finish_episode(
+            Path(args["episode_dir"]),
+            line1_text=args.get("line1_text"),
+            line2_text=args.get("line2_text"),
+            topic=args.get("topic"),
+            flow_dir=Path(args["flow_dir"]) if args.get("flow_dir") else None,
+            sync_from_flow=bool(args.get("sync_from_flow", True)),
+            clear_flow_dir=bool(args.get("clear_flow_dir", True)),
+            clean_corner_badge=bool(args.get("clean_corner_badge", True)),
+            strict_2d=bool(args.get("strict_2d", True)),
+            expected_count=int(args["expected_count"]) if args.get("expected_count") is not None else None,
+            quality=str(args.get("quality", "2k")),
+            fps=int(args.get("fps", 60)),
+            target_frame_sec=float(args.get("target_frame_sec", 1.65)),
+            output_path=args.get("output_path"),
         )
 
     raise ValueError(f"Unknown tool: {name}")

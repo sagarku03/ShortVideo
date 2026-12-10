@@ -91,9 +91,11 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 23, f"Expected 23 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 27, f"Expected 27 tools, got {len(tool_names)}: {tool_names}"
+    assert len(tool_names) == 29, f"Expected 29 tools, got {len(tool_names)}: {tool_names}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
+        "shortvideo_prep_episode",
+        "shortvideo_finish_episode",
         "shortvideo_discover_topics",
         "shortvideo_mark_published",
         "shortvideo_list_published",
@@ -141,6 +143,8 @@ def test_mcp_stdio(
     assert fjob["anchors_by_kind"]["subject"] == ["hero", "pilot"]
     assert fjob["anchors_by_kind"]["style"] == ["comic_ink"]
     assert all("2d flat cartoon comic" in p.lower() and "no photorealistic" in p.lower() for p in fjob["scene_job"]["prompts"])
+    assert fjob["safe_batch_size"] == 10 and fjob["scene_job_parts"], fjob
+    assert all(len(p["prompts"]) <= 10 for p in fjob["scene_job_parts"])
     # Verify per-beat reference isolation excludes unrelated anchors
     assert all("pilot" in fm["forbidden_refs"] for fm in fjob["frame_map"])
 
@@ -1000,7 +1004,50 @@ def main():
             pass
 
         assert _to_android_canonical_path(Path("/sdcard/Download/ShortVideos/test.mp4")) == "/storage/emulated/0/Download/ShortVideos/test.mp4"
-        print("[PASS] Strict RULES.md 2D guard, banned prompt check & Android canonical MediaStore path verified")
+
+        # Verify 1-call prep_episode -> .wm_cleaned cache -> finish_episode fast autopilot preserves full output quality
+        from shortvideo.orchestrator import finish_episode, prep_episode
+
+        auto_ep = tmp / "auto_fast_ep"
+        auto_flow = tmp / "auto_flow_dl"
+        auto_flow.mkdir(parents=True, exist_ok=True)
+        auto_script = (
+            "Agar aaj duniya ka har smartphone ek week band ho jaye, toh aap sabse pehle ghabra jaoge! "
+            "Pehle 10 minute mein hi har road par digital maps aur payments ruk jayenge. "
+            "Lekin asli jhatka tab lagega jab subah aapki chai ki dukaan par bhi sirf cash chalega. "
+            "Isliye log purane kagazi note aur radio dhoondhne lagenge, aur chhoti galiyan phir se shaam ko baaton se bhar jayengi. "
+            "Ek hafta bina screen rehne ke baad, kya aap phir wahi notification wali duniya chahoge?"
+        )
+        prep_res = prep_episode(
+            auto_ep,
+            topic="Agar Duniya Ka Har Smartphone 7 Din Band Ho Jaye",
+            script_text=auto_script,
+            line1_text="If Every Smartphone",
+            line2_text="Stopped For 7 Days?",
+            audio_path=wav_path,
+            target_frame_sec=0.5,
+            include_web_research=False,
+            allow_unapproved=True,
+        )
+        assert prep_res["status"] == "READY_FOR_FLOW" and Path(prep_res["flow_jobs_path"]).exists(), prep_res
+        n_auto = prep_res["frame_count"]
+        for k_i in range(1, n_auto + 1):
+            im = Image.new("RGB", (512, 512), (40 + k_i * 15, 110, 170))
+            d = ImageDraw.Draw(im)
+            d.ellipse((110, 110, 402, 402), fill=(245, 205, 70), outline=(0, 0, 0), width=7)
+            im.save(auto_flow / f"{k_i:03d}_scene_{k_i:03d}.png")
+        fin_res = finish_episode(
+            auto_ep,
+            flow_dir=auto_flow,
+            expected_count=n_auto,
+            quality="720p",
+            fps=30,
+            output_path=tmp / "auto_out.mp4",
+        )
+        assert fin_res["status"] == "RENDERED_READY", fin_res
+        assert (auto_ep / "scenes" / ".wm_cleaned.json").exists()
+        assert Path(fin_res["render"]["output_path"]).exists()
+        print(f"[PASS] Strict RULES.md 2D guard & fast prep/finish autopilot verified ({n_auto} scenes, {fin_res['render']['render_sec']}s)")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@ This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Serve
 1. **Read `RULES.md` AND `SKILL.md` FIRST (Strictly ZERO AI Improvisation):**
    - `RULES.md` is the **Single Source of Truth** containing all non-negotiable owner rules (`2D flat comic art ONLY — NEVER photorealistic or 3D CGI`, `Nano Banana 3`, `Title Case header`, `borderless captions`, `Hindi Rohan sonic-3.6 ONLY`, `45–66s / 40–70s 7-yr everyday Hindi`, `2K 60fps -> /sdcard/Download/ShortVideos/ + /sdcard/Movies/ShortVideos/ Android Albums sync`, `zero video FX`, `zero psychology/moralizing`, and `3-platform persistent ledger`).
    - Follow `RULES.md` literally. **Never improvise, inject realistic photos, or add features outside `RULES.md`.** Any edits the owner makes to `RULES.md` take immediate effect via `shortvideo_get_playbook`.
-2. **Use the 27-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (supports all 3 user flows: use explicit given topic -> evaluate directly; no topic -> auto-pick via `shortvideo_discover_topics`; ask for 10-20 topics -> MMR-diversified calibrated list; always loop `shortvideo_fact_check_script` until `APPROVED_FINAL` before generating `sonic-3.6` voice):
+2. **Use the 29-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (prefer `shortvideo_prep_episode` + Google Flow `scene_job_parts` `<=10` prompts/batch + `shortvideo_finish_episode` for maximum speed without inline script errors; always loop `shortvideo_fact_check_script` until `APPROVED_FINAL` before generating `sonic-3.6` voice):
+   - `shortvideo_prep_episode` / `shortvideo prep-episode`
+   - `shortvideo_finish_episode` / `shortvideo finish-episode`
    - `shortvideo_get_playbook` / `shortvideo playbook`
    - `shortvideo_discover_topics` / `shortvideo topics`
    - `shortvideo_check_duplicate` / `shortvideo check-duplicate`

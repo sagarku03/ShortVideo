@@ -1,5 +1,7 @@
 """Pre-render AI visual quality guard: detects corrupt/blank frames, extreme exposures, and accidental 2x2 grids."""
 
+import concurrent.futures
+import os
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -123,22 +125,34 @@ def audit_visual_assets(
     min_dim: int = 512,
     require_2d: bool = True,
 ) -> dict:
-    """Run visual QA across unique scene assets before video encoding."""
+    """Run visual QA in parallel across unique scene assets before video encoding."""
+    unique_names: list[str] = []
     seen = set()
-    reports = []
+    for fname in scene_files:
+        if fname not in seen:
+            seen.add(fname)
+            unique_names.append(fname)
+
+    workers = min(4, max(1, os.cpu_count() or 2), max(1, len(unique_names)))
+    if workers > 1 and len(unique_names) >= 3:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            reports = list(
+                pool.map(
+                    lambda fn: inspect_scene_image(scenes_dir / fn, min_dim=min_dim, require_2d=require_2d),
+                    unique_names,
+                )
+            )
+    else:
+        reports = [inspect_scene_image(scenes_dir / fn, min_dim=min_dim, require_2d=require_2d) for fn in unique_names]
+
     errors = []
     warnings = []
     non_2d_files = []
-    for fname in scene_files:
-        if fname in seen:
-            continue
-        seen.add(fname)
-        rep = inspect_scene_image(scenes_dir / fname, min_dim=min_dim, require_2d=require_2d)
-        reports.append(rep)
+    for rep in reports:
         errors.extend(rep["issues"])
         warnings.extend(rep["warnings"])
         if not rep.get("style_2d_ok", True):
-            non_2d_files.append(fname)
+            non_2d_files.append(rep["file"])
 
     return {
         "passed": len(errors) == 0,

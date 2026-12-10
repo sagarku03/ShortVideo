@@ -31,12 +31,14 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (27 MCP Tools & CLI Commands)
+## 2. Available Tools (29 MCP Tools & CLI Commands)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
 | Purpose | MCP Tool | CLI Command |
 | :--- | :--- | :--- |
+| Fast 1-call pre-Flow autopilot (fact-check + Rohan TTS + plan + chunked Flow jobs) | `shortvideo_prep_episode` | `shortvideo prep-episode --dir <ep> --topic "..." --script s.txt` |
+| Fast 1-call post-Flow autopilot (parallel sync + dual-WM clean + 2D QA + 2K render) | `shortvideo_finish_episode` | `shortvideo finish-episode --dir <ep>` |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
 | Check bilingual Hinglish/English duplicate against history | `shortvideo_check_duplicate` | `shortvideo check-duplicate "..."` |
@@ -126,12 +128,12 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 2. **Expressive Cartesia Sonic-3.6 Hindi Rohan Voiceover (`shortvideo_generate_voice`):**
    - Use **Hindi Rohan (`4877b818-c7fe-4c89-b1cf-eadf8e23da72`)** with **`model_id="sonic-3.6"`** in continuous whole-script prosody mode using clean natural punctuation (`.`, `?`, `!`, `—`, `...`) — **NO** comma hacks and **NO** English `<emotion>`/`<break>` SSML tags on Hindi transcripts (which distort Hindi pronunciation). Writes exact millisecond `phrases.json` timestamps cleanly! If using external audio, run `shortvideo_tighten_audio`.
 3. **Generate Phrase-Locked Director Shot List (`shortvideo_plan_continuity`):** Always pass **`script_text`**, **`phrases`**, or **`captions_path`** (`.srt`/`.vtt`/`.json`) + optional 3-bucket **`anchors`** (`subject` / `scene` / `style`) so every beat is subdivided strictly inside its spoken phrase window (`cross_phrase_bleed_cuts == 0`) with explicit `[SPOKEN NOW]` + per-beat `subject_refs` / `forbidden_refs` locks.
-4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Reuse):**
-   - Pick readable `1.2s–2.5s` medium pacing (default `target_frame_sec = 1.65` -> ~`32–46` beats for a 60s Short, `>=0.90s` human comprehension floor) and generate **100% unique artwork for every single beat** (`len(generated_images) == len(scenes)`), passing ONLY per-beat `prompt_refs` from `shortvideo_prepare_flow_job` and depicting ONLY what is spoken in `[SPOKEN NOW]`. **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**
-   - In AntiGem app, keep built-in `extension_deepx-google-flow` enabled; `ShortVideo` MCP handles all preparation and syncing via `shortvideo_prepare_flow_job` + `shortvideo_sync_flow_media`.
-   - **Always use `Nano Banana 3`** (configure `deepx_flow_agent_configure(image_model="Nano Banana 3", media_type="image")` and dispatch via Agent Mode `deepx_generate(generation_mode="agent", image_model="Nano Banana 3")` — strictly NEVER downgrade to legacy `Nano Banana 2.1` or `2 Lite`).
-   - Generate neutral `@character` anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching ALL unique `scene_job` prompts (`<=24` per part).
-   - Run `shortvideo_sync_flow_media(..., expected_count=N, clean_corner_badge=True)` after download to verify count integrity, detect numbering gaps, clean any faint corner AI sparkle badge, number `scenes/scene_001.png...`, and clear `~/flow-media/`.
+4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Hang / ZERO Reuse):**
+   - Pick readable `1.2s–2.5s` medium pacing (default `target_frame_sec = 1.65` -> ~`32–46` beats for a 60s Short, `>=0.90s` human comprehension floor) and generate **100% unique 2D comic artwork for every single beat** (`len(generated_images) == len(scenes)`), passing ONLY per-beat `prompt_refs` from `shortvideo_prepare_flow_job` and depicting ONLY what is spoken in `[SPOKEN NOW]`. **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**
+   - **Google Flow ONLY (`Nano Banana 3`):** Keep built-in `extension_deepx-google-flow` enabled (never switch to Gemini Image API). Run `shortvideo_prep_episode` to get pre-chunked `scene_job_parts` (`<=10` prompts/part) ready cleanly.
+   - **Preflight State Guard:** Check `deepx_flow_agent_status()` FIRST; if `full_chat_open == true`, collapse the right side panel BEFORE calling `deepx_flow_agent_configure(image_model="Nano Banana 3", media_type="image", aspect_ratio="1:1", autopilot=True)`. Always use `Nano Banana 3`, strictly NEVER legacy `2.1`/`2 Lite`.
+   - Generate neutral `@character` + abstract `@comic_style` swatch anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching `scene_job_parts` (`<=10` prompts per call — NEVER blast 17–34 prompts at once) and monitor ONLY via `deepx_job_status(wait_seconds=30)` (zero `browser_computer` wait loops).
+   - Finish cleanly in **1 call** with `shortvideo_finish_episode` (or `shortvideo_sync_flow_media(..., expected_count=N, clean_corner_badge=True, strict_2d=True)`), which parallel-cleans corner sparkles, rejects `NON_2D_STYLE` images, numbers `scenes/scene_001.png...`, and clears `~/flow-media/`.
    - Maintain strict **1-to-1 cut mapping** (`scene_001.png -> cut 1`, `scene_002.png -> cut 2`, ..., `scene_NNN.png -> cut N`) so zero scenes ever repeat later in the video.
 5. **Fast Validate & Render:** Run `shortvideo_validate_project` (`valid == true`, `duplicate_scene_count == 0`, `cross_phrase_bleed_cuts == 0`, `flash_scenes_under_0_85s == 0`, `slow_scenes_over_3_5s == 0`), render via `shortvideo_render_video` (auto H.264 encoder probe + `libx264` fallback, `voice_fx`, sidechain BGM ducking, and optional `sfx`), and watch the final MP4 before delivering.
 6. **Post-Upload Memory Sync (`shortvideo_mark_published`):** Whenever the user confirms in chat that the video was uploaded/published (across **Instagram, YouTube, and Facebook**), IMMEDIATELY call `shortvideo_mark_published` (defaults to all 3 platforms) so `registry/published_videos.json` + `/sdcard/Download/ShortVideos/.shortvideo_ledger.json` are locked and git-pushed with `[skip ci]` (never bumping repo `VERSION`). Future installs automatically hydrate this memory via `./install.sh` so published topics never repeat.
