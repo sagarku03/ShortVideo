@@ -214,7 +214,7 @@ def check_visual_continuity(
     palette_outliers = []
 
     if len(ratios) > 1:
-        warnings.append(f"Mixed scene aspect ratios detected ({sorted(ratios)}); standardize on 1:1 or 4:5.")
+        warnings.append(f"Mixed scene aspect ratios detected ({sorted(ratios)}); standardize on 3:4 (0.75).")
 
     for idx, cur in enumerate(records):
         dist_med = histogram_distance(cur["_hist"], med_hist)

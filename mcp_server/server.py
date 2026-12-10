@@ -132,7 +132,7 @@ CORE_TOOLS = [
             "type": "object",
             "properties": {
                 "audio_path": {"type": "string", "description": "Path to voiceover audio file."},
-                "scenes_dir": {"type": "string", "description": "Directory containing sequential 1:1 scene images."},
+                "scenes_dir": {"type": "string", "description": "Directory containing sequential 3:4 (or cropped 1:1) scene images."},
                 "line1_text": {"type": "string", "description": "Header line 1 text in crisp Hinglish Title Case (primary color White)."},
                 "line2_text": {"type": "string", "description": "Header line 2 text in crisp Hinglish Title Case (highlighted with topic subject color, default Yellow)."},
                 "watermark": {"type": "string", "description": "Optional @handle watermark inside bottom artwork edge (default @SochWhatIf)."},
@@ -151,7 +151,7 @@ CORE_TOOLS = [
                 "duck_bgm": {"type": "boolean", "description": "Duck BGM automatically during speech via sidechain compression (default true)."},
                 "encoder": {"type": "string", "description": "H.264 encoder ('auto' GPU probe with libx264 fallback, or 'libx264')."},
                 "clean_ai_corner_badge": {"type": "boolean", "description": "Remove bottom-right AI sparkle watermark during render (default true)."},
-                "motion_mode": {"type": "string", "enum": ["still", "subtle_drift"], "description": "Use 'still' for fast crisp concat render or 'subtle_drift' for 2.5% gentle living Ken-Burns drift."},
+                "motion_mode": {"type": "string", "enum": ["still", "subtle_drift"], "description": "Use 'subtle_drift' (default) for smooth panel-only micro-motion with rock-steady header/captions, or 'still' for zero-motion concat."},
                 "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Video resolution preset (default '2k' = 1440x2560 QHD)."},
                 "fps": {"type": "integer", "description": "Video frame rate (default 60)."},
                 "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
@@ -371,7 +371,7 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_score_script",
         "description": (
-            "Audit an entire What-If narration script before recording for organic ~1-min retention pacing (45-66s sweet spot / flexible 40-70s, 115-205w), "
+            "Audit an entire What-If narration script before recording for tight high-retention Shorts (28-55s sweet spot / flex 25-66s, 75-190w), "
             "7-year-old simple everyday Hindi clarity, <=14w spoken syntax, dual re-hooks, and satisfied Peak-End conceptual loop."
         ),
         "inputSchema": {
@@ -771,7 +771,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             bgm_mood=str(args.get("bgm_mood", "auto")),
             narrative_mode=str(args.get("narrative_mode", "auto")),
             header_kicker=args.get("header_kicker"),
-            motion_mode=str(args.get("motion_mode", "still")),
+            motion_mode=str(args.get("motion_mode", "subtle_drift")),
             quality=str(args.get("quality", "2k")),
             fps=int(args.get("fps", 60)),
         )

@@ -82,7 +82,7 @@ def main():
     p_scaf.add_argument("--no-duck", action="store_true", help="Disable sidechain BGM ducking during voiceover")
     p_scaf.add_argument("--encoder", default="auto", help="H.264 encoder ('auto' or 'libx264')")
     p_scaf.add_argument("--clean-badge", action=argparse.BooleanOptionalAction, default=True, help="Clean bottom-right corner AI sparkle badge (default true)")
-    p_scaf.add_argument("--motion-mode", choices=["still", "subtle_drift"], default="still", help="Motion mode ('still' fast or 'subtle_drift' gentle 2.5%% Ken-Burns drift)")
+    p_scaf.add_argument("--motion-mode", choices=["still", "subtle_drift"], default="subtle_drift", help="Motion mode ('subtle_drift' smooth panel-only Ken-Burns drift default, or 'still' static concat)")
     p_scaf.add_argument("--quality", choices=["720p", "1080p", "1080p_hq", "2k", "4k"], default="2k", help="Output resolution preset (default '2k' = 1440x2560)")
     p_scaf.add_argument("--fps", type=int, default=60, help="Frame rate (default 60)")
     p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
@@ -122,7 +122,7 @@ def main():
     p_hooks.add_argument("--closing", default=None, help="Optional final line to verify seamless loop handoff back into hook")
     p_hooks.add_argument("--list-formulas", action="store_true")
 
-    p_script = sub.add_parser("score-script", help="Audit full narration script for ~1-min retention (45-66s / flex 40-70s, 7-yr-old simple Hindi, dual re-hooks, Peak-End loop)")
+    p_script = sub.add_parser("score-script", help="Audit full narration script for tight high-retention Shorts (28-55s sweet spot / flex 25-66s, 7-yr-old simple Hindi, re-hooks, infinite loop)")
     p_script.add_argument("--script", required=True, help="Script file path or inline script text")
     p_script.add_argument("--wpm", type=float, default=170.0)
     p_script.add_argument("--closing", default=None, help="Optional closing line override")

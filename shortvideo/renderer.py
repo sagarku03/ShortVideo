@@ -1,4 +1,4 @@
-"""Clean 9:16 @SochWhatIf sequential comic Short/Reel renderer (still full-frame images, zero effects)."""
+"""Clean 9:16 @SochWhatIf 3:4 comic Short/Reel renderer (panel-only micro-motion, IG/FB/YT 35% safe-zone captions & SFX)."""
 
 import array
 import concurrent.futures
@@ -24,7 +24,7 @@ from .audio import build_speech_gap_duck_filter, get_duration
 from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
 from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
 from .qa import audit_visual_assets, trim_uniform_outer_border
-from .sfx import build_voice_fx_filter, resolve_sfx_clips
+from .sfx import build_bgm_silence_vacuum_filter, build_voice_fx_filter, resolve_sfx_clips
 from .watermark import is_watermark_cleaned
 
 _FONT_TLS = threading.local()
@@ -354,16 +354,16 @@ def build_static_header(
 ) -> Image.Image:
     """Render clean 2-line Title Case top header anchored close above the comic frame (no kicker clutter)."""
     scale = max(0.5, width / 1080.0)
-    resolved_h = int(header_h) if header_h is not None else int(round(368 * scale))
+    resolved_h = int(header_h) if header_h is not None else int(round(310 * scale))
     th = theme or LAYOUT_THEMES["cinema_dark"]
     bg_rgb = th["bg_rgb"]
     header = Image.new("RGB", (width, resolved_h), bg_rgb)
     draw = ImageDraw.Draw(header)
-    min_top = int(round(78 * scale))
-    block_h = int(round(172 * scale))
-    bottom_pad = int(round(30 * scale))
+    min_top = int(round(88 * scale)) if resolved_h <= int(round(325 * scale)) else int(round(78 * scale))
+    block_h = int(round(166 * scale))
+    bottom_pad = int(round(24 * scale))
     base_top = max(min_top, resolved_h - block_h - bottom_pad)
-    line_y = [base_top, base_top + int(round(90 * scale))] if len(title_lines) >= 2 else [base_top + int(round(72 * scale))]
+    line_y = [base_top, base_top + int(round(86 * scale))] if len(title_lines) >= 2 else [base_top + int(round(68 * scale))]
     max_line_w = int(round(960 * scale))
     margin_x = int(round(48 * scale))
 
@@ -488,7 +488,7 @@ def _render_caption_group(
     draw = ImageDraw.Draw(frame)
     canvas_w = frame.width or W
     scale = max(0.5, canvas_w / 1080.0)
-    resolved_cy = int(caption_y) if caption_y is not None else int(round(1456 * scale))
+    resolved_cy = int(caption_y) if caption_y is not None else int(round(1248 * scale))
     cstyle = CAPTION_STYLES.get(caption_style, CAPTION_STYLES["yellow_white"])
     base_rgb = cstyle["base_rgb"]
     active_rgb = cstyle["active_rgb"]
@@ -532,11 +532,14 @@ def _render_caption_group(
             break
 
     # Center horizontally, clamped strictly clear of right-side icon rail, borderless outlined text
+    is_rgba = frame.mode == "RGBA"
+    outline_col = (0, 0, 0, 255) if is_rgba else BLACK
     x = max(min_x, min(safe_right_bound - total_w, (canvas_w - total_w) // 2))
     y = min(resolved_cy, max_y)
     for idx, (w, ww) in enumerate(zip(words, widths)):
         col = active_rgb if idx == active_idx else base_rgb
-        draw.text((x, y), w, font=active_font, fill=col, stroke_width=stroke_w, stroke_fill=BLACK)
+        fill_col = (col[0], col[1], col[2], 255) if is_rgba else col
+        draw.text((x, y), w, font=active_font, fill=fill_col, stroke_width=stroke_w, stroke_fill=outline_col)
         x += ww + space_w
 
 
@@ -721,7 +724,7 @@ def detect_h264_encoder(preferred: str = "auto") -> str:
     return "libx264"
 
 
-def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "still", fps: int = FPS, width: int = W) -> list[str]:
+def _encoder_args(encoder: str, preset: str, crf: int, motion_mode: str = "subtle_drift", fps: int = FPS, width: int = W) -> list[str]:
     """Build encoder-specific FFmpeg video quality arguments matching mobile H.264 High@L5.1 + BT.709 specs."""
     gop = str(max(15, min(60, int(fps))))
     bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-g", gop]
@@ -1198,6 +1201,44 @@ def _mirror_to_android_movies(src_mp4: Path, resolved_output: Path, cfg: dict) -
     return target
 
 
+def _save_rgba_pam(im: Image.Image, path: Path) -> None:
+    """Write an uncompressed P7 RGB_ALPHA PAM frame for fast FFmpeg RGBA overlay compositing."""
+    rgba = im if im.mode == "RGBA" else im.convert("RGBA")
+    hdr = (
+        f"P7\nWIDTH {rgba.width}\nHEIGHT {rgba.height}\nDEPTH 4\n"
+        f"MAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+    ).encode("ascii")
+    path.write_bytes(hdr + rgba.tobytes())
+
+
+def _draw_translucent_watermark(
+    canvas: Image.Image,
+    watermark: str,
+    wm_font: ImageFont.FreeTypeFont,
+    wm_y: int,
+    scale: float,
+    panel_w: int,
+) -> None:
+    """Draw a subtle ~57%-opacity centered watermark stamp clear of bottom platform UI."""
+    if not watermark:
+        return
+    wm_pad_x = int(round(24 * scale))
+    wm_stroke = max(2, int(round(3 * scale)))
+    if canvas.mode == "RGBA":
+        wd = ImageDraw.Draw(canvas)
+        wb = wd.textbbox((0, 0), watermark, font=wm_font)
+        wx = max(wm_pad_x, min(panel_w - (wb[2] - wb[0]) - wm_pad_x, (panel_w - (wb[2] - wb[0])) // 2))
+        wd.text((wx, wm_y), watermark, font=wm_font, fill=(242, 242, 242, 148), stroke_width=wm_stroke, stroke_fill=(0, 0, 0, 128))
+        return
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    wb = od.textbbox((0, 0), watermark, font=wm_font)
+    wx = max(wm_pad_x, min(panel_w - (wb[2] - wb[0]) - wm_pad_x, (panel_w - (wb[2] - wb[0])) // 2))
+    od.text((wx, wm_y), watermark, font=wm_font, fill=(242, 242, 242, 148), stroke_width=wm_stroke, stroke_fill=(0, 0, 0, 128))
+    merged = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+    canvas.paste(merged)
+
+
 def _pipe_silent_video(
     encoder: str,
     preset: str,
@@ -1209,15 +1250,17 @@ def _pipe_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
-    panel_x: int = 27,
-    panel_y: int = SQUARE_Y,
+    panel_x: int = 0,
+    panel_y: int = 414,
+    panel_w: int = W,
+    panel_h: int = 1920,
     caption_style: str = "yellow_white",
-    caption_y: int = 1928,
+    caption_y: int = 1664,
     sub_font_path: str | None = None,
     width: int = W,
     height: int = H,
     fps: int = FPS,
-    motion_mode: str = "still",
+    motion_mode: str = "subtle_drift",
 ):
     """Pipe rendered frames cleanly into FFmpeg silent video stream."""
     ffmpeg_cmd = [
@@ -1251,7 +1294,12 @@ def _pipe_silent_video(
         raw = frame_cache.get(state_key)
         if raw is None:
             canvas = base_tpl.copy()
-            canvas.paste(scene_cache[sc_file], (panel_x, panel_y))
+            pan_im = scene_cache[sc_file]
+            if pan_im.size != (panel_w, panel_h):
+                lx = max(0, (pan_im.width - panel_w) // 2)
+                ty = max(0, (pan_im.height - panel_h) // 2)
+                pan_im = pan_im.crop((lx, ty, lx + panel_w, ty + panel_h))
+            canvas.paste(pan_im, (panel_x, panel_y))
             if c_idx is not None:
                 _render_caption_group(
                     canvas, chunks[c_idx][2], w_idx, sub_font,
@@ -1364,23 +1412,28 @@ def _concat_silent_video(
     scene_cache: dict,
     chunks,
     sub_font: ImageFont.FreeTypeFont,
-    panel_x: int = 27,
-    panel_y: int = SQUARE_Y,
+    panel_x: int = 0,
+    panel_y: int = 414,
+    panel_w: int = W,
+    panel_h: int = 1920,
     caption_style: str = "yellow_white",
-    caption_y: int = 1928,
+    caption_y: int = 1664,
     sub_font_path: str | None = None,
-    motion_mode: str = "still",
+    motion_mode: str = "subtle_drift",
     seamless_loop: bool = True,
     loop_seam_sec: float = 0.15,
     width: int = W,
     height: int = H,
     fps: int = FPS,
+    watermark: str = "",
+    wm_font: ImageFont.FreeTypeFont | None = None,
+    wm_y: int = 1784,
 ) -> tuple[int, int]:
-    """Render each unique scene+word state once as fast uncompressed PPM and assemble via FFmpeg -f concat."""
+    """Render panel-only micro-motion (rock-steady header/captions/watermark) or fast static PPM concat via FFmpeg."""
     seg_dir = tmp_dir / "concat_segs"
     seg_dir.mkdir(parents=True, exist_ok=True)
-    state_paths: dict[tuple, Path] = {}
-    runs: list[tuple[Path, int]] = []
+    scale = max(0.5, width / 1080.0)
+    dur_sec = total_frames / fps
 
     first_sc_file = active_scenes[0]["file"] if active_scenes else None
     last_sc_file = active_scenes[-1]["file"] if active_scenes else None
@@ -1394,6 +1447,143 @@ def _concat_silent_video(
     )
     seam_frames = max(2, min(int(round(loop_seam_sec * fps)), max(2, total_frames // 8))) if can_seam else 0
 
+    if motion_mode == "subtle_drift":
+        bg_hdr_png = tmp_dir / "bg_header.png"
+        base_tpl.save(bg_hdr_png, format="PNG", compress_level=3)
+
+        panel_states: dict[tuple[str, float], Path] = {}
+        panel_runs: list[tuple[Path, int]] = []
+        cap_states: dict[tuple[int | None, int | None], Path] = {}
+        cap_runs: list[tuple[Path, int]] = []
+
+        band_y = max(0, min(caption_y, wm_y if watermark else caption_y) - int(round(18 * scale)))
+        band_end = min(height, max(caption_y + int(round(88 * scale)), (wm_y + int(round(56 * scale))) if watermark else 0))
+        band_h = _even(max(32, band_end - band_y))
+        if band_y + band_h > height:
+            band_y = max(0, height - band_h)
+        local_cap_y = max(0, caption_y - band_y)
+        local_wm_y = max(0, wm_y - band_y)
+
+        scene_idx = 0
+        chunk_ptr = 0
+        prev_p = None
+        p_len = 0
+        prev_c = None
+        c_len = 0
+        for f_idx in range(total_frames):
+            t = f_idx / fps
+            while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
+                scene_idx += 1
+            sc_file = active_scenes[scene_idx]["file"]
+            chunk_ptr, c_idx, w_idx = _find_caption_state(t, chunks, chunk_ptr)
+
+            blend_alpha = 0.0
+            if seam_frames > 0 and f_idx >= (total_frames - seam_frames) and sc_file == last_sc_file:
+                k = f_idx - (total_frames - seam_frames)
+                u = (k + 1) / (seam_frames + 1)
+                blend_alpha = round(3.0 * u * u - 2.0 * u * u * u, 3)
+
+            pkey = (sc_file, blend_alpha)
+            if pkey not in panel_states:
+                pp = seg_dir / f"pan_{len(panel_states):04d}.ppm"
+                panel_states[pkey] = pp
+            if pkey == prev_p:
+                p_len += 1
+            else:
+                if prev_p is not None:
+                    panel_runs.append((panel_states[prev_p], p_len))
+                prev_p = pkey
+                p_len = 1
+
+            ckey = (c_idx, w_idx)
+            if ckey not in cap_states:
+                cp = seg_dir / f"cap_{len(cap_states):05d}.pam"
+                cap_states[ckey] = cp
+            if ckey == prev_c:
+                c_len += 1
+            else:
+                if prev_c is not None:
+                    cap_runs.append((cap_states[prev_c], c_len))
+                prev_c = ckey
+                c_len = 1
+
+        if prev_p is not None and p_len > 0:
+            panel_runs.append((panel_states[prev_p], p_len))
+        if prev_c is not None and c_len > 0:
+            cap_runs.append((cap_states[prev_c], c_len))
+
+        for (sc_file, blend_alpha), pp in panel_states.items():
+            pim = Image.blend(scene_cache[sc_file], scene_cache[first_sc_file], blend_alpha) if blend_alpha > 0.0 else scene_cache[sc_file]
+            pim.save(pp, format="PPM")
+
+        base_cap_band = Image.new("RGBA", (width, band_h), (0, 0, 0, 0))
+        if watermark and wm_font is not None:
+            _draw_translucent_watermark(base_cap_band, watermark, wm_font, local_wm_y, scale, panel_w)
+
+        def _emit_cap_pam(item: tuple[tuple[int | None, int | None], Path]) -> None:
+            (ci, wi), cp = item
+            band = base_cap_band.copy()
+            if ci is not None:
+                _render_caption_group(
+                    band, chunks[ci][2], wi, sub_font,
+                    caption_style=caption_style, caption_y=local_cap_y, sub_font_path=sub_font_path,
+                )
+            _save_rgba_pam(band, cp)
+
+        cap_items = list(cap_states.items())
+        workers = min(4, max(1, os.cpu_count() or 2), max(1, len(cap_items)))
+        if workers > 1 and len(cap_items) >= 4:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for done_i, _ in enumerate(pool.map(_emit_cap_pam, cap_items), start=1):
+                    _yield_mobile_heartbeat(done_i, yield_every=24, gc_every=96)
+        else:
+            for done_i, it in enumerate(cap_items, start=1):
+                _emit_cap_pam(it)
+
+        def _write_concat(txt_path: Path, runs_list: list[tuple[Path, int]]) -> None:
+            lines = ["ffconcat version 1.0"]
+            for seg_p, n_fr in runs_list:
+                lines.append(f"file '{seg_p.as_posix()}'")
+                lines.append(f"duration {n_fr / fps:.6f}")
+            if runs_list:
+                lines.append(f"file '{runs_list[-1][0].as_posix()}'")
+            txt_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        panel_txt = tmp_dir / "panel_concat.txt"
+        cap_txt = tmp_dir / "cap_concat.txt"
+        _write_concat(panel_txt, panel_runs)
+        _write_concat(cap_txt, cap_runs)
+
+        sample_pan = next(iter(scene_cache.values()))
+        ox_max = max(2, (sample_pan.width - panel_w) // 2)
+        oy_max = max(2, (sample_pan.height - panel_h) // 2)
+        fc = (
+            f"[1:v]fps={fps},crop={panel_w}:{panel_h}:"
+            f"'{ox_max}+{ox_max}*sin(t*0.75)':'{oy_max}+{oy_max}*cos(t*0.52)'[pan];"
+            f"[0:v][pan]overlay={panel_x}:{panel_y}:shortest=1[base];"
+            f"[2:v]fps={fps}[cap];"
+            f"[base][cap]overlay=0:{band_y}:format=auto:shortest=1,fps={fps}[v]"
+        )
+        concat_cmd = [
+            "ffmpeg",
+            "-y",
+            "-framerate", str(fps), "-loop", "1", "-t", f"{dur_sec:.6f}", "-i", str(bg_hdr_png),
+            "-f", "concat", "-safe", "0", "-i", str(panel_txt),
+            "-f", "concat", "-safe", "0", "-i", str(cap_txt),
+            "-filter_complex", fc,
+            "-map", "[v]",
+            "-t", f"{dur_sec:.6f}",
+            *_encoder_args(encoder, preset, crf, motion_mode=motion_mode, fps=fps, width=width),
+            str(temp_video),
+        ]
+        try:
+            _run_ffmpeg_with_progress(concat_cmd, dur_sec, stage="video")
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f"ffmpeg layered motion render ({encoder}) failed: {(exc.stderr or '')[-300:]}") from exc
+        return len(panel_states) + len(cap_states), seam_frames
+
+    state_paths: dict[tuple, Path] = {}
+    runs: list[tuple[Path, int]] = []
     scene_idx = 0
     chunk_ptr = 0
     prev_key = None
@@ -1427,7 +1617,6 @@ def _concat_silent_video(
             prev_key = state_key
             run_len = 1
 
-    # Pre-compose one clean full-canvas base per unique scene (cuts full-frame copies ~4x)
     scene_base_cache: dict[str, Image.Image] = {}
     for sc_file, panel_im in scene_cache.items():
         sc_canvas = base_tpl.copy()
@@ -1468,28 +1657,16 @@ def _concat_silent_video(
         lines.append(f"file '{seg_path.as_posix()}'")
         lines.append(f"duration {n_frames / fps:.6f}")
     if runs:
-        # FFmpeg concat demuxer requires trailing file entry without duration so final segment holds cleanly
         lines.append(f"file '{runs[-1][0].as_posix()}'")
     concat_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    dur_sec = total_frames / fps
-    vf_chain = f"fps={fps}"
-    if motion_mode == "subtle_drift":
-        drift_w = _even(width * 1.03)
-        drift_h = _even(height * 1.03)
-        ox_max = max(2, (drift_w - width) // 2)
-        oy_max = max(2, (drift_h - height) // 2)
-        vf_chain = (
-            f"fps={fps},scale={drift_w}:{drift_h}:flags=lanczos,"
-            f"crop={width}:{height}:'{ox_max}+{ox_max}*sin(t*0.45)':'{oy_max}+{oy_max}*cos(t*0.35)'"
-        )
     concat_cmd = [
         "ffmpeg",
         "-y",
         "-f", "concat",
         "-safe", "0",
         "-i", str(concat_txt),
-        "-vf", vf_chain,
+        "-vf", f"fps={fps}",
         "-t", f"{dur_sec:.6f}",
         *_encoder_args(encoder, preset, crf, motion_mode=motion_mode, fps=fps, width=width),
         str(temp_video),
@@ -1574,15 +1751,29 @@ def build_video(
         bgm_mood = "suspense_piano"
     header_kicker = cfg.get("header_kicker")
 
+    is_3x4 = th["frame_mode"] == "panel_3x4"
     is_4x5 = th["frame_mode"] == "panel_4x5"
     panel_w = width
     panel_x = 0
-    panel_h = _even(int(round(width * (1180.0 / 1080.0)))) if is_4x5 else width
-    panel_y = int(round((240 if is_4x5 else 345) * scale))
-    caption_y = int(round((1478 if is_4x5 else 1472) * scale))
-    motion_mode = str(cfg.get("motion_mode", "still")).strip().lower()
+    if is_3x4:
+        panel_h = _even(int(round(width * (4.0 / 3.0))))
+        panel_y = _even(int(round(310 * scale)))
+        caption_y = int(round(1248 * scale))
+        wm_y = int(round(1338 * scale))
+    elif is_4x5:
+        panel_h = _even(int(round(width * (1180.0 / 1080.0))))
+        panel_y = _even(int(round(240 * scale)))
+        caption_y = int(round(1248 * scale))
+        wm_y = int(round(1338 * scale))
+    else:
+        panel_h = width
+        panel_y = _even(int(round(345 * scale)))
+        caption_y = int(round(1248 * scale))
+        wm_y = int(round(1338 * scale))
+
+    motion_mode = str(cfg.get("motion_mode", "subtle_drift")).strip().lower()
     if motion_mode not in ("still", "subtle_drift"):
-        motion_mode = "still"
+        motion_mode = "subtle_drift"
 
     loop_seam_sec = float(cfg.get("loop_seam_sec", 0.15)) if seamless_loop else 0.0
     bgm_loop_seam_sec = float(cfg.get("bgm_loop_seam_sec", 0.25))
@@ -1611,27 +1802,25 @@ def build_video(
                 bgm_source = bgm_loop_wav
                 bgm_loop_mode = "parabolic_acrossfade"
 
+        load_w = _even(panel_w * 1.05) if motion_mode == "subtle_drift" else panel_w
+        load_h = _even(panel_h * 1.05) if motion_mode == "subtle_drift" else panel_h
         scene_cache = load_scene_images(
             active_scenes,
             scenes_dir,
             clean_corner_badge=clean_corner,
-            target_w=panel_w,
-            target_h=panel_h,
+            target_w=load_w,
+            target_h=load_h,
         )
         b_px = max(1, int(round(int(th.get("border_px") or 0) * scale))) if (th.get("border_px") or 0) > 0 else 0
         b_rgb = th.get("border_rgb")
-        wm_pad_x = int(round(24 * scale))
-        wm_y_off = int(round(108 * scale))
-        wm_stroke = max(2, int(round(3 * scale)))
-        if watermark or b_px > 0:
+        if b_px > 0 and b_rgb is not None:
             for fname, sq in scene_cache.items():
                 wd = ImageDraw.Draw(sq)
-                if b_px > 0 and b_rgb is not None:
-                    wd.rectangle((0, 0, panel_w - 1, panel_h - 1), outline=b_rgb, width=b_px)
-                if watermark:
-                    wb = wd.textbbox((0, 0), watermark, font=wm_font)
-                    wx = max(wm_pad_x, min(panel_w - (wb[2] - wb[0]) - wm_pad_x, (panel_w - (wb[2] - wb[0])) // 2))
-                    wd.text((wx, panel_h - wm_y_off), watermark, font=wm_font, fill=(235, 235, 235), stroke_width=wm_stroke, stroke_fill=BLACK)
+                wd.rectangle((0, 0, sq.width - 1, sq.height - 1), outline=b_rgb, width=b_px)
+        if watermark and motion_mode == "still":
+            local_still_wm_y = max(0, wm_y - panel_y)
+            for fname, sq in scene_cache.items():
+                _draw_translucent_watermark(sq, watermark, wm_font, local_still_wm_y, scale, panel_w)
 
         header_img = build_static_header(
             cfg["title_lines"],
@@ -1653,10 +1842,11 @@ def build_video(
         try:
             unique_segments, visual_loop_seam_frames = _concat_silent_video(
                 encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
-                sub_font_path=sub_font_path, motion_mode=motion_mode,
-                seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
+                panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
+                caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                motion_mode=motion_mode, seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
                 width=width, height=height, fps=fps,
+                watermark=watermark, wm_font=wm_font, wm_y=wm_y,
             )
         except RuntimeError:
             if encoder_used != "libx264":
@@ -1664,28 +1854,33 @@ def build_video(
                 try:
                     unique_segments, visual_loop_seam_frames = _concat_silent_video(
                         encoder_used, preset, crf, tmp, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                        panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
-                        sub_font_path=sub_font_path, motion_mode=motion_mode,
-                        seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
+                        panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
+                        caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                        motion_mode=motion_mode, seamless_loop=seamless_loop, loop_seam_sec=loop_seam_sec,
                         width=width, height=height, fps=fps,
+                        watermark=watermark, wm_font=wm_font, wm_y=wm_y,
                     )
                 except RuntimeError:
                     render_mode = "pipe"
                     _pipe_silent_video(
                         encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                        panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
-                        sub_font_path=sub_font_path, width=width, height=height, fps=fps, motion_mode=motion_mode,
+                        panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
+                        caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                        width=width, height=height, fps=fps, motion_mode=motion_mode,
                     )
             else:
                 render_mode = "pipe"
                 _pipe_silent_video(
                     encoder_used, preset, crf, temp_video, total_frames, active_scenes, base_tpl, scene_cache, chunks, sub_font,
-                    panel_x=panel_x, panel_y=panel_y, caption_style=caption_style, caption_y=caption_y,
-                    sub_font_path=sub_font_path, width=width, height=height, fps=fps, motion_mode=motion_mode,
+                    panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
+                    caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
+                    width=width, height=height, fps=fps, motion_mode=motion_mode,
                 )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
         sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
+        vacuum_expr = build_bgm_silence_vacuum_filter(sfx_clips, bgm_vol)
+        bgm_vol_filter = vacuum_expr or f"volume={bgm_vol}"
 
         vo_filters = ["aresample=48000:async=1"]
         if voice_fx_filter:
@@ -1705,11 +1900,11 @@ def build_video(
                 vo_label = "vo_raw"
             else:
                 fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
-                fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed_raw]")
+                fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7200,aresample=48000[bed_raw]")
                 fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=15:release=240[bed]")
                 vo_label = "vo_mix"
         else:
-            fc_parts.append(f"[2:a]volume={bgm_vol},lowpass=f=7200,aresample=48000[bed]")
+            fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7200,aresample=48000[bed]")
             vo_label = "vo_raw"
 
         mix_inputs = [f"[{vo_label}]", "[bed]"]
@@ -1811,8 +2006,12 @@ def build_video(
         "motion_mode": motion_mode,
         "unique_segments": unique_segments,
         "layout_theme": layout_theme,
+        "frame_mode": th["frame_mode"],
+        "panel_size": f"{panel_w}x{panel_h}",
+        "caption_y": caption_y,
         "caption_style": caption_style,
         "bgm_mood": bgm_mood,
+        "vacuum_dips_applied": bool(vacuum_expr),
         "faststart": True,
         "seamless_loop": seamless_loop,
         "bgm_loop_mode": bgm_loop_mode,

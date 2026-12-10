@@ -761,18 +761,18 @@ def score_script(
             "fixes": ["Provide non-empty narration script text."],
         }
 
-    # 1. Duration / pacing target (~1 min sweet spot: 45-66s = 100; flexible natural 40-70s = 90)
+    # 1. Duration / pacing target (28-55s tight high-retention sweet spot = 100; flexible up to 66s = 92)
     if mode == "shorts":
-        if 45.0 <= est_dur <= 66.0:
+        if 28.0 <= est_dur <= 55.0:
             dur_score = 100
-        elif 40.0 <= est_dur <= 70.0:
-            dur_score = 90
-        elif 32.0 <= est_dur < 40.0:
-            dur_score = 78
+        elif 55.0 < est_dur <= 66.0:
+            dur_score = 92
+        elif 24.0 <= est_dur < 28.0 or 66.0 < est_dur <= 70.0:
+            dur_score = 84
         elif est_dur > 70.0:
-            dur_score = max(30, round(86 - (est_dur - 70.0) * 2.5))
+            dur_score = max(30, round(84 - (est_dur - 70.0) * 2.5))
         else:
-            dur_score = max(42, round(45 + est_dur * 0.85))
+            dur_score = max(45, round(50 + est_dur * 1.1))
     else:
         dur_score = 90 if 60.0 <= est_dur <= 180.0 else 68
 
@@ -858,12 +858,12 @@ def score_script(
 
     swipe_risks = []
     fixes = []
-    if mode == "shorts" and est_dur > 70.0:
-        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 40-70s ~1-min target.")
-        fixes.append("Tighten slightly to stay within 40-70s (~115-205w; ideal ~45-66s) so pacing stays sharp.")
-    elif mode == "shorts" and est_dur < 36.0:
-        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) is under 40s — too rushed to explain What-If dominoes properly.")
-        fixes.append("Expand story dominoes organically into the ~45-66s sweet spot (flexible 40-70s / 115-205 words @ 170 WPM).")
+    if mode == "shorts" and est_dur > 66.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 28-66s retention band.")
+        fixes.append("Tighten to the 28-55s high-retention sweet spot (flexible up to 66s / 80-190 words) so completion stays high.")
+    elif mode == "shorts" and est_dur < 25.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) is under 25s — too rushed to explain What-If dominoes cleanly.")
+        fixes.append("Expand story dominoes into the 28-55s tight sweet spot (flexible 25-66s / 75-190 words @ 170 WPM).")
 
     if jargon_hits:
         swipe_risks.append(f"Heavy textbook/bookish words ({jargon_hits[:5]}) break 7-year-old simple everyday Hindi clarity.")
@@ -903,7 +903,7 @@ def score_script(
         "word_count": word_count,
         "wpm_assumed": rate,
         "estimated_duration_sec": est_dur,
-        "ideal_shorts_window_sec": "45-66s sweet spot (flexible 40-70s / 115-205 words)",
+        "ideal_shorts_window_sec": "28-55s tight sweet spot (flexible 25-66s / 75-190 words)",
         "sentence_count": n_s,
         "avg_sentence_words": avg_sent_w,
         "long_sentences_gt_14w": long_sentences,

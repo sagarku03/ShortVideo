@@ -899,8 +899,19 @@ def test_mcp_stdio(
     assert fx_res["voice_fx"] == "clarity" and fx_res["duck_bgm"] is True and fx_res["sfx_count"] >= 1
     assert fx_res["render_mode"] == "concat_ppm" and fx_res["unique_segments"] >= 2 and fx_res["faststart"] is True
     assert fx_res["quality"] == "2k" and fx_res["resolution"] == "1440x2560" and fx_res["fps"] == 60, fx_res
+    assert fx_res["frame_mode"] == "panel_3x4" and fx_res["panel_size"] == "1440x1920", fx_res
+    assert fx_res["caption_y"] <= 1665 and fx_res["motion_mode"] == "subtle_drift", fx_res
     assert Image.open(fx_res["cover_path"]).size == (1440, 2560)
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
+
+    from shortvideo.sfx import build_bgm_silence_vacuum_filter
+    vac = build_bgm_silence_vacuum_filter([{"cue_at": 6.5, "vacuum_drop": True}], 0.65)
+    assert "between(t,6.320,6.480)" in vac, vac
+
+    from shortvideo.growth import score_script
+    tight_34s = " ".join(["Agar kal subah duniya ki saari bijli band ho jaye toh kya hoga?"] * 9)
+    sc_34 = score_script(tight_34s)
+    assert sc_34["dimensions"]["PACING_DURATION"] == 100, sc_34
 
     from shortvideo.renderer import get_default_output_dir, resolve_render_output_path
     auto_out = resolve_render_output_path(fx_cfg_path, None)

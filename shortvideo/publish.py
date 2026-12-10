@@ -52,10 +52,11 @@ def build_cover_frame(
     cw = int(width or W)
     ch = int(height or H)
     scale = max(0.5, cw / 1080.0)
-    header_h = int(round(345 * scale))
-    sq_size = cw
+    header_h = _even(int(round(310 * scale)))
+    panel_w = cw
+    panel_h = _even(int(round(cw * (4.0 / 3.0))))
     px = 0
-    py = int(round(345 * scale))
+    py = header_h
 
     canvas = Image.new("RGB", (cw, ch), (0, 0, 0))
     header = build_static_header(
@@ -71,19 +72,26 @@ def build_cover_frame(
         with Image.open(scene_path) as im_raw:
             im, _ = trim_uniform_outer_border(im_raw.convert("RGB"))
         iw, ih = im.size
-        s = min(iw, ih)
-        left, top = (iw - s) // 2, (ih - s) // 2
-        sq = im.crop((left, top, left + s, top + s)).resize((sq_size, sq_size), Image.Resampling.LANCZOS)
-        canvas.paste(sq, (px, py))
+        target_ratio = panel_w / max(1, panel_h)
+        src_ratio = iw / max(1, ih)
+        if abs(src_ratio - target_ratio) > 0.01:
+            if src_ratio > target_ratio:
+                nw = max(1, int(round(ih * target_ratio)))
+                left = (iw - nw) // 2
+                im = im.crop((left, 0, left + nw, ih))
+            else:
+                nh = max(1, int(round(iw / target_ratio)))
+                top = (ih - nh) // 2
+                im = im.crop((0, top, iw, top + nh))
+        panel = im.resize((panel_w, panel_h), Image.Resampling.LANCZOS)
+        canvas.paste(panel, (px, py))
 
     if watermark:
-        d = ImageDraw.Draw(canvas)
-        wm_sz = max(16, int(round(30 * scale)))
+        from .renderer import _draw_translucent_watermark
+        wm_sz = max(16, int(round(28 * scale)))
         fnt = ImageFont.truetype(bold_font_path, wm_sz) if bold_font_path else ImageFont.load_default()
-        bb = d.textbbox((0, 0), watermark, font=fnt)
-        wm_y = py + sq_size - int(round(108 * scale))
-        wm_stroke = max(2, int(round(3 * scale)))
-        d.text(((cw - (bb[2] - bb[0])) // 2, wm_y), watermark, font=fnt, fill=WHITE, stroke_width=wm_stroke, stroke_fill=BLACK)
+        wm_y = int(round(1338 * scale))
+        _draw_translucent_watermark(canvas, watermark, fnt, wm_y, scale, panel_w)
 
     out_cover.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_cover, format="PNG")

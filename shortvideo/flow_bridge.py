@@ -358,7 +358,7 @@ def prepare_flow_job(
             continue
         if kind in ("character", "prop", "subject"):
             anchors_by_kind["subject"].append(handle)
-        elif kind == "scene":
+        elif kind in ("scene", "location", "background", "environment"):
             anchors_by_kind["scene"].append(handle)
         elif kind == "style":
             anchors_by_kind["style"].append(handle)
@@ -367,9 +367,13 @@ def prepare_flow_job(
             f"{STRICT_2D_PREFIX}, Object anchor sheet (centered on plain dark backdrop, zero text):"
             if kind == "prop"
             else (
-                f"{STRICT_2D_PREFIX}, Style palette sheet (flat cel-shading swatch & bold black ink line reference, zero text):"
-                if kind == "style"
-                else f"{STRICT_2D_PREFIX}, Character anchor sheet (front and 3/4 view on plain cream backdrop, zero text):"
+                f"{STRICT_2D_PREFIX}, Empty location plate (clean background environment ONLY with zero people/characters, zero text):"
+                if kind in ("scene", "location", "background", "environment")
+                else (
+                    f"{STRICT_2D_PREFIX}, Style palette sheet (flat cel-shading swatch & bold black ink line reference, zero text):"
+                    if kind == "style"
+                    else f"{STRICT_2D_PREFIX}, Character anchor sheet (front and 3/4 view on plain cream backdrop, zero text):"
+                )
             )
         )
         anchor_prompts.append(_enforce_2d_prompt(f"{prefix} {desc}", strict_2d=strict_2d))
@@ -419,7 +423,7 @@ def prepare_flow_job(
         })
 
     base_args = {
-        "aspect_ratio": "1:1",
+        "aspect_ratio": "3:4",
         "media_type": "image",
         "image_model": image_model,
         "download": True,
@@ -465,7 +469,7 @@ def prepare_flow_job(
     preflight_steps = [
         f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', BELUGA_THINKING_MED, auto_fallback=True). If using Agent Mode, call deepx_flow_agent_status FIRST and collapse full_chat_open before configuring '{image_model}'.",
         "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
-        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='1:1', ...).",
+        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
         "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
     ]
 
@@ -633,8 +637,8 @@ def sync_flow_media(
             w, h = rgb_im.size
             if w < min_dim or h < min_dim:
                 local_warnings.append(f"{src.name} has small dimensions ({w}x{h})")
-            if w != h:
-                local_warnings.append(f"{src.name} is non-square ({w}x{h}); renderer will center-crop 1:1")
+            if abs((w / max(1, h)) - 0.75) > 0.08:
+                local_warnings.append(f"{src.name} ({w}x{h}) is not 3:4 aspect; renderer will center-crop cleanly to 3:4")
             if clean_corner_badge:
                 cleaned_im, did_clean = clean_ai_corner_badge(rgb_im)
                 if did_clean:

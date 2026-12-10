@@ -1317,7 +1317,7 @@ def discover_topics(
             },
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
-                "2. Write 45-66s (flexible 40-70s / 115-205w, 7-yr Bolchal Hindi) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
+                "2. Write crisp 28-55s (flexible 25-66s / 75-190w, 7-yr Bolchal Hindi, infinite loop) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
                 "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 3 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
             ],
         }

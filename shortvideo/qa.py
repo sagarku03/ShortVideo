@@ -203,7 +203,7 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = T
         if (h_flat and v_flat) and (h_seam_jump > 18.0 or v_seam_jump > 18.0):
             is_grid = True
             warnings.append(
-                f"Possible multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 1:1 scene)."
+                f"Possible multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 3:4 scene)."
             )
 
     props = _measure_image_properties(im)

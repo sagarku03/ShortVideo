@@ -269,23 +269,26 @@ def find_audio_peak_sec(audio_path: Path) -> float:
 
 
 def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None, duration: float) -> list[dict]:
-    """Place restrained micro-SFX cues (peak-synced tension risers before twists, soft pops on '?' / '!')."""
+    """Place restrained micro-SFX cues (opening hook pulse, peak-synced tension risers before twists, soft pops on '?' / '!')."""
     events: list[dict] = []
     last_t = -2.0
 
-    def _add(t: float, preset: str, volume: float):
+    def _add(t: float, preset: str, volume: float, is_vacuum_target: bool = False):
         nonlocal last_t
-        if 0.05 <= t <= max(0.2, duration - 0.25) and (t - last_t) >= 1.8:
-            events.append({"at": round(t, 3), "preset": preset, "volume": volume})
+        if 0.02 <= t <= max(0.2, duration - 0.25) and (t - last_t) >= 1.6:
+            events.append({"at": round(t, 3), "preset": preset, "volume": volume, "vacuum_drop": is_vacuum_target})
             last_t = t
+
+    if duration >= 1.2:
+        _add(0.04, "whoosh", 0.28, is_vacuum_target=False)
 
     for idx_sw, sw in enumerate(act_switches or []):
         sw_t = float(sw)
         if idx_sw == 0 and sw_t > 2.2:
             # Peak alignment will pull the 1.25s riser climax straight onto the Act transition beat
-            _add(sw_t, "riser", 0.34)
+            _add(sw_t, "riser", 0.34, is_vacuum_target=True)
         else:
-            _add(sw_t, "whoosh", 0.36)
+            _add(sw_t, "whoosh", 0.36, is_vacuum_target=False)
 
     for idx, ph in enumerate(phrases or []):
         txt = str(ph.get("text", "")).strip()
@@ -293,12 +296,36 @@ def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None,
         if idx == 0:
             continue
         if txt.endswith("?"):
-            _add(ts, "pop", 0.36)
+            _add(ts, "pop", 0.36, is_vacuum_target=False)
         elif txt.endswith("!") or "!!" in txt:
-            _add(ts, "boom", 0.40)
+            _add(ts, "boom", 0.40, is_vacuum_target=True)
 
     events.sort(key=lambda e: e["at"])
     return events
+
+
+def build_bgm_silence_vacuum_filter(sfx_clips: list[dict], base_vol: float) -> str:
+    """Create a 0.16s pre-climax BGM acoustic-vacuum dip before dramatic boom/riser cues so twists hit sharply."""
+    windows: list[tuple[float, float]] = []
+    last_end = -1.0
+    for clip in sorted(sfx_clips or [], key=lambda c: float(c.get("cue_at", c.get("at", 0.0)))):
+        if not clip.get("vacuum_drop"):
+            continue
+        cue = float(clip.get("cue_at", clip.get("at", 0.0)))
+        if cue < 2.0:
+            continue
+        st = round(max(0.0, cue - 0.18), 3)
+        en = round(max(st + 0.05, cue - 0.02), 3)
+        if st - last_end >= 2.5:
+            windows.append((st, en))
+            last_end = en
+        if len(windows) >= 4:
+            break
+    if not windows:
+        return ""
+    cond = "+".join(f"between(t,{st:.3f},{en:.3f})" for st, en in windows)
+    dip_vol = max(0.03, round(float(base_vol) * 0.08, 3))
+    return f"volume=volume='if({cond},{dip_vol},{float(base_vol):.3f})':eval=frame"
 
 
 def resolve_sfx_clips(
@@ -359,5 +386,6 @@ def resolve_sfx_clips(
                 "duration": float(item["duration"]) if item.get("duration") is not None else None,
                 "fade_in": float(item.get("fade_in", 0.0)),
                 "fade_out": float(item.get("fade_out", 0.04)),
+                "vacuum_drop": bool(item.get("vacuum_drop", False) or preset_name in ("boom", "riser")),
             })
     return resolved

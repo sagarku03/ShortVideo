@@ -8,11 +8,11 @@ MASTER_STYLE_LOCK = (
     "NEVER DSLR photo, NEVER 3D CGI render, NEVER live-action human skin/textures. "
     "Bold uniform black ink outlines, cozy flat cel-shading, consistent topic color palette, "
     "minimalist 2D cartoon characters with clean inked features, NO embedded text, NO watermarks, "
-    "NO corner logos, 1:1 edge-to-edge full-bleed square artwork filling 100% of the canvas (strictly NO multi-panel grids, "
+    "NO corner logos, 3:4 edge-to-edge full-bleed vertical comic artwork filling 100% of the canvas (strictly NO multi-panel grids, "
     "NO turnaround character sheets, NO white margins, NO black comic frames or borders)."
 )
 
-STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading, edge-to-edge full-bleed 1:1"
+STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading, edge-to-edge full-bleed 3:4"
 STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO white borders, NO outer frames"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -290,31 +290,31 @@ PLAYBOOK = {
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "Organic ~1-Minute Target (45-66s sweet spot / 130-190w @ 170 WPM; flexible 40-70s / 115-205w natural range): Long enough to explain the What-If dominoes deeply, varying organically per topic (never templated identical length).",
+        "High-Retention Tight Sweet Spot (28-55s / 80-155w @ 170 WPM; flexible 25-66s / up to ~190w): Tight enough for 80-100%+ Shorts/Reels completion, expanding only when a What-If cascade truly needs more dominoes.",
         "Simple Everyday Bolchal Hindi (7-Year-Old Test): Zero school textbook jargon or heavy bookish words. Talk like a friend explaining at a chai stall — swap complex terms ('telomeres', 'compound interest', 'macroeconomics', 'kanooni') with crystal-clear daily words ('body ki ghadi', 'paise par paisa', 'paisa aur kaam', 'sarkari rok').",
         "Working Memory Syntax (<=14 words/sentence, ideal 6-12 words): Keep spoken clauses crisp; avoid stacked commas and 'And... And...' factual lists.",
-        "Stage 1 (0-3s — In Media Res + 'Aap/You' Hook): Drop straight into the What-If trigger in second-person perspective with concrete stakes (0 greetings).",
-        "Stage 2 (3-10s — First Micro-Payoff + Assumption Flip): Shatter the obvious misconception fast with a tangible visual scale/number inside 8-10 seconds.",
-        "Stage 3 (10-48s — ABT Causal Chain + Dual Re-Hooks at ~18s and ~38s): Connect dominoes via 'Par/Isliye' and fire two crisp twist pivots (~18s & ~38s) so 1-minute retention stays locked.",
-        "Stage 4 (48-65s — Climax + Satisfied Peak-End Conceptual Loop): Land the decisive payoff cleanly (ZERO abrupt mid-sentence truncation or Subscribe CTA), optionally closing with a reflective return to Frame 1.",
+        "Stage 1 (0-2s — Pattern Interrupt + 'Aap/You' Hook): Drop straight into the most shocking What-If consequence in second-person perspective paired with subtle camera motion + opening audio cue (0 greetings).",
+        "Stage 2 (2-10s — First Micro-Payoff + Assumption Flip): Shatter the obvious misconception fast with a tangible visual scale/number inside 8-10 seconds.",
+        "Stage 3 (10-38s — ABT Causal Chain + Re-Hook Twist): Connect dominoes via 'Par/Isliye' and fire a sharp twist pivot (~15-22s; add a second late twist ~34-42s if >45s).",
+        "Stage 4 (38-55s — Climax + Infinite Conceptual Loop): Land the decisive payoff cleanly (ZERO Subscribe CTA), then flow directly into a closing loop hook bridging smoothly back to Sentence 1.",
     ],
     "seamless_loop_rules": [
         "Peak-End First: Satisfy the central question before looping — avoid frustrating incomplete mid-sentence cuts ('...yeh hai ki') with no payoff.",
-        "Conceptual Loop Callback: Follow the final punchline with a brief reflective question/callback ('...par phir socho', '...which leaves one question') that echoes Frame 1 smoothly.",
-        "Prosody & Audio: Preserve 0.25s-0.32s dramatic beat pauses on reveals/twists, tighten dead silences >0.25s, and keep Visual Loop Continuity between last keyframe and Scene 1.",
+        "Infinite Loop Callback: Follow the final punchline with a brief conceptual callback ('...par phir socho', '...aur isi ek sawal se...') that echoes Frame 1 smoothly for instant replays.",
+        "Prosody & Audio: Preserve 0.25s-0.32s dramatic beat pauses on reveals/twists, tighten dead silences >0.25s, apply brief 0.16s BGM vacuum dips before major twists, and keep Visual Loop Continuity between last keyframe and Scene 1.",
     ],
     "retention_targets": {
-        "ideal_shorts_duration_sec": "45-66s sweet spot (flexible 40-70s / 115-205 spoken words — varies naturally)",
+        "ideal_shorts_duration_sec": "28-55s sweet spot (flexible 25-66s / 75-190 spoken words — crisp completion focus)",
         "max_sentence_words": 14,
         "language_clarity_rule": "Simple everyday Bolchal Hindi/Hinglish (7-year-old clarity, zero textbook jargon)",
-        "viewed_vs_swiped_away": ">= 70% viewed (viral territory)",
-        "average_percentage_viewed": ">= 75-95%+ on 40-70s dual-rehook satisfied conceptual-loop Shorts",
+        "viewed_vs_swiped_away": ">= 70% viewed (viral territory via 0-2s motion + 3:4 screen dominance + hook SFX)",
+        "average_percentage_viewed": ">= 80-100%+ on tight 28-55s conceptual-loop Shorts",
         "visual_cut_cadence_sec": "1.2s-2.5s medium comprehension pacing (1.65s target, ~1.3s in first 3s hook, >=0.90s floor)",
-        "reveal_beat_pause_sec": "0.25s-0.32s dramatic pause on twists/questions (tighten silences >0.25s)",
+        "reveal_beat_pause_sec": "0.25s-0.32s dramatic pause + 0.16s BGM vacuum dip on major twists",
         "max_dead_air_sec": 0.25,
     },
     "monetization_safety_rules": [
-        "Use 32-46 director-planned 360-degree keyframes per 60s Short (1.2s-2.5s readable medium pacing, >=0.90s comprehension floor) — zero flash-cut fatigue and zero static slow slideshows.",
+        "Use 18-38 director-planned 360-degree 3:4 keyframes (1.2s-2.5s readable pacing) WITH subtle panel-only micro-motion (subtle_drift) so visuals never trigger YouTube's dead-still slideshow / Inauthentic Content rejection.",
         "Pass the 10-Video Diversity Test: rotate layout_theme, caption_style, bgm_mood, narrative_mode, and title structure automatically across consecutive videos.",
         "Never paraphrase competitor transcripts (Reused Content risk); write from fresh independent facts/angles and check with shortvideo_audit_channel.",
         "Use expressive varied neural or human voiceover + Voice EQ/SFX/BGM ducking; maintain paid Cartesia Pro ($5/mo+) commercial license when monetizing.",
@@ -324,7 +324,7 @@ PLAYBOOK = {
         "Start every video with shortvideo_discover_topics (mode='auto') to pick the #1 Trending-Hybrid, Evergreen, or Outlier topic and avoid repeating past projects.",
         "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_hooks before recording.",
         "Lint Video Title + Top Header together via shortvideo_lint_packaging so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
-        "Audit full script before TTS via shortvideo_score_script (45-66s sweet spot / flexible 40-70s, simple 7-year-old Hindi, <=14w/sentence, dual re-hooks & Peak-End loop).",
+        "Audit full script before TTS via shortvideo_score_script (28-55s tight high-retention sweet spot / flex 25-66s, simple 7-year-old Hindi, <=14w/sentence, re-hooks & infinite loop).",
         "Put the primary search keyword phrase cleanly inside the first 2 lines of the YouTube/Reel description; keep tags focused and <=15 disambiguation terms.",
         "Post-publish: when user confirms uploading across Instagram, YouTube, and Facebook, IMMEDIATELY call shortvideo_mark_published to commit registry/published_videos.json with [skip ci] (never bumping version) so future sessions & fresh installs never repeat published topics; also analyze retention.csv via shortvideo_analyze_retention.",
     ],
@@ -333,10 +333,10 @@ PLAYBOOK = {
         "Case A (User gives exact topic): Pass topic=... into shortvideo_discover_topics to run 50+ source TODAY-dated research & duplicate warning; never silently swap user's topic.",
         "Case B (User gives NO topic): Run shortvideo_discover_topics(mode='auto') — picks #1 fresh Trending-Hybrid/Evergreen/Outlier topic skipping history + runs 50+ source deep research on the winner.",
         "Case C (User asks for 10-20 suggestions): Run shortvideo_discover_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, zero published duplicates).",
-        "Stage 1 — Iterative 50+ Source Fact-Check + Script Loop: Write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple everyday Hindi) ABT script using ONLY verified consensus facts, validate hooks/packaging, then loop shortvideo_fact_check_script (min_sources=50 multi-domain consensus + freshness + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
+        "Stage 1 — Iterative 50+ Source Fact-Check + Script Loop: Write crisp 28-55s (flexible 25-66s, <=14w/sentence, simple everyday Hindi) ABT script with 0-2s pattern-interrupt hook & infinite conceptual loop using ONLY verified consensus facts, then loop shortvideo_fact_check_script (min_sources=50 multi-domain consensus + freshness + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
         "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
         "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
-        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 3') -> Google Flow ('Nano Banana 3' ONLY, never older models) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
+        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 3') -> Google Flow ('Nano Banana 3', aspect_ratio='3:4' ONLY) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
         "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video (auto-locks topic locally as 'rendered').",
         "Stage 6 — Post-Upload Publish Memory Sync: As soon as user confirms uploading the video (across Instagram, YouTube & Facebook), call shortvideo_mark_published to lock status='published' into registry/published_videos.json + /sdcard mirror and git push with [skip ci] (zero VERSION bump).",
     ],
@@ -810,12 +810,11 @@ def build_continuity_plan(
             ),
             "carryover_motif": carryover,
             "prompt_guidance": (
-                f"{STRICT_2D_PREFIX}: {visual_subject}. "
-                f"[SPOKEN NOW ({slot['start']:.2f}s-{slot['end']:.2f}s): \"{slot['spoken_text']}\" | "
-                f"FULL PHRASE: \"{slot['spoken_phrase']}\"] "
-                f"[{intent_name} | {ladder['shot'].upper()} | hero_prop={'YES' if include_prop else 'NO'}]{ref_lock_note} "
-                f"{strict_excl} World: {world_label}. Camera: {ladder['camera_position']}. {prop_directive} "
-                f"{CONTINUITY_PROMPT_SUFFIX} ({STRICT_2D_NEGATIVE})."
+                f"{STRICT_2D_PREFIX}, edge-to-edge borderless portrait composition filling the entire 3:4 frame with zero outer frame. "
+                f"CAMERA & DIRECTOR DIRECTION: {ladder['shot']} ({ladder['camera_position']}), {intent_name} storytelling beat. "
+                f"SCENE ACTION & LAYERING: {visual_subject} inside {world_label}; keep clean open upper-lower breathing space for safe readability. "
+                f"{prop_directive} {ref_lock_note} {strict_excl} "
+                f"{CONTINUITY_PROMPT_SUFFIX} Clean uncluttered comic art with zero speech bubbles, zero floating text, and zero borders ({STRICT_2D_NEGATIVE})."
             ),
         })
         prev_world = world_label
@@ -871,7 +870,7 @@ def build_project_scaffold(
     narrative_mode: str = "auto",
     header_kicker: str | None = None,
     projects_dir: Path | None = None,
-    motion_mode: str = "still",
+    motion_mode: str = "subtle_drift",
     quality: str = "2k",
     fps: int = 60,
     topic: str | None = None,
@@ -942,7 +941,7 @@ def build_project_scaffold(
         "fps": max(24, min(60, int(fps or 60))),
         "crf": 18 if str(quality or "2k").strip().lower() in ("2k", "4k", "1080p_hq") else 22,
         "encoder": str(encoder or "auto"),
-        "motion_mode": motion_mode if motion_mode in ("still", "subtle_drift") else "still",
+        "motion_mode": motion_mode if motion_mode in ("still", "subtle_drift") else "subtle_drift",
         "export_publish_bundle": True,
         "clean_ai_corner_badge": bool(clean_ai_corner_badge),
         "seamless_loop": True,
