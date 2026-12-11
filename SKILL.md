@@ -50,7 +50,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Audit full script (40-70s, 7-yr Hindi, dual re-hooks) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
 | Fact-check claims (50+ live web sources consensus) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt --min-sources 50` |
 | Scan Yellow-Icon ad-suitability & EDSA framing | `shortvideo_check_ad_suitability` | `shortvideo check-ads --config project.json` |
-| Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
+| Lint Video Title + Top Header pairing & 3-component hook | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
+| Generate Reels/FB/Shorts SEO, 5 title angles, humanizer & GEO pack | `shortvideo_lint_social_seo` | `shortvideo seo-pack --topic "..." --title "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
@@ -65,7 +66,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Render `2K (1440x2560) 60fps` mobile-safe MP4 + `.srt` + `_cover.png` -> `Download/ShortVideos/` | `shortvideo_render_video` | `shortvideo render --config project.json` |
 | Checkpoint & resume interrupted episode folders | `shortvideo_episode_state` | `shortvideo episode-state --dir <ep_dir>` |
 | Analyze YouTube Studio `retention.csv` & update memory | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
-| Rank niche outliers & update `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Rank niche outliers & update swipe bank / `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Compute IG/YT/FB engagement, save/share rates & CTR metrics | `shortvideo_analyze_social_metrics` | `shortvideo social-metrics --json metrics.json` |
 | Run 10-video YPP diversity & Reused-content audit | `shortvideo_audit_channel` | `shortvideo audit --config project.json` |
 | Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voice` | `shortvideo voice --script s.txt --out vo.wav` |
 

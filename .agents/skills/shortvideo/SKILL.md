@@ -31,7 +31,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (29 MCP Tools & CLI Commands)
+## 2. Available Tools (126 Unified MCP Tools: 32 ShortVideo + 94 Bundled Google Flow `deepx_*`/`flow_*`)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -41,15 +41,17 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Fast 1-call post-Flow autopilot (parallel sync + dual-WM clean + 2D QA + 2K render) | `shortvideo_finish_episode` | `shortvideo finish-episode --dir <ep>` |
 | Get director rules, shot ladder, SEO & `style_lock` | `shortvideo_get_playbook` | `shortvideo playbook` |
 | Auto-discover, evaluate user topic, or list 10-20 topics | `shortvideo_discover_topics` | `shortvideo topics --mode auto --count 15` |
+| Deep live 50+ source TODAY-dated web research + consensus dossier | `shortvideo_research_topic` | `shortvideo research --topic "..." --min-sources 50` |
 | Check bilingual Hinglish/English duplicate against history | `shortvideo_check_duplicate` | `shortvideo check-duplicate "..."` |
 | List all published & rendered videos in persistent ledger | `shortvideo_list_published` | `shortvideo ledger --status all` |
 | Mark uploaded across IG/YT/FB & push memory (`[skip ci]`) | `shortvideo_mark_published` | `shortvideo mark-published` |
 | Mine viewer comments (Part-2/questions/objections) | `shortvideo_mine_comments` | `shortvideo mine-comments --file comments.json` |
 | Score & rank EN/Hinglish hooks (21 formulas) | `shortvideo_score_hooks` | `shortvideo hooks --hook "..."` |
 | Audit full script (40-70s, 7-yr Hindi, dual re-hooks) | `shortvideo_score_script` | `shortvideo score-script --script s.txt` |
-| Fact-check claims (Wikipedia/OpenAlex) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt` |
+| Fact-check claims (50+ live web sources consensus) & loop gate | `shortvideo_fact_check_script` | `shortvideo fact-check --script s.txt --min-sources 50` |
 | Scan Yellow-Icon ad-suitability & EDSA framing | `shortvideo_check_ad_suitability` | `shortvideo check-ads --config project.json` |
-| Lint Video Title + Top Header pairing | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
+| Lint Video Title + Top Header pairing & 3-component hook | `shortvideo_lint_packaging` | `shortvideo package --title "..." --header "..."` |
+| Generate Reels/FB/Shorts SEO, 5 title angles, humanizer & GEO pack | `shortvideo_lint_social_seo` | `shortvideo seo-pack --topic "..." --title "..."` |
 | Extract audio duration & speech timestamps | `shortvideo_analyze_audio` | `shortvideo analyze --audio <file>` |
 | Compress excessive pauses (>0.25s) preserving reveal beats | `shortvideo_tighten_audio` | `shortvideo tighten --audio <in> --out <wav>` |
 | Plan Director Beat Sheet + 360° camera shots | `shortvideo_plan_continuity` | `shortvideo plan --audio <file> --world "..." --out plan.json` |
@@ -64,7 +66,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Render `2K (1440x2560) 60fps` mobile-safe MP4 + `.srt` + `_cover.png` -> `Download/ShortVideos/` | `shortvideo_render_video` | `shortvideo render --config project.json` |
 | Checkpoint & resume interrupted episode folders | `shortvideo_episode_state` | `shortvideo episode-state --dir <ep_dir>` |
 | Analyze YouTube Studio `retention.csv` & update memory | `shortvideo_analyze_retention` | `shortvideo retention --csv retention.csv` |
-| Rank niche outliers & update `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Rank niche outliers & update swipe bank / `channel_memory.json` | `shortvideo_rank_outliers` | `shortvideo outliers --json collected.json` |
+| Compute IG/YT/FB engagement, save/share rates & CTR metrics | `shortvideo_analyze_social_metrics` | `shortvideo social-metrics --json metrics.json` |
 | Run 10-video YPP diversity & Reused-content audit | `shortvideo_audit_channel` | `shortvideo audit --config project.json` |
 | Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voice` | `shortvideo voice --script s.txt --out vo.wav` |
 
@@ -98,9 +101,9 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 
 ## 5. Exact 3-Zone Cross-Platform Safe Layout (`2K 1440x2560`, `60fps` -> `/sdcard/Download/ShortVideos`)
 
-- **Background:** `#000000` pure black letterbox.
-- **Top Header (`y = 296..515` at 2K):** Clean 2-line **Title Case (mixed capital + small letters, never ALL CAPS)** condensed sans-serif hook title positioned just above the comic panel (`<=96px` auto-fit, White `#FFFFFF` + Yellow `#FFD400` + inline vector emojis `⚡`, `💀`, `🔥`, `💡`, `⚠️`, Devanagari `LAYOUT_RAQM` shaping) with zero kicker pill clutter.
-- **Center Comic Frame (`1040x1040` at `y = 368..1408` or `1040x1180` 4:5 panel):** Shared `master_style_lock` (`still` fast PPM concat or optional `subtle_drift`), with `@SochWhatIf` watermark cleanly positioned at `panel_h - 72` above bottom border.
+- **Background:** Pure `#000000` black letterbox on **every video** (strictly zero slate/navy/blue backgrounds).
+- **Top Header (`Hinglish`, `Title Case`, `White + Subject Color`):** Clean 2-line **Hinglish** (Roman script) **Title Case** hook close above the comic panel (`<=96px` auto-fit, primary Line 1 **White `#FFFFFF`** + topic-subject primary color highlight guarded for `#000000` contrast, defaulting to **Yellow `#FFD400`**, plus genuine **Google Noto Color Emojis** for every Unicode emoji — never crude drawn polygons, zero kicker pill clutter).
+- **Edge-to-Edge Borderless Comic Panel (`1440x1440` at 2K, `x = 0, y = 460..1900`, ZERO borders):** Left-to-right flush full-width panel (`border_px = 0`, zero blue/colored frame border, automatic outer white/black image margin trim), with `@SochWhatIf` watermark cleanly positioned at `panel_h - 108` (slightly higher above bottom edge).
 - **Safe-Zone Borderless Captions (`y = 1446 / 1458`, `<= 810px` width, zero rounded box):** Clean bold black-outlined captions clearing Shorts (`380-576px` bottom) and Reels (`400-422px` bottom + right icon rail), with `54px->36px` auto-fit & Devanagari HarfBuzz support.
 - **Render, Audio Mix & Android Gallery/Player Visibility:** Stage final `+faststart` muxing cleanly in local `$TMPDIR` before sequential `fsync` write into `/sdcard/Download/ShortVideos/` + synchronize a playable `.mp4` copy to `/sdcard/Movies/ShortVideos/` on Android + broadcast MediaStore scan so **phone Albums & Video Player apps display every new render immediately**. Includes YouTube specs (`-colorspace bt709`, `-g 15`, `-tune stillimage`), `-14 LUFS / -1.0 dBTP @ 48 kHz`, De-Esser Voice EQ, SFX, Visual QA (`NON_2D_STYLE` + blank + 2x2 grid check), automatic `.srt` + `4:5`-safe `_cover.png` + `_publish_pack.json`, checkpoint resume (`shortvideo_episode_state`), and `channel_memory.json`.
 
@@ -113,12 +116,12 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 > - **Case B — User gives NO topic** (*"ShortVideo MCP use karke video bana do"*): Execute **Stage 0 → Stage 5** autonomously from start to finish.
 > - **Case C — User asks for 10–20 topic ideas** (*"Suggest 15 topics"*): Call `shortvideo_discover_topics(mode="auto", count=15)` and present the MMR-diversified, realistically calibrated ranked list (`S_TIER`/`A_TIER`/`B_TIER`).
 
-0. **Autonomous Topic Discovery (`shortvideo_discover_topics`):**
-   - Call `shortvideo_discover_topics(mode="auto", geo="IN")` (or pass `topic=...` if user gave one, or `count=15..20` for brainstorm suggestions).
-   - It automatically harvests live **Google Trends RSS (`IN` + `US`)**, **Wikimedia Pageviews**, and **YouTube Autocomplete**, converts safe rising trends into **News-Pegged Evergreen What-Ifs** (`TREND_HYBRID`), mixes MMR-diversified **Evergreen** & **Outlier** angles, skips past repeats, and calibrates scores honestly (`0–100`).
-1. **Iterative Self-Correcting Fact-Check + Retention Script Loop (`shortvideo_fact_check_script`):**
-   - Write an organic **~1-minute script (`45–66s` sweet spot / flexible `40–70s`, `115–205 words`, `<=14w/sentence`, 7-year-old simple everyday Hindi)** with dual re-hooks (`~18s` and `~38s`) and Satisfied Peak-End loop; validate hooks (`shortvideo_score_hooks`) + packaging (`shortvideo_lint_packaging`).
-   - **Mandatory Check → Fix → Re-Check Loop:** Call `shortvideo_fact_check_script(script_text=..., topic=..., iteration=1)` which runs FActScore/CRITIC atomic claim verification against live **Wikipedia REST, Wikidata & OpenAlex** sources plus retention & simplicity gates. While `loop_status != "APPROVED_FINAL"`, fix every flagged inaccuracy, textbook jargon, or bloat issue and re-call with `iteration=2, 3...` until zero errors remain!
+0. **Autonomous Topic Discovery + Hardcore 50+ Source Today-Dated Deep Web Research (`shortvideo_discover_topics` + `shortvideo_research_topic` + Native Web Search):**
+   - **NEVER script from AI memory alone.** First run BOTH the agent's native web search tool (`search_web` / `WebSearch` / `google_web_search`) AND `shortvideo_research_topic` / `shortvideo_discover_topics(mode="auto", geo="IN")` (passing `agent_sources` to merge native search hits if helpful).
+   - It harvests **`>= 50` live, date-anchored sources** across **Google News RSS (`7d`/`30d` freshness + `IN`/`US`/`HI`)**, **Google Trends RSS**, **Hacker News**, **Wikipedia full extracts + external cited primary references**, **Wikidata**, **OpenAlex (full abstracts)**, **Crossref**, **arXiv**, **PubMed**, and **full HTML page reading**, cross-checks numbers across `>= 2` independent domains, prioritizes **TODAY / current-period** sources over outdated figures, and detects any conflicts or staleness.
+1. **Iterative Self-Correcting 50+ Source Fact-Check + Retention Script Loop (`shortvideo_fact_check_script`):**
+   - Write an organic **~1-minute script (`45–66s` sweet spot / flexible `40–70s`, `115–205 words`, `<=14w/sentence`, 7-year-old simple everyday Hindi)** grounded strictly in the consensus-verified research dossier, with dual re-hooks (`~18s` and `~38s`) and Satisfied Peak-End loop; validate hooks (`shortvideo_score_hooks`) + packaging (`shortvideo_lint_packaging`).
+   - **Mandatory Check → Fix → Re-Check Loop:** Call `shortvideo_fact_check_script(script_text=..., topic=..., research_dossier_path=..., min_sources=50, iteration=1)`. It verifies EVERY real-world claim, year, percentage, and time-sensitive number against `50+` live web sources and blocks any `FACT_CONTRADICTION`, `UNVERIFIED_CLAIM`, `STALE_TOPIC_SOURCES`, or `<50` source gaps. While `loop_status != "APPROVED_FINAL"`, fix every flagged inaccuracy or retention issue and re-call with `iteration=2, 3...` until zero errors remain!
    - **Pro Retention Script Arc (Strict "What If Scenarios" ONLY — ZERO psychology/moralizing/Subscribe CTAs):**
      - **Organic ~1-Minute Length & 7-Year-Old Everyday Language Lock:** Aim for **`~1 minute` (`45–66s` sweet spot, flexible natural range `40–70s` / `115–205 words` @ 170 WPM)** — vary length naturally per topic (some ~45s, some ~65s, never templated identical clones!). Keep every spoken phrase **`<=14 words`** (`6–12` words ideal) in pure everyday conversational Bolchal Hindi/Hinglish so even a 7-year-old understands instantly without textbook words.
      1. **`0–3s` In Media Res + `"Aap/You"` Hook:** Jump straight into the counterfactual flip in second-person perspective (`0` greetings, concrete scale in frame 1).
@@ -130,8 +133,8 @@ Before writing a single image prompt, assign each beat in `continuity_plan.json`
 3. **Generate Phrase-Locked Director Shot List (`shortvideo_plan_continuity`):** Always pass **`script_text`**, **`phrases`**, or **`captions_path`** (`.srt`/`.vtt`/`.json`) + optional 3-bucket **`anchors`** (`subject` / `scene` / `style`) so every beat is subdivided strictly inside its spoken phrase window (`cross_phrase_bleed_cuts == 0`) with explicit `[SPOKEN NOW]` + per-beat `subject_refs` / `forbidden_refs` locks.
 4. **Fast AntiGem Google Flow Bridge (1 Cut = 1 Unique Scene, ZERO Hang / ZERO Reuse):**
    - Pick readable `1.2s–2.5s` medium pacing (default `target_frame_sec = 1.65` -> ~`32–46` beats for a 60s Short, `>=0.90s` human comprehension floor) and generate **100% unique 2D comic artwork for every single beat** (`len(generated_images) == len(scenes)`), passing ONLY per-beat `prompt_refs` from `shortvideo_prepare_flow_job` and depicting ONLY what is spoken in `[SPOKEN NOW]`. **Strictly NEVER repeat or Shot-Reverse-Shot recycle any already-shown image across cuts.**
-   - **Google Flow ONLY (`Nano Banana 3`):** Keep built-in `extension_deepx-google-flow` enabled (never switch to Gemini Image API). Run `shortvideo_prep_episode` to get pre-chunked `scene_job_parts` (`<=10` prompts/part) ready cleanly.
-   - **Preflight State Guard:** Check `deepx_flow_agent_status()` FIRST; if `full_chat_open == true`, collapse the right side panel BEFORE calling `deepx_flow_agent_configure(image_model="Nano Banana 3", media_type="image", aspect_ratio="1:1", autopilot=True)`. Always use `Nano Banana 3`, strictly NEVER legacy `2.1`/`2 Lite`.
+   - **Google Flow ONLY (`Nano Banana 3`, Bundled in Repo):** Use the repo-bundled `extensions/deepx-google-flow` v1.2.8 (`BELUGA_THINKING_MED` / `flow-ingredient-chip` + `TrustedHTML` fixed; zero external repos needed, never Gemini Image API). If `deepx_*` returns disabled/404 and `webview_extension_install` is available, automatically call `webview_extension_install(zip_path="~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip", extension_id="deepx-google-flow")` + `webview_extension_set_enabled(extension_id="deepx-google-flow", enabled=true)`. Run `shortvideo_prep_episode` to get `deepx_mcp_sequence` and pre-chunked `scene_job_parts` (`<=10` prompts/part).
+   - **Fast Reliable Dispatch:** Default to `generation_mode="standard"` with `image_model="Nano Banana 3"` (`BELUGA_THINKING_MED`, `auto_fallback=True`), or if using Agent Mode check `deepx_flow_agent_status()` FIRST and collapse `full_chat_open` BEFORE `deepx_flow_agent_configure(image_model="Nano Banana 3", media_type="image", aspect_ratio="1:1", autopilot=True)`. Always use `Nano Banana 3`, strictly NEVER legacy `2.1`/`2 Lite`.
    - Generate neutral `@character` + abstract `@comic_style` swatch anchors first (`anchor_job`), rename with `flow_rename_media`, then run `shortvideo_sync_flow_media` (`~/flow-media` clear) before dispatching `scene_job_parts` (`<=10` prompts per call — NEVER blast 17–34 prompts at once) and monitor ONLY via `deepx_job_status(wait_seconds=30)` (zero `browser_computer` wait loops).
    - Finish cleanly in **1 call** with `shortvideo_finish_episode` (or `shortvideo_sync_flow_media(..., expected_count=N, clean_corner_badge=True, strict_2d=True)`), which parallel-cleans corner sparkles, rejects `NON_2D_STYLE` images, numbers `scenes/scene_001.png...`, and clears `~/flow-media/`.
    - Maintain strict **1-to-1 cut mapping** (`scene_001.png -> cut 1`, `scene_002.png -> cut 2`, ..., `scene_NNN.png -> cut N`) so zero scenes ever repeat later in the video.

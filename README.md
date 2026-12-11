@@ -32,7 +32,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_score_script` *(full-script retention auditor: ~45–66s sweet spot / flexible 40–70s, 7-year-old simple everyday Hindi clarity, <=14w CLT syntax, dual re-hooks, Peak-End loop)*
   - `shortvideo_fact_check_script` *(FActScore + CRITIC atomic claim verification loop via Wikipedia REST, Wikidata & OpenAlex until `APPROVED_FINAL`)*
   - `shortvideo_check_ad_suitability` *(YPP Yellow-Icon trigger scanner + EDSA educational framing + Studio Self-Certification guide)*
-  - `shortvideo_lint_packaging` *(Title + Top Header truncation & duplicate linter)*
+  - `shortvideo_lint_packaging` *(Title + Top Header truncation, IG/FB caption & duplicate linter)*
+  - `shortvideo_lint_social_seo` *(Multi-platform Reels/Facebook/Shorts SEO, 5 CTR title angles, AI-slop humanizer & YouTube GEO pack)*
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
@@ -46,7 +47,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_render_video` *(Fast `.ppm` concat + `0.15s` Scene-Last→Scene-1 loop cross-dissolve + parabolic zero-click BGM loop + `BT.709` + `-14 LUFS @ 48 kHz` + auto `.srt`, `_cover.png` & SEO pack)*
   - `shortvideo_episode_state` *(Checkpoint & crash-safe resume tracker per episode folder)*
   - `shortvideo_analyze_retention` *(YouTube Studio CSV diagnostics + closed-loop channel memory update)*
-  - `shortvideo_rank_outliers` *(Channel-median outlier tracker + closed-loop memory tuning)*
+  - `shortvideo_rank_outliers` *(Channel-median outlier tracker, swipe bank saver & closed-loop memory tuning)*
+  - `shortvideo_analyze_social_metrics` *(Instagram/YouTube/Facebook engagement, save rate, share rate & CTR calculator)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
   - `shortvideo_generate_voice` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
 - **Bundled Google Flow Nano Banana 3 AntiGem Plugin (`extensions/deepx-google-flow/` + `antigem-plugins.json`)**:
