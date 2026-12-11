@@ -102,9 +102,8 @@ def _natural_sort_key(path: Path):
     return [int(p) if p.isdigit() else p.lower() for p in parts]
 
 
-DEFAULT_FLOW_IMAGE_MODEL = "Nano Banana 3"
+DEFAULT_FLOW_IMAGE_MODEL = "Nano Banana 2.1"
 FLOW_IMAGE_MODEL_FALLBACK_CHAIN: tuple[str, ...] = (
-    "Nano Banana 3",
     "Nano Banana 2.1",
     "Nano Banana 2 Lite",
 )
@@ -123,7 +122,7 @@ def is_quota_limit_error(message: str | None) -> bool:
 
 
 def next_fallback_image_model(current_model: str | None) -> str | None:
-    """Step cleanly down the quota fallback ladder: Nano Banana 3 -> Nano Banana 2.1 -> Nano Banana 2 Lite."""
+    """Step cleanly down the quota fallback ladder: Nano Banana 2.1 -> Nano Banana 2 Lite (and 3 -> 2.1 if passed explicitly)."""
     cur = str(current_model or DEFAULT_FLOW_IMAGE_MODEL).strip()
     try:
         idx = FLOW_IMAGE_MODEL_FALLBACK_CHAIN.index(cur)
@@ -522,7 +521,7 @@ def prepare_flow_job(
         })
 
     preflight_steps = [
-        f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', BELUGA_THINKING_MED, auto_fallback=True). Auto quota fallback ladder is active: {' -> '.join(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)}.",
+        f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', auto_fallback=True). Auto quota fallback ladder is active: {' -> '.join(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)}.",
         "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
         f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
         "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",

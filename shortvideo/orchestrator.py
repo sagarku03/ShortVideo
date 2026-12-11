@@ -193,7 +193,7 @@ def prep_episode(
     """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
     from .audio import align_phrases_to_audio, detect_speech_segments, load_caption_phrases, split_script_into_phrases
     from .factcheck import audit_script_loop
-    from .flow_bridge import prepare_flow_job
+    from .flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
     from .ledger import check_topic_duplicate
     from .research import deep_research_topic
     from .templates import build_continuity_plan
@@ -303,7 +303,7 @@ def prep_episode(
         plan,
         anchors=anchors,
         project_id=project_id,
-        image_model="Nano Banana 3",
+        image_model=DEFAULT_FLOW_IMAGE_MODEL,
         strict_2d=True,
         safe_batch_size=safe_batch_size,
     )

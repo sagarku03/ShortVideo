@@ -300,7 +300,7 @@ async function collectItems(args) {
   return { items: [] };
 }
 
-const STD_IMAGE = v => { const s = String(v || '').replace(/^🍌\s*/, '').toLowerCase(); if (!s) return 'Nano Banana 3'; if (s.includes('pro')) return 'Nano Banana Pro'; if (s.includes('lite') || s === 'nano banana 2') return 'Nano Banana 2 Lite'; if (/\b3(?:\.0)?\b/.test(s) || s.includes('banana3') || s === 'nb3') return 'Nano Banana 3'; if (s.includes('2.1') || s.includes('imagen') || s.includes('narwhal')) return 'Nano Banana 2.1'; return 'Nano Banana 3'; };
+const STD_IMAGE = v => { const s = String(v || '').replace(/^🍌\s*/, '').toLowerCase(); if (!s) return 'Nano Banana 2.1'; if (s.includes('pro')) return 'Nano Banana Pro'; if (s.includes('lite') || s === 'nano banana 2') return 'Nano Banana 2 Lite'; if (/\b3(?:\.0)?\b/.test(s) || s.includes('banana3') || s === 'nb3') return 'Nano Banana 3'; if (s.includes('2.1') || s.includes('imagen') || s.includes('narwhal')) return 'Nano Banana 2.1'; return 'Nano Banana 2.1'; };
 const STD_VIDEO = v => { const s = String(v || '').toLowerCase(); if (s.includes('quality')) return 'Veo 3.1 - Quality'; if (s.includes('fast')) return 'Veo 3.1 - Fast'; if (s.includes('lite')) return 'Veo 3.1 - Lite'; if (s.includes('1.1') || s === 'veo-omni') return 'Omni 1.1 Flash'; return 'Omni Flash 1.2'; };
 const SAFETY_ERR_RE = /safety|policy|violat|prohibited|sensitive|inappropriate|guideline|harmful|nsfw|content moderation|prompt.*(?:flag|reject)/i;
 

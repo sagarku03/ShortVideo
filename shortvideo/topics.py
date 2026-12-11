@@ -1318,7 +1318,7 @@ def discover_topics(
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
                 "2. Write crisp 28-55s (flexible 25-66s / 75-190w, 7-yr Bolchal Hindi, infinite loop) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
-                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 3 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
+                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
             ],
         }
     candidates: list[dict] = []
@@ -1504,7 +1504,7 @@ def discover_topics(
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_hooks and shortvideo_lint_packaging.",
             "2. Run native web search tool + check selected_topic_research.consensus_facts, write 45-66s (flexible 40-70s / 115-205w, <=14w/sentence, simple daily Hindi) script & loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
-            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_continuity -> Nano Banana 3 Flow -> validate -> render MP4 to Download/ShortVideos/.",
+            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_continuity -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/.",
             "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_published to commit & push memory without bumping repo version.",
         ],
     }

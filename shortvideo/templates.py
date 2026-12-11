@@ -257,7 +257,7 @@ PLAYBOOK = {
             "colors": ["WHITE", "YELLOW"],
             "casing": "Title Case (mixed capital + small letters; never ALL CAPS)",
         },
-        "flow_image_model": "Nano Banana 3",
+        "flow_image_model": "Nano Banana 2.1",
         "center_comic_box": {
             "size": "1386x1386",
             "y": 491,
@@ -336,7 +336,7 @@ PLAYBOOK = {
         "Stage 1 — Iterative 50+ Source Fact-Check + Script Loop: Write crisp 28-55s (flexible 25-66s, <=14w/sentence, simple everyday Hindi) ABT script with 0-2s pattern-interrupt hook & infinite conceptual loop using ONLY verified consensus facts, then loop shortvideo_fact_check_script (min_sources=50 multi-domain consensus + freshness + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
         "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
         "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
-        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 3') -> Google Flow ('Nano Banana 3', aspect_ratio='3:4' ONLY) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
+        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 2.1') -> Google Flow ('Nano Banana 2.1', aspect_ratio='3:4' ONLY) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
         "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video (auto-locks topic locally as 'rendered').",
         "Stage 6 — Post-Upload Publish Memory Sync: As soon as user confirms uploading the video (across Instagram, YouTube & Facebook), call shortvideo_mark_published to lock status='published' into registry/published_videos.json + /sdcard mirror and git push with [skip ci] (zero VERSION bump).",
     ],

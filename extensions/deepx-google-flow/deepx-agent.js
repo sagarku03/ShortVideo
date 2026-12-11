@@ -74,9 +74,8 @@ export const DEFAULT_MASTER_AGENT_INSTRUCTIONS =
 - Follow the user's prompts faithfully: do not rewrite the story, skip items or merge items.
 
 3. AUTOMATIC IMAGE MODEL QUOTA FALLBACK:
-- Always start image generation with Nano Banana 3.
-- If Nano Banana 3 hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2.1 and continue without stopping.
-- If Nano Banana 2.1 also hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2 Lite and finish all remaining items.`;
+- Always start image generation with Nano Banana 2.1.
+- If Nano Banana 2.1 hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2 Lite and finish all remaining items.`;
 
 const BLOCK_RE = /unusual (?:activity|traffic|behaviou?r|request|usage)|suspicious (?:activity|traffic|request)|automated (?:queries|requests|traffic|software|access)|extensions? (?:is |are |may be |might be )?(?:interfering|blocking|not (?:allowed|supported))|unsupported (?:browser|extension)|disable (?:your |any )?(?:browser )?extensions?|verify (?:that )?(?:you(?:'|’)re|you are) (?:a )?human|not a robot|re-?captcha|captcha|couldn(?:'|’)t verify|PUBLIC_ERROR_UNUSUAL|UNUSUAL_ACTIVITY|PERMISSION_DENIED|HTTP 403|status 403|request (?:was )?blocked by google/i;
 export const isBlockError = text => BLOCK_RE.test(String(text || ''));
@@ -84,12 +83,13 @@ export const isBlockError = text => BLOCK_RE.test(String(text || ''));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clampPart = n => Math.max(1, Math.min(AGENT_MAX_PER_PART, Math.floor(Number(n) || AGENT_MAX_PER_PART)));
 
-export const AGENT_IMAGE_MODELS = ['Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana Pro', 'Nano Banana 2 Lite', 'Imagen 3'];
+export const AGENT_IMAGE_MODELS = ['Nano Banana 2.1', 'Nano Banana 2 Lite', 'Nano Banana Pro', 'Nano Banana 3', 'Imagen 3'];
 export const AGENT_VIDEO_MODELS = ['Omni Flash 1.2', 'Omni 1.1 Flash', 'Veo 3.1 - Quality', 'Veo 3.1 - Fast', 'Veo 3.1 - Lite'];
 
 export function agentImageModel(value) {
   const v = String(value || '').replace(/^🍌\s*/, '').trim().toLowerCase();
-  if (!v || /\bbanana\s*3(?:\.0)?\b/.test(v) || v === '3' || v === 'nb3' || v === 'nano-banana-3' || v === 'nanobanana3') return 'Nano Banana 3';
+  if (!v) return 'Nano Banana 2.1';
+  if (/\bbanana\s*3(?:\.0)?\b/.test(v) || v === '3' || v === 'nb3' || v === 'nano-banana-3' || v === 'nanobanana3') return 'Nano Banana 3';
   if (v.includes('pro')) return 'Nano Banana Pro';
   if (v.includes('lite') || v === 'nano banana 2') return 'Nano Banana 2 Lite';
   if (v.includes('2.1') || v === 'nano banana' || v === 'nano-banana-2' || v === 'imagen-3' || v === 'narwhal') return 'Nano Banana 2.1';

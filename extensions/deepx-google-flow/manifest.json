@@ -121,7 +121,7 @@
             "type": "array"
           },
           "image_model": {
-            "description": "Image model (default: Nano Banana 3; Agent: Nano Banana 3/2.1/Pro/2 Lite/Imagen 3; Standard: Nano Banana 3/2.1/Pro/2 Lite).",
+            "description": "Image model (default: Nano Banana 2.1; Agent: Nano Banana 2.1/2 Lite/Pro/3/Imagen 3; Standard: Nano Banana 2.1/2 Lite/Pro/3).",
             "type": "string"
           },
           "max_per_part": {
@@ -139,7 +139,7 @@
             "type": "string"
           },
           "model": {
-            "description": "Model shortcut for the media type (e.g. 'Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana Pro', 'Omni Flash 1.2', 'Veo 3.1 - Quality').",
+            "description": "Model shortcut for the media type (e.g. 'Nano Banana 2.1', 'Nano Banana 2 Lite', 'Nano Banana Pro', 'Omni Flash 1.2', 'Veo 3.1 - Quality').",
             "type": "string"
           },
           "new_project": {
@@ -1281,12 +1281,12 @@
             "type": "array"
           },
           "model": {
-            "description": "Default Nano Banana 3",
+            "description": "Default Nano Banana 2.1",
             "enum": [
-              "Nano Banana 3",
               "Nano Banana 2.1",
+              "Nano Banana 2 Lite",
               "Nano Banana Pro",
-              "Nano Banana 2 Lite"
+              "Nano Banana 3"
             ],
             "type": "string"
           },
@@ -1716,10 +1716,10 @@
           "model": {
             "description": "Optional; default keeps Flow's current model",
             "enum": [
-              "Nano Banana 3",
               "Nano Banana 2.1",
+              "Nano Banana 2 Lite",
               "Nano Banana Pro",
-              "Nano Banana 2 Lite"
+              "Nano Banana 3"
             ],
             "type": "string"
           },

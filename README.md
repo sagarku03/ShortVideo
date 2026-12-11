@@ -8,7 +8,7 @@ Compatible with **AntiGem / Antigravity, Claude Code, OpenAI Codex, Gemini CLI, 
 
 ## Owner Rules & Core Style Philosophy (`RULES.md`)
 Read [`RULES.md`](./RULES.md) before making any changes or generating videos — it is the **Single Source of Truth** loaded live by `shortvideo_get_playbook` and `shortvideo playbook`. AI agents must strictly follow only what is in `RULES.md` without improvising unrequested styles or effects:
-- **Strictly 2D Flat Comic Artwork ONLY (Zero Realistic/3D Images):** Clean 2D flat cartoon comic illustrations with uniform bold black ink outlines and flat cel-shading (`Nano Banana 3` ONLY). Strictly NO photorealistic photos, NO 3D CGI, and automated `NON_2D_STYLE` rejection in `qa.py` / `sync_flow_media` / `validate_project`.
+- **Strictly 2D Flat Comic Artwork ONLY (Zero Realistic/3D Images):** Clean 2D flat cartoon comic illustrations with uniform bold black ink outlines and flat cel-shading (`Nano Banana 2.1` ONLY). Strictly NO photorealistic photos, NO 3D CGI, and automated `NON_2D_STYLE` rejection in `qa.py` / `sync_flow_media` / `validate_project`.
 - **Zero Artificial Video Effects:** No zoom-in, no zoom-out, no pan, no shake, no white flashes, and no distracting video overlays. Every `1:1` illustration is displayed **still, crisp, and full-frame**.
 - **Strict Niche Lock (`"What If Scenarios"` ONLY):** Focused 100% on speculative cause-and-effect `"What If"` scenarios (alternate history, Earth/space physics, economy, society) — strictly NO psychology lectures, NO self-help moralizing, and NO unrelated tutorials.
 - **Film-Director Visual Planning (`<= 35%` Hero-Prop Cap + 100% Unique Cuts):** Every beat is directed across 5 narrative visual modes — `LITERAL_ACTION`, `REACTION_SHOT` (Kuleshov emotion), `INSERT_CUTAWAY` (telling details/stakes), `METAPHORICAL_SYMBOL`, and `CONTRAST_SCALE` — with 1 unique artwork per cut (zero repeated frames) and Act 3 scaling into 2nd/3rd-order scenario fallout.
@@ -18,9 +18,9 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **126 tools** in one connection (**32 ShortVideo tools + all 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 3 tools** proxied cleanly to AntiGem's live WebView worker):
+- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **126 tools** in one connection (**32 ShortVideo tools + all 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools** proxied cleanly to AntiGem's live WebView worker):
   - `shortvideo_research_topic` *(Real-time 50+ source TODAY-dated deep web research + full page reading + consensus cross-checking)*
-  - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 3` Flow jobs)*
+  - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 2.1` Flow jobs)*
   - `shortvideo_finish_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, scaffold, audit & 2K 60fps render)*
   - `shortvideo_get_playbook`
   - `shortvideo_discover_topics` *(3-way engine: user topic evaluator, #1 live Trending-Hybrid + Evergreen selector, viewer `AUDIENCE_DEMAND`, or 10-20 MMR-diversified suggestions with published-video duplicate blocking)*
@@ -37,7 +37,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_analyze_audio`
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
-  - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge — defaults to `Nano Banana 3`, never legacy models)*
+  - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge — defaults to `Nano Banana 2.1` with automatic `2 Lite` quota fallback)*
   - `shortvideo_generate_scenes` *(Headless Gemini Interactions API fallback scene generator)*
   - `shortvideo_sync_flow_media` *(Auto-validate, Visual QA check, clean corner AI watermarks & sync `~/flow-media` -> `scenes/`)*
   - `shortvideo_check_visual_continuity` *(64-bit dHash similarity + 32-bin RGB histogram drift + FFmpeg `eq` palette harmonizer)*
@@ -51,8 +51,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_analyze_social_metrics` *(Instagram/YouTube/Facebook engagement, save rate, share rate & CTR calculator)*
   - `shortvideo_audit_channel` *(10-episode anti-template diversity & YPP compliance scorer)*
   - `shortvideo_generate_voice` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
-- **Bundled Google Flow Nano Banana 3 AntiGem Plugin (`extensions/deepx-google-flow/` + `antigem-plugins.json`)**:
-  - Self-contained `deepx-google-flow` v1.2.8 upgraded for Google Flow **`Nano Banana 3`** (`BELUGA_THINKING_MED`), `/asb/` chip tracking, and `TrustedHTML` CSP safety.
+- **Bundled Google Flow Nano Banana 2.1 AntiGem Plugin (`extensions/deepx-google-flow/` + `antigem-plugins.json`)**:
+  - Self-contained `deepx-google-flow` v1.2.8 configured to default to **`Nano Banana 2.1`** (`Nano Banana 2.1 -> Nano Banana 2 Lite` quota fallback), `/asb/` chip tracking, and `TrustedHTML` CSP safety.
   - Wired into `shortvideo_prepare_flow_job` / `shortvideo_prep_episode` (`deepx_mcp_sequence`) and auto-synced via `./install.sh --register-mcp` (plus directly installable in AntiGem → **Settings → Custom AntiGem Plugins → Repositories → `sagarku03/ShortVideo`** with zero external repos needed!).
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`

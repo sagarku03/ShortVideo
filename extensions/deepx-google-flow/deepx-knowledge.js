@@ -55,19 +55,19 @@ export const FLOW_OPTIONS = {
 
   imageModels: [
     {
-      id: "🍌 Nano Banana 3",
-      internalKey: "BELUGA_THINKING_MED",
-      name: "🍌 Nano Banana 3 (Latest Default)",
+      id: "🍌 Nano Banana 2.1",
+      internalKey: "BANANA_2_1",
+      name: "🍌 Nano Banana 2.1 (Active Default)",
       status: "current",
-      description: "Latest Google Flow flagship image generator with up to 14 reference images.",
+      description: "Active default flagship image generator with reliable quota and crisp style adherence.",
       outputsPerPrompt: [1, 2, 4],
       aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
     },
     {
-      id: "🍌 Nano Banana 2.1",
-      internalKey: "BANANA_2_1",
-      name: "🍌 Nano Banana 2.1 (Ultra Real)",
-      description: "Hyper-realistic flagship image generator with photorealistic skin textures, lighting, and cinematic grading.",
+      id: "🍌 Nano Banana 3",
+      internalKey: "BELUGA_THINKING_MED",
+      name: "🍌 Nano Banana 3",
+      description: "Google Flow high-tier image generator (strict quota limit).",
       outputsPerPrompt: [1, 2, 4],
       aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
     },
@@ -180,9 +180,9 @@ export function getDeepXKnowledgeMarkdown() {
 - **veo-quality / veo-fast / omni-flash-1.1**: Retiring Dec 5 2026 — prefer Omni Flash 1.2 or Veo 3.1 Lite for new work.
 
 ## Image Generation
-- **Nano Banana 3** (\`BELUGA_THINKING_MED\`): Latest default image model (supports up to 14 reference images).
-- **Nano Banana 2 Lite**: Free image model (0 credits).
-- **Nano Banana 2.1**: Standard flagship model (ultrareal details, 1x to 4x outputs).
+- **Nano Banana 2.1** (\`BELUGA\`): Active default image model (reliable quota, 1x to 4x outputs).
+- **Nano Banana 2 Lite**: Free fallback image model (0 credits).
+- **Nano Banana 3** (\`BELUGA_THINKING_MED\`): Available on explicit request (strict quota limits).
 - **Nano Banana Pro**: Pro / Ultra studio model.
 
 ## Video & Image Modes

@@ -15,6 +15,7 @@ from shortvideo.comments import mine_comments
 from shortvideo.diversity import audit_channel_compliance
 from shortvideo.factcheck import audit_script_loop
 from shortvideo.flow_bridge import (
+    DEFAULT_FLOW_IMAGE_MODEL,
     call_bundled_flow_tool,
     generate_scenes_gemini_api,
     load_bundled_flow_mcp_tools,
@@ -231,7 +232,7 @@ CORE_TOOLS = [
                     "description": "Character/prop anchor definitions to generate first.",
                 },
                 "project_id": {"type": "string", "description": "Optional Google Flow project ID."},
-                "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 3; do not use legacy 2.1/2 Lite)."},
+                "image_model": {"type": "string", "description": "Google Flow image model (default Nano Banana 2.1; auto quota fallback -> Nano Banana 2 Lite)."},
                 "strict_2d": {"type": "boolean", "description": "Enforce strict 2D flat comic prompts and reject photorealistic/3D keywords (default true)."},
                 "safe_batch_size": {"type": "integer", "description": "Max prompts per safe Google Flow Agent batch chunk inside scene_job_parts (4-12, default 10)."},
                 "output_job_path": {"type": "string", "description": "Optional path to save flow_jobs.json."},
@@ -651,7 +652,7 @@ CORE_TOOLS = [
         "name": "shortvideo_prep_episode",
         "description": (
             "Fast 1-call pre-Flow pipeline: runs duplicate gate, live fact-check, Cartesia Sonic-3.6 Hindi Rohan voiceover "
-            "(or existing audio_path), 360-degree continuity plan, and strict-2D Google Flow Nano Banana 3 pre-chunked batch payloads."
+            "(or existing audio_path), 360-degree continuity plan, and strict-2D Google Flow Nano Banana 2.1 pre-chunked batch payloads."
         ),
         "inputSchema": {
             "type": "object",
@@ -698,7 +699,7 @@ CORE_TOOLS = [
                 "flow_dir": {"type": "string", "description": "Source Flow downloads folder (default ~/flow-media)."},
                 "sync_from_flow": {"type": "boolean", "description": "Sync & clean from flow_dir when files exist (default true)."},
                 "clear_flow_dir": {"type": "boolean", "description": "Clear synced files from flow_dir (default true)."},
-                "clean_corner_badge": {"type": "boolean", "description": "Auto-remove Flow + Nano Banana 3 corner sparkles (default true)."},
+                "clean_corner_badge": {"type": "boolean", "description": "Auto-remove Flow + Nano Banana corner sparkles (default true)."},
                 "strict_2d": {"type": "boolean", "description": "Reject photorealistic/3D non-2D scenes (default true)."},
                 "expected_count": {"type": "integer", "description": "Optional strict Flow download count guard."},
                 "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Output preset (default '2k')."},
@@ -909,7 +910,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             plan,
             anchors=args.get("anchors"),
             project_id=args.get("project_id"),
-            image_model=args.get("image_model", "Nano Banana 3"),
+            image_model=args.get("image_model") or DEFAULT_FLOW_IMAGE_MODEL,
             strict_2d=bool(args.get("strict_2d", True)),
             safe_batch_size=int(args.get("safe_batch_size", 10)),
         )

@@ -155,7 +155,7 @@ def test_mcp_stdio(
     assert fjob["bundled_flow_extension"]["ready_for_nano_banana_3"] is True, fjob["bundled_flow_extension"]
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_ingredient_chip_fix"] is True, fjob["bundled_flow_extension"]
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_trusted_html_fix"] is True, fjob["bundled_flow_extension"]
-    assert fjob["deepx_mcp_sequence"] and any(s["tool"] == "deepx_generate" and s["args"]["image_model"] == "Nano Banana 3" for s in fjob["deepx_mcp_sequence"]), fjob["deepx_mcp_sequence"]
+    assert fjob["deepx_mcp_sequence"] and any(s["tool"] == "deepx_generate" and s["args"]["image_model"] == "Nano Banana 2.1" for s in fjob["deepx_mcp_sequence"]), fjob["deepx_mcp_sequence"]
     # Verify bundled antigem-plugins.json + deepx-google-flow extension manifest/runtime files
     repo_root = cfg_path.resolve().parent.parent if (ROOT / "antigem-plugins.json").exists() else ROOT
     idx_json = json.loads((ROOT / "antigem-plugins.json").read_text(encoding="utf-8"))
@@ -178,7 +178,7 @@ def test_mcp_stdio(
             resp_bytes = json.dumps({
                 "jsonrpc": "2.0",
                 "id": 1,
-                "result": {"isError": False, "content": [{"type": "text", "text": json.dumps({"ok": True, "default_model": "Nano Banana 3"})}]},
+                "result": {"isError": False, "content": [{"type": "text", "text": json.dumps({"ok": True, "default_model": "Nano Banana 2.1"})}]},
             }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -197,7 +197,7 @@ def test_mcp_stdio(
         os.environ["SHORTVIDEO_FLOW_MCP_URL"] = f"http://127.0.0.1:{srv.server_port}/mcp?extension=deepx-google-flow"
         os.environ["ANTIGEM_DEVICE_ID"] = "test-device-123"
         proxy_res = call_bundled_flow_tool("deepx_get_options", {"media_type": "image"})
-        assert proxy_res.get("isError") is False and "Nano Banana 3" in proxy_res["content"][0]["text"], proxy_res
+        assert proxy_res.get("isError") is False and "Nano Banana 2.1" in proxy_res["content"][0]["text"], proxy_res
         assert captured_req["device"] == "test-device-123" and captured_req["body"]["params"]["name"] == "deepx_get_options"
     finally:
         srv.shutdown()
@@ -738,7 +738,7 @@ def test_mcp_stdio(
 
     from shortvideo.flow_bridge import prepare_flow_job
     flow_def = prepare_flow_job({"keyframes": []})
-    assert flow_def["scene_job"]["image_model"] == "Nano Banana 3", flow_def["scene_job"]
+    assert flow_def["scene_job"]["image_model"] == "Nano Banana 2.1", flow_def["scene_job"]
 
     from shortvideo.topics import discover_topics
     top_chk = discover_topics(topic="What if humans lived 500 years?", include_live_trends=False)

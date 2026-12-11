@@ -40,7 +40,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
     }));
   }
   const imageModel=value=>{
-    const raw=String(value||'Nano Banana 3').replace(/^🍌\s*/,'').trim();
+    const raw=String(value||'Nano Banana 2.1').replace(/^🍌\s*/,'').trim();
     const low=raw.toLowerCase();
     const model=(['imagen-3','narwhal'].includes(low))?'Nano Banana 2.1'
       :(['nano-banana-3','nano banana 3','nano-banana-3.0','nano banana 3.0','nanobanana3','nb3'].includes(low))?'Nano Banana 3'
@@ -180,7 +180,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
         const entity=entities.find(e=>e.handle===handleOf(name));if(!entity)continue;
         parent.stage='preparing character '+entity.handle;
         if(entity.localAssetPath){const entry=await call('flow_upload_character',{file_path:entity.localAssetPath,character_name:entity.handle,project_id:args.project_id});parent.characters.push(entry);}
-        else{const child=await childGeneration({...args,prompt:entity.referencePrompt,model:args.image_model||'Nano Banana 3',references:[],count:1},false,parent,budget);parent.files.push(...child.files);if(!args.dry_run)parent.characters.push(await registerCharacter(entity.handle,child.media_ids[0],child.project_id,{type:entity.type||'reference_asset'}));}
+        else{const child=await childGeneration({...args,prompt:entity.referencePrompt,model:args.image_model||'Nano Banana 2.1',references:[],count:1},false,parent,budget);parent.files.push(...child.files);if(!args.dry_run)parent.characters.push(await registerCharacter(entity.handle,child.media_ids[0],child.project_id,{type:entity.type||'reference_asset'}));}
       }
       if(args.dry_run&&parent.child_job_ids.length){parent.next_stage={scenes:scenes.length,hero_references:hero,requires_generated_reference_ids:true};return;}
       const result=await batch({...args,prompts:scenes,hero_references:hero,references:hero,is_concat:args.is_concat??true,auto_breakdown:false,_budget:budget,wait_seconds:0});const child=jobs.get(result.job_id);await settle(child,parent);parent.files.push(...child.files);parent.media_ids.push(...child.media_ids);parent.scenes=child.scenes;
@@ -228,7 +228,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
         parent.characters=[];const budget=args.max_credits==null?null:{limit:args.max_credits,used:0};
         for(let i=0;i<entities.length;i++){parent.abort.signal.throwIfAborted();const entity=entities[i];parent.stage=`character ${i+1}/${entities.length}`;
           let character;if(entity.local_path)character=await call('flow_upload_character',{file_path:entity.local_path,character_name:entity.name,project_id:args.project_id});
-          else{const child=await childGeneration({...args,prompt:entity.prompt,model:args.image_model||'Nano Banana 3',count:1,references:[]},false,parent,budget);parent.files.push(...child.files);parent.media_ids.push(...(child.media_ids||[]));if(!args.dry_run)character=await registerCharacter(entity.name,child.media_ids[0],child.project_id,{prompt:entity.prompt,type:entity.type||'reference_asset'});}
+          else{const child=await childGeneration({...args,prompt:entity.prompt,model:args.image_model||'Nano Banana 2.1',count:1,references:[]},false,parent,budget);parent.files.push(...child.files);parent.media_ids.push(...(child.media_ids||[]));if(!args.dry_run)character=await registerCharacter(entity.name,child.media_ids[0],child.project_id,{prompt:entity.prompt,type:entity.type||'reference_asset'});}
           if(character)parent.characters.push(character);
         }
         if(args.video_scenes?.length){if(args.dry_run){parent.next_stage={video_scenes:args.video_scenes.length,requires_generated_reference_ids:true};return;}const scenes=args.video_scenes.map(s=>({prompt:s.action_prompt,references:['@'+handleOf(s.character_name)]}));const result=await batch({...args,model:args.video_model||'Omni Flash 1.2',items:scenes,prompts:scenes,is_concat:args.is_concat!==false,_budget:budget,wait_seconds:0});const child=jobs.get(result.job_id);await settle(child,parent);parent.files.push(...child.files);parent.media_ids.push(...child.media_ids);parent.scenes=child.scenes;}

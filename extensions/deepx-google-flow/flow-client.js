@@ -1,6 +1,6 @@
 import { RPC, HELPER_VERSION } from './constants.js';
-export const IMAGE_MODELS = ['Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana Pro', 'Nano Banana 2 Lite'];
-export const IMAGE_QUOTA_CHAIN = ['Nano Banana 3', 'Nano Banana 2.1', 'Nano Banana 2 Lite'];
+export const IMAGE_MODELS = ['Nano Banana 2.1', 'Nano Banana 2 Lite', 'Nano Banana Pro', 'Nano Banana 3'];
+export const IMAGE_QUOTA_CHAIN = ['Nano Banana 2.1', 'Nano Banana 2 Lite'];
 export const VIDEO_MODELS = ['Omni Flash 1.2', 'Omni 1.1 Flash', 'Veo 3.1 - Lite', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality'];
 const IMAGE_KEYS = { 'Nano Banana 3': 'BELUGA_THINKING_MED', 'Nano Banana 2.1': 'BELUGA', 'Nano Banana Pro': 'GEM_PIX_2', 'Nano Banana 2 Lite': 'HARBOR_SEAL' };
 const IMAGE_QUOTA_ERR_RE = /quota|rate\s*limit|resource[_\s-]*exhausted|limit\s*(?:reached|exceeded|hit)|daily\s*limit|too\s*many\s*requests|\b429\b|insufficient.*credits|credits.*exceeded|out\s*of\s*credits|generation\s*limit|model\s*limit|try\s*again\s*later|temporarily\s*unavailable.*model|exceeded.*allowance/i;
