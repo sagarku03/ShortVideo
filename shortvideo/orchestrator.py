@@ -501,6 +501,7 @@ def finish_episode(
         output_path=output_path,
         quality_override=quality,
         fps_override=fps,
+        skip_validation=True,
     )
     state = save_episode_checkpoint(
         ep_dir,
@@ -515,6 +516,14 @@ def finish_episode(
             "verified": (render_res.get("render_verification") or {}).get("verified"),
         },
     )
+    quality_warnings = []
+    if int(scroll.get("scroll_stop_score") or 0) < 75:
+        quality_warnings.append(f"LOW_SCROLL_STOP ({scroll.get('scroll_stop_score')}): improve contrast or first-frame focus.")
+    if int(ads.get("ad_suitability_score") or 0) < 75:
+        quality_warnings.append(f"AD_SUITABILITY_RISK ({ads.get('icon_prediction')}): review flagged words.")
+    if str(audit.get("risk_level", "")).upper() not in ("", "LOW"):
+        quality_warnings.append(f"CHANNEL_DIVERSITY_RISK ({audit.get('risk_level')}): rotate theme/hook.")
+
     return {
         "status": "RENDERED_READY",
         "episode_dir": str(ep_dir),
@@ -524,6 +533,7 @@ def finish_episode(
         "scroll_stop": {"score": scroll.get("scroll_stop_score"), "wcag": scroll.get("contrast_checks")},
         "ad_suitability": {"score": ads.get("ad_suitability_score"), "prediction": ads.get("icon_prediction")},
         "channel_audit": {"score": audit.get("monetization_readiness_score"), "risk": audit.get("risk_level")},
+        "quality_warnings": quality_warnings,
         "render": render_res,
         "state": state,
     }

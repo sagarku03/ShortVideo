@@ -43,6 +43,8 @@ _DNS_REBIND_SUFFIXES = (".localhost", ".nip.io", ".sslip.io", ".xip.io", ".nip.n
 _CACHE_DIR = Path(os.environ.get("SHORTVIDEO_CACHE_DIR", str(Path.home() / ".config" / "shortvideo" / "cache")))
 _CACHE_DB = _CACHE_DIR / "research_cache.db"
 _RESEARCH_CACHE_TTL = int(os.environ.get("SHORTVIDEO_RESEARCH_CACHE_TTL", "3600") or "3600")
+_DOSSIER_CACHE_DIR = _CACHE_DIR / "dossiers"
+_DOSSIER_CACHE_TTL = int(os.environ.get("SHORTVIDEO_DOSSIER_CACHE_TTL", "14400") or "14400")
 _MAX_CACHE_ROWS = 2000
 
 _BROWSER_UA = (
@@ -1562,6 +1564,28 @@ def deep_research_topic(
     """Execute real-time 50+ source multi-engine deep web research with full-page reading & consensus cross-checks."""
     now_utc = datetime.now(timezone.utc)
     today_iso = now_utc.strftime("%Y-%m-%d")
+
+    # Fast dossier cache reuse across discover_topics -> research_topic -> fact_check -> prep_episode
+    dossier_cache_key = hashlib.sha256(
+        f"{today_iso}|{geo.upper()}|{topic.strip().lower()}|{min_sources}".encode("utf-8")
+    ).hexdigest()[:24]
+    dossier_cache_file = _DOSSIER_CACHE_DIR / f"{dossier_cache_key}.json"
+    if _DOSSIER_CACHE_TTL > 0 and not focus_claims and not agent_sources and dossier_cache_file.exists():
+        try:
+            age_s = time.time() - dossier_cache_file.stat().st_mtime
+            if 0 <= age_s <= _DOSSIER_CACHE_TTL:
+                cached = json.loads(dossier_cache_file.read_text(encoding="utf-8"))
+                if int(cached.get("sources_checked_count", 0)) >= int(min_sources):
+                    cached["from_dossier_cache"] = True
+                    if out_path:
+                        p = Path(out_path).resolve()
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        p.write_text(json.dumps(cached, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                        cached["saved_dossier_path"] = str(p)
+                    return cached
+        except Exception:
+            pass
+
     q_plan = _build_research_queries(topic, focus_claims=focus_claims, now_utc=now_utc)
     time_sensitive = is_time_sensitive_topic(topic)
 
@@ -1741,6 +1765,13 @@ def deep_research_topic(
             for s in all_sources
         ],
     }
+
+    if _DOSSIER_CACHE_TTL > 0 and not focus_claims and not agent_sources:
+        try:
+            _DOSSIER_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            dossier_cache_file.write_text(json.dumps(dossier, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        except Exception:
+            pass
 
     if out_path:
         p = Path(out_path).resolve()

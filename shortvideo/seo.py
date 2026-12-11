@@ -94,18 +94,34 @@ def _format_chapter_ts(seconds: float) -> str:
 
 
 def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "") -> list[str]:
-    """Generate deterministic Hinglish & English searchable seed keywords anchored to actual topic entities."""
+    """Generate deterministic Hinglish & English searchable seed keywords preserving concrete numbers + nouns."""
     combined = f"{topic} {title}".strip()
-    raw_words = re.findall(r"[A-Za-z0-9\u0900-\u097F]{3,}", combined)
+    raw_words = re.findall(r"[A-Za-z0-9\u0900-\u097F]+", combined)
     entities: list[str] = []
     seen = set()
-    for w in raw_words:
+    i = 0
+    while i < len(raw_words):
+        w = raw_words[i]
         lw = w.lower()
-        if lw in _STOPWORDS_SEO or lw.isdigit():
+        # Preserve number + unit/noun bigrams (e.g., "7 din", "8 minute", "500 saal")
+        if lw.isdigit() and i + 1 < len(raw_words):
+            nxt = raw_words[i + 1].lower()
+            if nxt not in _STOPWORDS_SEO and len(nxt) >= 2:
+                phrase = f"{lw} {nxt}"
+                if phrase not in seen:
+                    seen.add(phrase)
+                    entities.append(phrase)
+                i += 2
+                continue
+            i += 1
+            continue
+        if len(lw) < 3 or lw in _STOPWORDS_SEO or lw.isdigit():
+            i += 1
             continue
         if lw not in seen:
             seen.add(lw)
             entities.append(lw)
+        i += 1
 
     if not entities and script_text:
         for w in re.findall(r"[A-Za-z0-9\u0900-\u097F]{4,}", script_text):

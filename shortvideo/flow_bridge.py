@@ -169,12 +169,14 @@ def load_bundled_flow_mcp_tools() -> list[dict]:
     return out
 
 
-def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
-    """Discover the configured AntiGem WebView Flow extension MCP URL and X-Device-Id from env or mcp_config.json."""
+def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | None]:
+    """Return ordered [(backend_kind, mcp_url)] candidates and X-Device-Id (bundled deepx-google-flow + built-in google-flow)."""
     env_url = os.environ.get("SHORTVIDEO_FLOW_MCP_URL") or os.environ.get("ANTIGEM_FLOW_MCP_URL")
     env_dev = os.environ.get("ANTIGEM_DEVICE_ID") or os.environ.get("X_DEVICE_ID")
     if env_url and env_dev:
-        return env_url.strip(), env_dev.strip()
+        u = env_url.strip()
+        kind = "google-flow" if "extension=google-flow" in u and "deepx" not in u else "deepx-google-flow"
+        return [(kind, u)], env_dev.strip()
 
     home = Path.home()
     cfg_paths = [
@@ -183,7 +185,8 @@ def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
         home / ".gemini" / "antigravity" / "mcp_config.json",
     ]
     found_dev: str | None = env_dev
-    found_url: str | None = env_url
+    found_deepx_url: str | None = env_url.strip() if env_url else None
+    found_builtin_url: str | None = None
     found_port = "8867"
 
     for p in cfg_paths:
@@ -193,7 +196,6 @@ def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
             servers = json.loads(p.read_text(encoding="utf-8")).get("mcpServers") or {}
         except Exception:
             continue
-        # Pass 1: exact deepx-google-flow entry
         for srv_name, srv in servers.items():
             if not isinstance(srv, dict):
                 continue
@@ -206,92 +208,174 @@ def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
                 m_port = re.search(r"127\.0\.0\.1:(\d+)", s_url)
                 if m_port:
                     found_port = m_port.group(1)
-            if (
-                not found_url
-                and not srv.get("disabled")
-                and ("extension=deepx-google-flow" in s_url or srv_name == "extension_deepx-google-flow")
-            ):
-                found_url = s_url
-                if dev_id:
-                    found_dev = str(dev_id).strip()
-                break
-        if found_url and found_dev:
-            break
+            if not srv.get("disabled"):
+                if not found_deepx_url and ("extension=deepx-google-flow" in s_url or srv_name == "extension_deepx-google-flow"):
+                    found_deepx_url = s_url
+                elif not found_builtin_url and ("extension=google-flow" in s_url or srv_name == "extension_google-flow"):
+                    found_builtin_url = s_url
 
-    if not found_url:
-        found_url = f"http://127.0.0.1:{found_port}/mcp?extension=deepx-google-flow"
-    return found_url, found_dev
+    if not found_deepx_url:
+        found_deepx_url = f"http://127.0.0.1:{found_port}/mcp?extension=deepx-google-flow"
+    if not found_builtin_url:
+        found_builtin_url = f"http://127.0.0.1:{found_port}/mcp?extension=google-flow"
+
+    if env_url:
+        return [("deepx-google-flow", found_deepx_url)], found_dev
+    return [
+        ("deepx-google-flow", found_deepx_url),
+        ("google-flow", found_builtin_url),
+    ], found_dev
+
+
+def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
+    """Discover primary AntiGem WebView Flow extension MCP URL and X-Device-Id."""
+    cands, dev_id = _resolve_antigem_flow_candidates()
+    return (cands[0][1] if cands else None), dev_id
+
+
+def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str, dict]:
+    """Translate deepx-google-flow helper aliases into built-in AntiGem google-flow (v2.1) tool payloads."""
+    raw = dict(args or {})
+    if tool_name == "deepx_generate":
+        media_type = str(raw.get("media_type") or "image").strip().lower()
+        is_video = media_type == "video"
+        model = raw.get("image_model") or raw.get("video_model") or raw.get("model") or DEFAULT_FLOW_IMAGE_MODEL
+        aspect = raw.get("aspect_ratio") or ("9:16" if is_video else "3:4")
+        prompts = raw.get("prompts") or []
+        ref_map = raw.get("prompt_ref_map") or []
+        items = raw.get("items") or []
+        if not items and prompts:
+            built_items = []
+            for idx, pr in enumerate(prompts):
+                if isinstance(pr, dict):
+                    built_items.append(dict(pr))
+                else:
+                    entry: dict = {"prompt": str(pr)}
+                    refs = ref_map[idx] if idx < len(ref_map) else raw.get("references")
+                    if refs:
+                        entry["references"] = list(refs)
+                    built_items.append(entry)
+            items = built_items
+        out: dict = {
+            "mode": "textToVideo" if is_video else "textToImage",
+            "model": model,
+            "aspect_ratio": aspect,
+            "auto_download": bool(raw.get("download", True)),
+            "concurrent_prompts": min(8, max(1, int(raw.get("download_concurrency") or 6))),
+            "wait_seconds": min(50, max(0, int(raw.get("wait_seconds") or 40))),
+        }
+        if items:
+            out["items"] = items
+        elif raw.get("prompt"):
+            out["prompt"] = raw["prompt"]
+            if raw.get("references"):
+                out["references"] = list(raw["references"])
+        for opt_k in ("project_id", "dry_run", "count", "wait_for_completion", "max_credits", "download_folder"):
+            if opt_k in raw and raw[opt_k] is not None:
+                out[opt_k] = raw[opt_k]
+        return "flow_batch_generate", out
+    if tool_name in ("deepx_job_status", "deepx_check_status"):
+        out = {"wait_seconds": min(50, max(0, int(raw.get("wait_seconds") or 30)))}
+        if raw.get("job_id"):
+            out["job_id"] = raw["job_id"]
+        if raw.get("job_ids"):
+            out["job_ids"] = raw["job_ids"]
+        return "flow_get_job", out
+    if tool_name in ("deepx_flow_agent_status", "flow_agent_status", "deepx_check_login"):
+        return "flow_status", {}
+    if tool_name == "deepx_cancel_job":
+        return "flow_cancel", ({"job_id": raw["job_id"]} if raw.get("job_id") else raw)
+    return tool_name, raw
 
 
 def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: float = 190.0) -> dict:
-    """Proxy a deepx_*/flow_* tool call cleanly to the live AntiGem deepx-google-flow WebView MCP worker."""
+    """Proxy a deepx_*/flow_* tool call cleanly to bundled deepx-google-flow or AntiGem built-in google-flow."""
     import urllib.error
     import urllib.request
 
-    url, device_id = _resolve_antigem_flow_endpoint()
-    if not url or not device_id:
+    candidates, device_id = _resolve_antigem_flow_candidates()
+    if not candidates or not device_id:
         return {
             "isError": True,
             "content": [{
                 "type": "text",
                 "text": (
-                    f"Cannot execute '{tool_name}': AntiGem WebView MCP device header (X-Device-Id) was not found in "
-                    "~/.gemini/config/mcp_config.json. In AntiGem -> Settings -> Custom AntiGem Plugins -> Repositories, "
-                    "add 'sagarku03/ShortVideo', enable 'DeepX Google Flow Studio', and enable one AntiGem MCP preset "
-                    "(e.g. Custom AntiGem Plugin MCP or Browser Automation)."
+                    f"Cannot execute '{tool_name}': AntiGem WebView MCP X-Device-Id was not found in "
+                    "~/.gemini/config/mcp_config.json. Enable an AntiGem MCP preset (Browser Automation / Custom Plugins) "
+                    "or pass ANTIGEM_DEVICE_ID env var."
                 ),
             }],
         }
 
-    payload = json.dumps({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {"name": tool_name, "arguments": args or {}},
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "X-Device-Id": device_id,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            data = json.loads(raw)
-    except urllib.error.HTTPError as exc:
-        err_body = ""
+    raw_args = dict(args or {})
+    data = None
+    last_404_url = None
+    last_err = None
+
+    for backend_kind, url in candidates:
+        mapped_name, mapped_args = (
+            _translate_for_builtin_google_flow(tool_name, raw_args)
+            if backend_kind == "google-flow"
+            else (tool_name, raw_args)
+        )
+        payload = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": mapped_name, "arguments": mapped_args},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "X-Device-Id": device_id,
+            },
+            method="POST",
+        )
         try:
-            err_body = exc.read().decode("utf-8", errors="replace")[:400]
-        except Exception:
-            pass
-        if exc.code == 404:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw)
+            break
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            except Exception:
+                pass
+            if exc.code == 404:
+                last_404_url = url
+                continue
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": f"AntiGem Flow MCP HTTP {exc.code} calling {mapped_name} ({backend_kind}): {err_body}"}],
+            }
+        except Exception as exc:
+            last_err = (url, exc)
+            continue
+
+    if data is None:
+        if last_404_url:
             return {
                 "isError": True,
                 "content": [{
                     "type": "text",
                     "text": (
-                        f"DeepX Google Flow extension ('deepx-google-flow') is currently disabled or unloaded in AntiGem "
-                        f"(HTTP 404 at {url}). Open AntiGem -> Settings -> Custom AntiGem Plugins -> enable "
-                        "'DeepX Google Flow Studio' (or install from repo 'sagarku03/ShortVideo') and keep the app open."
+                        f"Neither bundled 'deepx-google-flow' nor built-in 'google-flow' WebView worker is loaded "
+                        f"(HTTP 404, last tried {last_404_url}). Keep AntiGem open with Flow extension enabled, "
+                        "or run webview_extension_install(zip_path='~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip')."
                     ),
                 }],
             }
-        return {
-            "isError": True,
-            "content": [{"type": "text", "text": f"AntiGem Flow MCP HTTP {exc.code} calling {tool_name}: {err_body}"}],
-        }
-    except Exception as exc:
+        err_url, exc = last_err if last_err else (candidates[-1][1], "unknown error")
         return {
             "isError": True,
             "content": [{
                 "type": "text",
                 "text": (
-                    f"Could not reach AntiGem Flow extension host ({url}) for '{tool_name}': {exc}. "
-                    "Ensure AntiGem app is running and 'DeepX Google Flow Studio' is enabled in Settings -> Custom AntiGem Plugins."
+                    f"Could not reach AntiGem Flow extension host ({err_url}) for '{tool_name}': {exc}. "
+                    "Ensure AntiGem app is running with built-in Google Flow or bundled DeepX extension active."
                 ),
             }],
         }
@@ -381,6 +465,7 @@ def inspect_bundled_flow_extension() -> dict:
         "antigem_plugins_index": str(REPO_ROOT / "antigem-plugins.json"),
         "bundled_repo": repo_info,
         "installed_runtime": home_info,
+        "builtin_google_flow_fallback": True,
         "ready_for_nano_banana_3": bool(repo_info.get("ready_for_nano_banana_3")),
         "installed_matches_repo_version": bool(
             repo_info.get("version") and home_info.get("version") == repo_info.get("version")

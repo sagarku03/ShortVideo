@@ -1685,12 +1685,14 @@ def build_video(
     clean_badge_override: bool | None = None,
     quality_override: str | None = None,
     fps_override: int | None = None,
+    skip_validation: bool = False,
 ) -> dict:
     """Render a mobile-safe sequential 9:16 2K 60fps MP4 with H.264 High@L5.1, Voice EQ, ducking & SFX."""
     t_start = time.monotonic()
-    check = validate_project(config_path)
-    if not check["valid"]:
-        raise ValueError(f"Invalid project config: {check['errors']}")
+    if not skip_validation:
+        check = validate_project(config_path)
+        if not check["valid"]:
+            raise ValueError(f"Invalid project config: {check['errors']}")
 
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
     cfg_dir = config_path.parent

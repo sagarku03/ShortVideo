@@ -1280,7 +1280,16 @@ def main():
         from shortvideo.youtube_oss import extract_youtube_video_id, vtt_to_clean_text, ytdlp_base_args
 
         seeds = expand_seo_seed_keywords("Agar Duniya Mein 7 Din Bijli Band Ho Jaye?", "7 Din Bina Bijli?")
-        assert len(seeds) >= 5 and any("bijli" in s for s in seeds), seeds
+        assert len(seeds) >= 5 and any("bijli" in s for s in seeds) and any("7 din" in s for s in seeds), seeds
+
+        from shortvideo.flow_bridge import _translate_for_builtin_google_flow
+        tr_name, tr_args = _translate_for_builtin_google_flow(
+            "deepx_generate",
+            {"prompts": ["Scene A"], "prompt_ref_map": [["hero"]], "image_model": "Nano Banana 2.1", "aspect_ratio": "3:4"},
+        )
+        assert tr_name == "flow_batch_generate" and tr_args["model"] == "Nano Banana 2.1" and tr_args["items"][0]["references"] == ["hero"], tr_args
+        assert _translate_for_builtin_google_flow("deepx_job_status", {"job_id": "j1", "wait_seconds": 30})[0] == "flow_get_job"
+        assert _translate_for_builtin_google_flow("deepx_flow_agent_status", {})[0] == "flow_status"
 
         hum = lint_human_copy("Let's delve into\u200b this! #viral #fyp #WhatIfHindi")
         assert not hum["passed"] and hum["invisible_chars"] == 1 and "delve into" in hum["slop_hits"] and "#viral" in hum["filler_hashtags"], hum
