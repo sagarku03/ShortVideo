@@ -1,14 +1,93 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-09T13:15:00+00:00",
+  "updated_at": "2026-12-11T12:44:31+00:00",
   "videos": [
+    {
+      "canonical_key": "mega_sun_storm_earth_takra_jaye",
+      "topic": "Agar Aaj Ek Mega Solar Storm Earth Se Takra Jaye Toh Kya Hoga?",
+      "title": "Agar Suraj Ka Mega Storm Takraye? ☀️",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "earth",
+        "jaye",
+        "mega",
+        "storm",
+        "sun",
+        "takra",
+        "takraye"
+      ],
+      "aliases": [
+        "Agar Suraj Ka Mega Storm Takraye? ☀️",
+        "Agar Aaj Ek Mega Solar Storm Earth Se Takra Jaye Toh Kya Hoga?"
+      ],
+      "published_at": "2026-12-11T12:44:31+00:00",
+      "rendered_at": "2026-12-10T12:36:13+00:00"
+    },
+    {
+      "canonical_key": "india_upi_7_days_crash",
+      "topic": "Agar Bharat Ka UPI 7 Din Band Ho Jaye, Toh Kya Hoga?",
+      "title": "If India's UPI Crashes For 7 Days?",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "7",
+        "crashe",
+        "day",
+        "disappear",
+        "india",
+        "jaye",
+        "upi"
+      ],
+      "aliases": [
+        "If India's UPI Crashes For 7 Days ⚡",
+        "Agar Bharat Ka UPI 7 Din Band Ho Jaye, Toh Kya Hoga?",
+        "If India's UPI Crashes For 7 Days?"
+      ],
+      "published_at": "2026-12-11T12:44:30+00:00",
+      "rendered_at": "2026-12-10T02:51:35+00:00"
+    },
+    {
+      "canonical_key": "saara_plastic_achanak_disappear",
+      "topic": "Agar Saara Plastic Achanak Gayab Ho? ⚠️",
+      "title": "Agar Saara Plastic Achanak Gayab Ho? ⚠️",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "achanak",
+        "disappear",
+        "plastic",
+        "saara"
+      ],
+      "aliases": [
+        "Agar Saara Plastic Achanak Gayab Ho? ⚠️"
+      ],
+      "published_at": "2026-12-11T12:44:30+00:00",
+      "rendered_at": "2026-12-10T11:23:59+00:00"
+    },
     {
       "canonical_key": "humans_500_year_lifespan",
       "topic": "What if humans could live for 500 years?",
       "title": "500 Saal Jiyenge Toh Kya Hoga?!",
-      "status": "rendered",
-      "platforms": [],
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
       "concept_tags": [
         "500",
         "earth",
@@ -22,8 +101,36 @@
         "Agar insaan 500 saal tak zinda rahe toh kya hoga",
         "500 SAAL JIYENGE TOH KYA HOGA?!"
       ],
-      "rendered_at": "2026-12-09T07:37:00+00:00",
-      "notes": "Seeded from workspace human_500_years_v2 (mark published once uploaded to Instagram/YouTube/Facebook)."
+      "published_at": "2026-12-11T12:44:29+00:00",
+      "rendered_at": "2026-12-09T07:37:00+00:00"
+    },
+    {
+      "canonical_key": "earth_7_day_electricity_battery_zero",
+      "topic": "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?",
+      "title": "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "7",
+        "battery",
+        "day",
+        "disappear",
+        "earth",
+        "electricity",
+        "jaye",
+        "rahe",
+        "zero"
+      ],
+      "aliases": [
+        "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
+        "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?"
+      ],
+      "published_at": "2026-12-11T12:44:31+00:00",
+      "rendered_at": "2026-12-11T03:29:23+00:00"
     },
     {
       "canonical_key": "oxygen_5_second_disappear",
