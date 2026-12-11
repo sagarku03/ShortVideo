@@ -22,13 +22,26 @@ from shortvideo.flow_bridge import (
     prepare_flow_job,
     sync_flow_media,
 )
-from shortvideo.growth import analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from shortvideo.growth import (
+    analyze_retention,
+    calculate_social_metrics,
+    lint_packaging,
+    rank_outliers,
+    score_hooks,
+    score_script,
+)
 from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.monetization import check_ad_suitability
 from shortvideo.orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from shortvideo.renderer import build_video, ffmpeg_preflight_info, validate_project
 from shortvideo.research import deep_research_topic
 from shortvideo.scroll_stop import check_scroll_stop
+from shortvideo.seo import (
+    build_multiplatform_seo_pack,
+    lint_facebook_post,
+    lint_human_copy,
+    lint_instagram_caption,
+)
 from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from shortvideo.topics import discover_topics
 from shortvideo.visual_continuity import check_visual_continuity
@@ -255,8 +268,8 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_score_hooks",
         "description": (
-            "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 What-If formulas and 5 retention properties "
-            "(Specificity, Address, Stakes, Curiosity, Brevity), plus optional seamless loop_bridge evaluation against closing_line."
+            "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 What-If formulas, 5 retention properties "
+            "(Specificity, Address, Stakes, Curiosity, Brevity), optional seamless loop_bridge, and 3-component Visual+Spoken+Header non-duplication."
         ),
         "inputSchema": {
             "type": "object",
@@ -265,6 +278,8 @@ CORE_TOOLS = [
                 "mode": {"type": "string", "enum": ["shorts", "long"], "description": "Hook length band: 'shorts' (6-22 words) or 'long' (9-24 words)."},
                 "include_formulas": {"type": "boolean", "description": "Include all 21 hook formula definitions in response."},
                 "closing_line": {"type": "string", "description": "Optional final voiceover line to test grammatical seamless-loop handoff back into the top hook."},
+                "header_text": {"type": "string", "description": "Optional Top Header text to verify non-duplication against spoken hook."},
+                "visual_prompt": {"type": "string", "description": "Optional Scene 1 visual prompt to verify 3-component hook complementarity."},
             },
             "required": ["hooks"],
             "additionalProperties": False,
@@ -273,14 +288,20 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_lint_packaging",
         "description": (
-            "Lint a video Title paired with its Top Header or thumbnail text: checks 40-char mobile feed cut, "
-            "60-char desktop truncation, vague hype, concrete figures, and title-vs-header word duplication."
+            "Lint a video Title paired with Top Header, optional Instagram 125-char '...more' caption & 5-hashtag check, "
+            "Facebook 40-80 char punch check, YouTube humanizer check, and 3-component Hook non-duplication."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "Video upload title."},
                 "header_text": {"type": "string", "description": "Optional Top Header 2-line text or thumbnail text to check against title."},
+                "caption_ig": {"type": "string", "description": "Optional Instagram Reels caption to lint against 125-char fold, 5-hashtag cap & search keywords."},
+                "caption_fb": {"type": "string", "description": "Optional Facebook Reels caption to lint against 40-80 char target & 1-2 hashtag cap."},
+                "description_yt": {"type": "string", "description": "Optional YouTube description to run AI-slop humanizer & spam-tag check on."},
+                "target_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional target search phrases expected in IG caption body."},
+                "spoken_hook": {"type": "string", "description": "Optional 0-3s spoken hook line for 3-component header complementarity check."},
+                "visual_prompt": {"type": "string", "description": "Optional Scene 1 visual action prompt."},
             },
             "required": ["title"],
             "additionalProperties": False,
@@ -689,6 +710,48 @@ CORE_TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_lint_social_seo",
+        "description": (
+            "Generate & lint unified YouTube Shorts (with GEO/AI Citation breakdown, chapters & 5 High-CTR Title Variants), "
+            "Instagram Reels (125-char '...more' preview, <=5 specific tags, search terms in body), Facebook Reels (40-80 char punch, <=2 tags), "
+            "and AI-slop humanizer audit from project.json or raw topic/captions."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "config_path": {"type": "string", "description": "Optional path to episode project.json."},
+                "topic": {"type": "string", "description": "Topic text (required if config_path not provided)."},
+                "title": {"type": "string", "description": "Optional base title."},
+                "script_text": {"type": "string", "description": "Optional full narration script."},
+                "caption_ig": {"type": "string", "description": "Optional custom Instagram Reels caption to lint."},
+                "caption_fb": {"type": "string", "description": "Optional custom Facebook Reels caption to lint."},
+                "target_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional search keywords for Instagram body audit."},
+                "out_json": {"type": "string", "description": "Optional output path to save _publish_pack.json."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_analyze_social_metrics",
+        "description": (
+            "Calculate cross-platform Engagement Rate ((likes+comments+shares+saves)/reach), Save Rate, Share Rate & CTR "
+            "across Instagram, YouTube Shorts & Facebook posts and persist winning platform/pillar stats into channel_memory.json."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "posts": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "List of {platform, pillar/category, title, views/reach, impressions, clicks, likes, comments, shares, saves} objects.",
+                },
+                "json_path": {"type": "string", "description": "Optional path to JSON list of post metrics."},
+                "persist_memory": {"type": "boolean", "description": "Persist metrics to ~/.config/shortvideo/channel_memory.json (default true)."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _CORE_NAMES = {t["name"] for t in CORE_TOOLS}
@@ -879,12 +942,20 @@ def handle_tool_call(name: str, args: dict) -> dict:
             mode=args.get("mode", "shorts"),
             include_formulas=bool(args.get("include_formulas", False)),
             closing_line=args.get("closing_line"),
+            header_text=args.get("header_text"),
+            visual_prompt=args.get("visual_prompt"),
         )
 
     if name == "shortvideo_lint_packaging":
         return lint_packaging(
             args["title"],
             header_text=args.get("header_text"),
+            caption_ig=args.get("caption_ig"),
+            caption_fb=args.get("caption_fb"),
+            description_yt=args.get("description_yt"),
+            target_keywords=args.get("target_keywords"),
+            spoken_hook=args.get("spoken_hook"),
+            visual_prompt=args.get("visual_prompt"),
         )
 
     if name == "shortvideo_analyze_retention":
@@ -1082,11 +1153,43 @@ def handle_tool_call(name: str, args: dict) -> dict:
             clean_corner_badge=bool(args.get("clean_corner_badge", True)),
             strict_2d=bool(args.get("strict_2d", True)),
             expected_count=int(args["expected_count"]) if args.get("expected_count") is not None else None,
-            quality=str(args.get("quality", "2k")),
+            quality=args.get("quality", "2k"),
             fps=int(args.get("fps", 60)),
             target_frame_sec=float(args.get("target_frame_sec", 1.65)),
             output_path=args.get("output_path"),
         )
+
+    if name == "shortvideo_lint_social_seo":
+        cfg = {}
+        out_vid = Path("output.mp4")
+        if args.get("config_path"):
+            cp = Path(args["config_path"]).resolve()
+            cfg = json.loads(cp.read_text(encoding="utf-8"))
+            out_vid = Path(cfg.get("output_path") or cp.with_suffix(".mp4"))
+        else:
+            if args.get("topic"):
+                cfg["topic"] = args["topic"]
+            if args.get("title"):
+                cfg["title"] = args["title"]
+            if args.get("script_text"):
+                cfg["phrases"] = [{"start": 0.0, "end": 3.0, "text": ln.strip()} for ln in args["script_text"].splitlines() if ln.strip()]
+        out_json_p = Path(args["out_json"]).resolve() if args.get("out_json") else None
+        pack = build_multiplatform_seo_pack(cfg, out_vid, out_json=out_json_p)
+        if args.get("caption_ig"):
+            pack["custom_ig_lint"] = lint_instagram_caption(args["caption_ig"], target_keywords=args.get("target_keywords") or pack.get("seo_seed_keywords", [])[:3])
+            pack["custom_ig_humanizer"] = lint_human_copy(args["caption_ig"])
+        if args.get("caption_fb"):
+            pack["custom_fb_lint"] = lint_facebook_post(args["caption_fb"])
+        return pack
+
+    if name == "shortvideo_analyze_social_metrics":
+        rows = args.get("posts")
+        if rows is None and args.get("json_path"):
+            loaded = json.loads(Path(args["json_path"]).resolve().read_text(encoding="utf-8"))
+            rows = loaded.get("posts", loaded) if isinstance(loaded, dict) else loaded
+        if not rows:
+            raise ValueError("Provide posts array or json_path.")
+        return calculate_social_metrics(rows, persist_memory=bool(args.get("persist_memory", True)))
 
     if name in _BUNDLED_FLOW_NAMES:
         return call_bundled_flow_tool(name, args)

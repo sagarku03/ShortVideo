@@ -105,37 +105,13 @@ def build_publish_pack(
     cover_path: Path | None = None,
     out_json: Path | None = None,
 ) -> dict:
-    """Build YouTube Shorts + Instagram Reels upload-ready SEO metadata bundle alongside rendered MP4."""
-    title_parts = []
-    for line in cfg.get("title_lines") or []:
-        title_parts.append("".join(str(t.get("text", "")) for t in line if t.get("type", "text") == "text").strip())
-    header_title = " ".join(p for p in title_parts if p).strip()
-    phrases = cfg.get("phrases") or []
-    full_script = " ".join(str(p.get("text", "")).strip() for p in phrases).strip()
-    first_line = str(phrases[0].get("text", "")).strip() if phrases else header_title
+    """Build multi-platform YouTube Shorts, Instagram Reels & Facebook Reels SEO bundle alongside rendered MP4."""
+    from .seo import build_multiplatform_seo_pack
 
-    seo_title = (cfg.get("seo_title") or header_title or first_line)[:60].strip()
-    desc_lines = [
-        first_line,
-        f"Is What If scenario mein dekhiye step-by-step scientific aur real-world domino reactions.",
-        "",
-        f"Channel: {cfg.get('watermark', '@SochWhatIf')} | Speculative Science, History & Geopolitics What-Ifs",
-        "#WhatIf #WhatIfHindi #SochWhatIf #Shorts #ScienceHindi",
-    ]
-    keywords = [w for w in re.findall(r"[a-zA-Z0-9\u0900-\u097f]{4,}", f"{header_title} {first_line}".lower())][:10]
-
-    pack = {
-        "video_path": str(out_video),
-        "srt_path": str(srt_path) if srt_path else None,
-        "cover_path": str(cover_path) if cover_path else None,
-        "recommended_title": seo_title,
-        "title_mobile_chars": len(seo_title),
-        "description": "\n".join(desc_lines),
-        "pinned_debate_comment": f"Aapke hisaab se pehle 60 second mein sabse pehle kya badlega? Neeche comment mein likho!",
-        "hashtags": ["#WhatIf", "#SochWhatIf", "#Shorts", "#ScienceFacts", "#ReelsIndia"],
-        "tags": list(dict.fromkeys(["what if hindi", "soch what if", "what if scenario", *keywords]))[:14],
-    }
-    if out_json is not None:
-        out_json.parent.mkdir(parents=True, exist_ok=True)
-        out_json.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return pack
+    return build_multiplatform_seo_pack(
+        cfg,
+        out_video,
+        srt_path=srt_path,
+        cover_path=cover_path,
+        out_json=out_json,
+    )

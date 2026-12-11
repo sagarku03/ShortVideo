@@ -17,13 +17,14 @@ from .comments import mine_comments
 from .diversity import audit_channel_compliance
 from .factcheck import audit_script_loop
 from .flow_bridge import generate_scenes_gemini_api, inspect_bundled_flow_extension, load_plan_dict, prepare_flow_job, sync_flow_media
-from .growth import HOOK_FORMULAS, analyze_retention, lint_packaging, rank_outliers, score_hooks, score_script
+from .growth import HOOK_FORMULAS, analyze_retention, calculate_social_metrics, lint_packaging, rank_outliers, score_hooks, score_script
 from .ledger import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
 from .monetization import check_ad_suitability
 from .orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
 from .renderer import build_video, validate_project
 from .research import deep_research_topic
 from .scroll_stop import check_scroll_stop
+from .seo import build_multiplatform_seo_pack, lint_facebook_post, lint_human_copy, lint_instagram_caption
 from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
 from .topics import discover_topics
 from .visual_continuity import check_visual_continuity
@@ -120,6 +121,8 @@ def main():
     p_hooks.add_argument("--file", default=None, help="Text file with one hook per line")
     p_hooks.add_argument("--mode", choices=["shorts", "long"], default="shorts")
     p_hooks.add_argument("--closing", default=None, help="Optional final line to verify seamless loop handoff back into hook")
+    p_hooks.add_argument("--header", default=None, help="Optional Top Header text to verify 3-component non-duplication")
+    p_hooks.add_argument("--visual-prompt", default=None, help="Optional Scene 1 visual prompt")
     p_hooks.add_argument("--list-formulas", action="store_true")
 
     p_script = sub.add_parser("score-script", help="Audit full narration script for tight high-retention Shorts (28-55s sweet spot / flex 25-66s, 7-yr-old simple Hindi, re-hooks, infinite loop)")
@@ -156,9 +159,21 @@ def main():
     p_rs.add_argument("--geo", default="IN")
     p_rs.add_argument("--out", default=None, help="Optional JSON dossier output path")
 
-    p_pkg = sub.add_parser("package", help="Lint video Title + Top Header/thumbnail pairing")
+    p_pkg = sub.add_parser("package", help="Lint video Title + Top Header + IG/FB captions")
     p_pkg.add_argument("--title", required=True)
     p_pkg.add_argument("--header", default=None)
+    p_pkg.add_argument("--caption-ig", default=None)
+    p_pkg.add_argument("--caption-fb", default=None)
+
+    p_seo = sub.add_parser("seo-pack", help="Generate & lint multi-platform YouTube Shorts + IG Reels + FB Reels SEO bundle")
+    p_seo.add_argument("--config", default=None, help="Optional episode project.json")
+    p_seo.add_argument("--topic", default=None)
+    p_seo.add_argument("--title", default=None)
+    p_seo.add_argument("--out", default=None)
+
+    p_smm = sub.add_parser("social-metrics", help="Analyze IG/YT/FB engagement rate, save/share rates & CTR from JSON")
+    p_smm.add_argument("--json", required=True, help="JSON file containing list of post metrics")
+    p_smm.add_argument("--no-memory", action="store_true")
 
     p_ret = sub.add_parser("retention", help="Analyze YouTube Studio retention CSV export for Hook Leak, Cliffs & Slide")
     p_ret.add_argument("--csv", required=True)
@@ -435,7 +450,7 @@ def main():
         if args.list_formulas and not lines:
             print(json.dumps({"count": len(HOOK_FORMULAS), "formulas": HOOK_FORMULAS}, indent=2, ensure_ascii=False))
         else:
-            print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas, closing_line=args.closing), indent=2, ensure_ascii=False))
+            print(json.dumps(score_hooks(lines, mode=args.mode, include_formulas=args.list_formulas, closing_line=args.closing, header_text=args.header, visual_prompt=args.visual_prompt), indent=2, ensure_ascii=False))
     elif args.cmd == "score-script":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(score_script(raw_script, wpm=args.wpm, closing_line=args.closing, mode=args.mode), indent=2, ensure_ascii=False))
@@ -476,7 +491,20 @@ def main():
         res.pop("_evidence_texts", None)
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "package":
-        print(json.dumps(lint_packaging(args.title, args.header), indent=2, ensure_ascii=False))
+        print(json.dumps(lint_packaging(args.title, args.header, caption_ig=args.caption_ig, caption_fb=args.caption_fb), indent=2, ensure_ascii=False))
+    elif args.cmd == "seo-pack":
+        cfg = json.loads(Path(args.config).resolve().read_text(encoding="utf-8")) if args.config else {}
+        if args.topic:
+            cfg["topic"] = args.topic
+        if args.title:
+            cfg["title"] = args.title
+        out_vid = Path(cfg.get("output_path") or "output.mp4")
+        res = build_multiplatform_seo_pack(cfg, out_vid, out_json=Path(args.out).resolve() if args.out else None)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "social-metrics":
+        loaded = json.loads(Path(args.json).resolve().read_text(encoding="utf-8"))
+        rows = loaded.get("posts", loaded) if isinstance(loaded, dict) else loaded
+        print(json.dumps(calculate_social_metrics(rows, persist_memory=not args.no_memory), indent=2, ensure_ascii=False))
     elif args.cmd == "retention":
         res = analyze_retention(
             Path(args.csv).resolve(),

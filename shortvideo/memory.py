@@ -6,6 +6,76 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_MEMORY_PATH = Path.home() / ".config" / "shortvideo" / "channel_memory.json"
+DEFAULT_SWIPE_PATH = Path.home() / ".config" / "shortvideo" / "swipe_bank.json"
+
+
+def load_outlier_swipe_bank(swipe_path: Path | None = None) -> dict:
+    """Load persisted high-multiple competitor outlier swipe file."""
+    p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {"updated_at": None, "count": 0, "items": []}
+
+
+def save_outlier_swipe_bank(
+    outlier_report: dict,
+    min_multiple: float = 2.5,
+    swipe_path: Path | None = None,
+) -> dict:
+    """Persist outlier hooks beating their own channel baseline (>= min_multiple) to swipe_bank.json."""
+    bank = load_outlier_swipe_bank(swipe_path)
+    existing = {str(x.get("title", "")).strip().lower(): x for x in bank.get("items", []) if isinstance(x, dict)}
+    for row in outlier_report.get("outliers") or []:
+        mult = float(row.get("multiple") or 0.0)
+        title = str(row.get("title") or "").strip()
+        if not title or mult < min_multiple:
+            continue
+        existing[title.lower()] = {
+            "channel": str(row.get("channel") or "?"),
+            "title": title,
+            "views": int(row.get("views") or 0),
+            "channel_median": int(row.get("channel_median") or 0),
+            "multiple": mult,
+            "formula": str(row.get("formula") or "Unclassified"),
+            "url": str(row.get("url") or ""),
+            "saved_at": datetime.now(timezone.utc).isoformat(),
+        }
+    items = sorted(existing.values(), key=lambda x: (-float(x.get("multiple", 0.0)), -int(x.get("views", 0))))[:100]
+    bank = {"updated_at": datetime.now(timezone.utc).isoformat(), "count": len(items), "items": items}
+    p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(bank, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return bank
+
+
+def record_post_metrics(metrics_report: dict, memory_path: Path | None = None) -> dict:
+    """Persist cross-platform IG/YT/FB engagement rates & content-pillar performance into channel_memory.json."""
+    mem = load_channel_memory(memory_path)
+    plat_stats = mem.setdefault("platform_metrics", {})
+    for plat, vals in (metrics_report.get("by_platform") or {}).items():
+        if not isinstance(vals, dict):
+            continue
+        plat_stats[plat] = {
+            "posts": int(vals.get("posts", 0)),
+            "avg_engagement_rate_pct": float(vals.get("engagement_rate_pct", 0.0)),
+            "avg_save_rate_pct": float(vals.get("save_rate_pct", 0.0)),
+            "avg_share_rate_pct": float(vals.get("share_rate_pct", 0.0)),
+            "avg_ctr_pct": float(vals.get("ctr_pct", 0.0)),
+        }
+    pillar_stats = mem.setdefault("pillar_performance", {})
+    for pillar, vals in (metrics_report.get("by_pillar") or {}).items():
+        if isinstance(vals, dict) and pillar:
+            pillar_stats[pillar] = {
+                "posts": int(vals.get("posts", 0)),
+                "avg_engagement_rate_pct": float(vals.get("engagement_rate_pct", 0.0)),
+            }
+    _save_channel_memory(mem, memory_path)
+    return mem
 
 
 def load_channel_memory(memory_path: Path | None = None) -> dict:

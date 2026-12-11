@@ -78,6 +78,8 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "shortvideo_mine_comments", "arguments": {"comments_path": str(comments_json), "top_n": 5}}},
         {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "shortvideo_list_published", "arguments": {"status": "all"}}},
         {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "shortvideo_check_duplicate", "arguments": {"topic": "Agar insan 500 saal tak jinda rahe"}}},
+        {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "shortvideo_lint_social_seo", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 25, "method": "tools/call", "params": {"name": "shortvideo_analyze_social_metrics", "arguments": {"persist_memory": False, "posts": [{"platform": "instagram", "pillar": "technology", "views": 1000, "likes": 50, "comments": 10, "shares": 20, "saves": 20}]}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -89,9 +91,9 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 23, f"Expected 23 MCP responses, got {len(lines)}"
+    assert len(lines) == 25, f"Expected 25 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 124, f"Expected 124 unified tools (30 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
+    assert len(tool_names) == 126, f"Expected 126 unified tools (32 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic",
@@ -296,6 +298,14 @@ def test_mcp_stdio(
     assert not lines[22]["result"]["isError"], lines[22]
     cd_mcp = json.loads(lines[22]["result"]["content"][0]["text"])
     assert cd_mcp["is_duplicate"] is True and cd_mcp["matched_video"]["canonical_key"] == "humans_500_year_lifespan", cd_mcp
+
+    assert not lines[23]["result"]["isError"], lines[23]
+    seo_mcp = json.loads(lines[23]["result"]["content"][0]["text"])
+    assert "instagram_reels" in seo_mcp and "facebook_reels" in seo_mcp and len(seo_mcp["title_variants"]) == 5, seo_mcp
+
+    assert not lines[24]["result"]["isError"], lines[24]
+    sm_mcp = json.loads(lines[24]["result"]["content"][0]["text"])
+    assert sm_mcp["by_platform"]["instagram"]["engagement_rate_pct"] == 10.0, sm_mcp
 
     # Verify Yellow-Icon warning branch + AUDIENCE_DEMAND comment integration into discover_topics
     from shortvideo.monetization import check_ad_suitability
@@ -504,7 +514,7 @@ def test_mcp_stdio(
     td_res = discover_topics(
         mode="trending",
         include_live_trends=False,
-        seed_trends=[{"source": "google_trends_IN", "query": "Solar Flare Geomagnetic Storm", "traffic_num": 100000}],
+        seed_trends=[{"source": "google_trends_IN", "query": "Asteroid Apophis Flyby", "traffic_num": 100000}],
     )
     assert td_res["selected_topic"]["lane"] == "TREND_HYBRID" and td_res["selected_topic"]["viral_score"] >= 75
     scored_bad_topic = score_topic_candidate({"topic": "Morning dopamine psychology lecture for mindset"})
@@ -1255,7 +1265,74 @@ def main():
         assert cart_payload.get("normalization") == "en-IN", cart_payload
         assert cart_payload["generation_config"]["speed"] >= 1.08, cart_payload
         assert "acompressor=" in build_voice_fx_filter("clarity") and "acompressor=" in build_voice_fx_filter("warm_story")
-        print("[PASS] All 15-repo security, research, QA, hashing, clause-split, ducking, Shorts voiceover & FFmpeg verify checks passed")
+
+        # Verify Multi-Platform SEO (YT Shorts GEO + IG 125-char + FB punch + 5 Title Variants + Humanizer + 3-Component Hook + Social Metrics + YT OSS)
+        from shortvideo.growth import calculate_social_metrics, check_three_component_hook
+        from shortvideo.memory import load_outlier_swipe_bank, save_outlier_swipe_bank
+        from shortvideo.seo import (
+            build_multiplatform_seo_pack,
+            expand_seo_seed_keywords,
+            generate_title_variants,
+            lint_facebook_post,
+            lint_human_copy,
+            lint_instagram_caption,
+        )
+        from shortvideo.youtube_oss import extract_youtube_video_id, vtt_to_clean_text, ytdlp_base_args
+
+        seeds = expand_seo_seed_keywords("Agar Duniya Mein 7 Din Bijli Band Ho Jaye?", "7 Din Bina Bijli?")
+        assert len(seeds) >= 5 and any("bijli" in s for s in seeds), seeds
+
+        hum = lint_human_copy("Let's delve into\u200b this! #viral #fyp #WhatIfHindi")
+        assert not hum["passed"] and hum["invisible_chars"] == 1 and "delve into" in hum["slop_hits"] and "#viral" in hum["filler_hashtags"], hum
+        assert "\u200b" not in hum["humanized_text"], hum
+
+        ig_bad = lint_instagram_caption("Hello guys #viral #fyp #reels #a #b #c", target_keywords=["bina bijli"])
+        assert len(ig_bad["issues"]) >= 3 and ig_bad["score"] < 70, ig_bad
+        ig_good = lint_instagram_caption(
+            "7 din bijli band ho toh pehle kya rukega? Dekho is video mein bina bijli duniya ka haal.\n\n#WhatIfHindi #SochWhatIf #ScienceHindi",
+            target_keywords=["bina bijli"],
+        )
+        assert ig_good["score"] >= 90 and not ig_good["issues"], ig_good
+
+        fb_good = lint_facebook_post("Agar 7 din bijli band ho jaye toh? Aapka pehla step? #WhatIfHindi #SochWhatIf")
+        assert fb_good["score"] >= 95 and not fb_good["issues"], fb_good
+
+        variants = generate_title_variants("Agar Duniya Mein 7 Din Bijli Band Ho Jaye?", "7 Din Bina Bijli?", header_text="Agar Duniya 7 Din Bina Bijli?")
+        assert len(variants) == 5 and len({v["angle"] for v in variants}) == 5, variants
+
+        seo_pack = build_multiplatform_seo_pack(
+            json.loads((auto_ep / "project.json").read_text(encoding="utf-8")),
+            ex_mp4,
+        )
+        assert "youtube_shorts" in seo_pack and "instagram_reels" in seo_pack and "facebook_reels" in seo_pack, seo_pack
+        assert len(seo_pack["title_variants"]) == 5 and seo_pack["youtube_shorts"]["ai_citation_score"] >= 70, seo_pack
+
+        hc_dup = check_three_component_hook("Agar 7 din bijli band ho jaye", header_text="Agar 7 din bijli band ho jaye")
+        assert not hc_dup["complementary"] and hc_dup["header_vs_spoken_overlap"] >= 0.72, hc_dup
+
+        sm = calculate_social_metrics(
+            [
+                {"platform": "instagram", "pillar": "technology", "title": "7 Din Bijli", "views": 10000, "likes": 700, "comments": 80, "shares": 120, "saves": 100},
+                {"platform": "youtube", "pillar": "technology", "title": "7 Din Bijli", "views": 20000, "impressions": 40000, "clicks": 3200, "likes": 900, "comments": 60, "shares": 40},
+            ],
+            persist_memory=False,
+        )
+        assert sm["by_platform"]["instagram"]["engagement_rate_pct"] == 10.0 and sm["by_platform"]["youtube"]["ctr_pct"] == 8.0, sm
+
+        sw_tmp = tmp / "swipe_bank.json"
+        save_outlier_swipe_bank({"outliers": [{"channel": "Test", "title": "What if Gravity Stopped 5s?", "views": 500000, "channel_median": 50000, "multiple": 10.0, "formula": "The Countdown Scenario"}]}, swipe_path=sw_tmp)
+        assert load_outlier_swipe_bank(sw_tmp)["count"] == 1
+
+        assert extract_youtube_video_id("https://youtube.com/shorts/dQw4w9WgXcQ?feature=share") == "dQw4w9WgXcQ"
+        assert "--no-warnings" in ytdlp_base_args()
+        vtt_txt = vtt_to_clean_text("WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n<c>Hello</c> world\n\n00:00:01.500 --> 00:00:03.000\nHello world\n")
+        assert vtt_txt == "Hello world", vtt_txt
+
+        from mcp_server.server import CORE_TOOLS
+        core_names = {t["name"] for t in CORE_TOOLS}
+        assert {"shortvideo_lint_social_seo", "shortvideo_analyze_social_metrics"} <= core_names, core_names
+
+        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Shorts voiceover & FFmpeg verify checks passed")
 
 
 if __name__ == "__main__":

@@ -444,11 +444,44 @@ def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
     }
 
 
+def check_three_component_hook(
+    spoken_hook: str,
+    header_text: str | None = None,
+    visual_prompt: str | None = None,
+) -> dict:
+    """Enforce non-duplication across 0-3s Visual Action, Spoken Line, and Header Overlay."""
+    sp_toks = {w for w in _extract_tokens(spoken_hook or "") if w not in STOP_WORDS}
+    hd_toks = {w for w in _extract_tokens(header_text or "") if w not in STOP_WORDS}
+    vis_toks = {w for w in _extract_tokens(visual_prompt or "") if w not in STOP_WORDS}
+
+    issues: list[str] = []
+    header_overlap = round(len(sp_toks & hd_toks) / max(1, min(len(sp_toks), len(hd_toks))), 2) if (sp_toks and hd_toks) else 0.0
+    visual_overlap = round(len(sp_toks & vis_toks) / max(1, min(len(sp_toks), len(vis_toks))), 2) if (sp_toks and vis_toks) else 0.0
+
+    if header_overlap >= 0.72:
+        issues.append(
+            f"Header duplicates {int(header_overlap * 100)}% of spoken hook words; pair complementary stakes/frames instead."
+        )
+    if visual_prompt and len(visual_prompt.strip().split()) < 6:
+        issues.append("Visual hook action is too brief (<6 words); describe concrete 0-3s comic action.")
+
+    score = max(0, min(100, round(100 - max(0.0, header_overlap - 0.45) * 85 - len(issues) * 10)))
+    return {
+        "score": score,
+        "complementary": not issues,
+        "header_vs_spoken_overlap": header_overlap,
+        "visual_vs_spoken_overlap": visual_overlap,
+        "issues": issues,
+    }
+
+
 def score_hooks(
     hooks: list[str],
     mode: str = "shorts",
     include_formulas: bool = False,
     closing_line: str | None = None,
+    header_text: str | None = None,
+    visual_prompt: str | None = None,
 ) -> dict:
     """Rank multiple hook options and return weakest-link diagnostics plus optional 21-formula catalog."""
     cleaned = [h.strip() for h in hooks if h and h.strip()]
@@ -462,12 +495,27 @@ def score_hooks(
     }
     if closing_line and results:
         out["loop_bridge"] = check_loop_bridge(results[0]["hook"], closing_line)
+    if results and (header_text or visual_prompt):
+        out["three_component_matrix"] = check_three_component_hook(
+            results[0]["hook"],
+            header_text=header_text,
+            visual_prompt=visual_prompt,
+        )
     if include_formulas:
         out["formulas"] = [{"id": f["id"], "name": f["name"], "shape": f["shape"], "example": f["example"]} for f in HOOK_FORMULAS]
     return out
 
 
-def lint_packaging(title: str, header_text: str | None = None) -> dict:
+def lint_packaging(
+    title: str,
+    header_text: str | None = None,
+    caption_ig: str | None = None,
+    caption_fb: str | None = None,
+    description_yt: str | None = None,
+    target_keywords: list[str] | None = None,
+    spoken_hook: str | None = None,
+    visual_prompt: str | None = None,
+) -> dict:
     """Lint video title and Top Header / thumbnail text as one click unit (mobile + desktop truncation)."""
     t = title.strip()
     n = len(t)
@@ -528,7 +576,7 @@ def lint_packaging(title: str, header_text: str | None = None) -> dict:
             issues.append({"code": "header-length", "message": f"{len(h_words)} words in header — keep under 8 words for instant 0.5s glance readability"})
 
     score = max(0, min(100, 100 - 14 * len(issues) + 4 * len(good)))
-    return {
+    out = {
         "title": t,
         "header_text": header_text.strip() if header_text else None,
         "chars": n,
@@ -537,6 +585,24 @@ def lint_packaging(title: str, header_text: str | None = None) -> dict:
         "issues": issues,
         "good": good,
     }
+    if caption_ig is not None or caption_fb is not None or description_yt is not None:
+        from .seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
+
+        plat_lints = {}
+        if caption_ig is not None:
+            plat_lints["instagram_reels"] = lint_instagram_caption(caption_ig, target_keywords=target_keywords)
+        if caption_fb is not None:
+            plat_lints["facebook_reels"] = lint_facebook_post(caption_fb)
+        if description_yt is not None:
+            plat_lints["youtube_humanizer"] = lint_human_copy(description_yt)
+        out["platform_lints"] = plat_lints
+    if spoken_hook and (header_text or visual_prompt):
+        out["three_component_hook"] = check_three_component_hook(
+            spoken_hook,
+            header_text=header_text,
+            visual_prompt=visual_prompt,
+        )
+    return out
 
 
 def _parse_ts(ts: str) -> float:
@@ -708,8 +774,10 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
         "skipped_thin_channels": skipped_thin,
     }
     try:
-        from .memory import record_outlier_learning
+        from .memory import record_outlier_learning, save_outlier_swipe_bank
         record_outlier_learning(out_report)
+        bank = save_outlier_swipe_bank(out_report, min_multiple=max(2.0, float(min_multiple)))
+        out_report["swipe_bank_count"] = bank.get("count", 0)
     except Exception:
         pass
     return out_report
@@ -922,3 +990,98 @@ def score_script(
         "swipe_risk_zones": swipe_risks,
         "fixes": list(dict.fromkeys(fixes)),
     }
+
+
+def calculate_social_metrics(posts: list[dict], persist_memory: bool = True) -> dict:
+    """Compute engagement rate, save/share rates, and CTR across IG/YT/FB posts and update memory."""
+    if not posts:
+        raise ValueError("Provide at least 1 post metrics entry.")
+
+    def _safe_div(num: float, den: float) -> float:
+        return round((num / den) * 100.0, 2) if den > 0 else 0.0
+
+    by_plat: dict[str, dict] = {}
+    by_pillar: dict[str, dict] = {}
+    enriched_posts: list[dict] = []
+
+    for row in posts:
+        plat = str(row.get("platform") or "unknown").lower().strip()
+        pillar = str(row.get("pillar") or row.get("category") or "").lower().strip()
+        views = max(0, int(row.get("views", row.get("reach", 0)) or 0))
+        impressions = max(0, int(row.get("impressions", views) or 0))
+        clicks = max(0, int(row.get("clicks", 0) or 0))
+        likes = max(0, int(row.get("likes", 0) or 0))
+        comments = max(0, int(row.get("comments", 0) or 0))
+        shares = max(0, int(row.get("shares", 0) or 0))
+        saves = max(0, int(row.get("saves", 0) or 0))
+        eng = likes + comments + shares + saves
+
+        er = _safe_div(eng, views)
+        save_r = _safe_div(saves, views)
+        share_r = _safe_div(shares, views)
+        ctr = _safe_div(clicks, impressions)
+
+        enriched_posts.append({
+            "title": str(row.get("title") or ""),
+            "platform": plat,
+            "pillar": pillar or None,
+            "reach_or_views": views,
+            "engagements": eng,
+            "engagement_rate_pct": er,
+            "save_rate_pct": save_r,
+            "share_rate_pct": share_r,
+            "ctr_pct": ctr,
+        })
+
+        pb = by_plat.setdefault(plat, {"posts": 0, "reach": 0, "eng": 0, "saves": 0, "shares": 0, "clicks": 0, "impr": 0})
+        pb["posts"] += 1
+        pb["reach"] += views
+        pb["eng"] += eng
+        pb["saves"] += saves
+        pb["shares"] += shares
+        pb["clicks"] += clicks
+        pb["impr"] += impressions
+
+        if pillar:
+            plb = by_pillar.setdefault(pillar, {"posts": 0, "reach": 0, "eng": 0})
+            plb["posts"] += 1
+            plb["reach"] += views
+            plb["eng"] += eng
+
+    plat_summary = {
+        k: {
+            "posts": v["posts"],
+            "total_reach": v["reach"],
+            "total_engagements": v["eng"],
+            "engagement_rate_pct": _safe_div(v["eng"], v["reach"]),
+            "save_rate_pct": _safe_div(v["saves"], v["reach"]),
+            "share_rate_pct": _safe_div(v["shares"], v["reach"]),
+            "ctr_pct": _safe_div(v["clicks"], v["impr"]),
+        }
+        for k, v in by_plat.items()
+    }
+    pillar_summary = {
+        k: {
+            "posts": v["posts"],
+            "total_reach": v["reach"],
+            "engagement_rate_pct": _safe_div(v["eng"], v["reach"]),
+        }
+        for k, v in by_pillar.items()
+    }
+
+    tot_reach = sum(v["reach"] for v in by_plat.values())
+    tot_eng = sum(v["eng"] for v in by_plat.values())
+    report = {
+        "post_count": len(enriched_posts),
+        "overall_engagement_rate_pct": _safe_div(tot_eng, tot_reach),
+        "by_platform": plat_summary,
+        "by_pillar": pillar_summary,
+        "posts": enriched_posts,
+    }
+    if persist_memory:
+        try:
+            from .memory import record_post_metrics
+            record_post_metrics(report)
+        except Exception:
+            pass
+    return report

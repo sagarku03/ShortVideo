@@ -1358,31 +1358,54 @@ def discover_topics(
             if converted:
                 candidates.append(converted)
 
-    if want_outliers and outliers_path and Path(outliers_path).exists():
-        try:
-            out_res = rank_outliers(Path(outliers_path), min_multiple=1.5)
-            live_signals["outliers"] = out_res.get("outliers", [])[:5]
-            for row in out_res.get("outliers", [])[:5]:
-                t_raw = str(row.get("title", "")).strip()
-                if t_raw and _is_safe_whatif_entity(t_raw):
-                    candidates.append({
-                        "topic": f"Naya Angle on Outlier ({row.get('multiple')}x): {t_raw}",
-                        "category": "history" if re.search(r"\b1[6-9]\d{2}\b", t_raw) else "science_space",
-                        "lane": "OUTLIER",
-                        "title": t_raw[:40],
-                        "line1": "Viral Outlier",
-                        "line2": f"{row.get('multiple')}x Demand ⚡",
-                        "hooks": [t_raw],
-                        "worlds": [
-                            f"World 1: Fresh Counterfactual Take On '{t_raw[:40]}' (clean comic daylight)",
-                            "World 2: Second-Order Fallout Scale Contrast (dramatic dusk blue)",
-                        ],
-                        "source_signal": f"outlier_{row.get('channel', 'niche')}",
-                        "tam_score": 88,
-                        "novelty_angle": f"Outlier replication ({row.get('multiple')}x median) with fresh independent script & visuals.",
-                    })
-        except Exception:
-            pass
+    if want_outliers:
+        outlier_rows = []
+        if outliers_path and Path(outliers_path).exists():
+            try:
+                out_res = rank_outliers(Path(outliers_path), min_multiple=1.5)
+                outlier_rows.extend(out_res.get("outliers", [])[:5])
+            except Exception:
+                pass
+        elif include_live_trends:
+            try:
+                from .memory import load_outlier_swipe_bank
+                from .youtube_oss import search_youtube_ytdlp
+
+                yt_hits = search_youtube_ytdlp("kya ho agar what if hindi", limit=10, shorts_only=True, timeout=18.0)
+                if yt_hits:
+                    for h in yt_hits[:5]:
+                        if h.get("views", 0) >= 50000:
+                            outlier_rows.append({
+                                "title": h["title"],
+                                "channel": h["channel"],
+                                "multiple": round(max(1.5, h.get("velocity_per_day", 0.0) / 5000.0), 1),
+                            })
+                bank = load_outlier_swipe_bank()
+                for b in (bank.get("items") or [])[:3]:
+                    outlier_rows.append(b)
+            except Exception:
+                pass
+
+        live_signals["outliers"] = outlier_rows[:5]
+        for row in outlier_rows[:5]:
+            t_raw = str(row.get("title", "")).strip()
+            if t_raw and _is_safe_whatif_entity(t_raw):
+                candidates.append({
+                    "topic": f"Naya Angle on Outlier ({row.get('multiple', 2.0)}x): {t_raw}",
+                    "category": "history" if re.search(r"\b1[6-9]\d{2}\b", t_raw) else "science_space",
+                    "lane": "OUTLIER",
+                    "title": t_raw[:40],
+                    "line1": "Viral Outlier",
+                    "line2": f"{row.get('multiple', 2.0)}x Demand ⚡",
+                    "hooks": [t_raw],
+                    "worlds": [
+                        f"World 1: Fresh Counterfactual Take On '{t_raw[:40]}' (clean comic daylight)",
+                        "World 2: Second-Order Fallout Scale Contrast (dramatic dusk blue)",
+                    ],
+                    "source_signal": f"outlier_{row.get('channel', 'niche')}",
+                    "tam_score": 88,
+                    "novelty_angle": f"Outlier replication ({row.get('multiple', 2.0)}x median) with fresh independent script & visuals.",
+                })
 
     if want_comments and comments_path and Path(comments_path).exists():
         try:

@@ -38,10 +38,12 @@ def fetch_youtube_comments(
     max_results: int = 50,
     timeout: float = 8.0,
 ) -> list[dict]:
-    """Fetch top-level comments for a YouTube video via YouTube Data API v3 commentThreads."""
+    """Fetch top-level comments via YouTube Data API v3, falling back cleanly to zero-key yt-dlp."""
     key = api_key or os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not key:
-        raise ValueError("Missing YouTube Data API key (pass api_key or set YOUTUBE_API_KEY).")
+        from .youtube_oss import fetch_youtube_comments_ytdlp
+
+        return fetch_youtube_comments_ytdlp(video_id, max_comments=max_results, timeout=max(30.0, timeout))
 
     qs = urllib.parse.urlencode({
         "part": "snippet",
@@ -53,8 +55,13 @@ def fetch_youtube_comments(
     })
     url = f"https://www.googleapis.com/youtube/v3/commentThreads?{qs}"
     req = urllib.request.Request(url, headers={"User-Agent": "ShortVideoMCP/1.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        from .youtube_oss import fetch_youtube_comments_ytdlp
+
+        return fetch_youtube_comments_ytdlp(video_id, max_comments=max_results, timeout=max(30.0, timeout))
 
     rows = []
     for item in data.get("items", []):

@@ -132,6 +132,14 @@ function engineEnqueue(req) {
       try {
         const sub = await client.exclusive(async () => {
           if (job.abort.signal.aborted) return null;
+          if (!req.video) {
+            const eff = resolveEffectiveImageModel(req.model);
+            if (eff !== req.model) {
+              req = { ...req, model: eff };
+              job.request = req;
+              job.model = eff;
+            }
+          }
           job.status = 'running';
           return req.action ? client.submitEdit(job) : client.submit(job);
         });
