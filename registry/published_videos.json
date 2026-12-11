@@ -1,8 +1,34 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-11T12:44:31+00:00",
+  "updated_at": "2026-12-11T15:40:50+00:00",
   "videos": [
+    {
+      "canonical_key": "subah_gold_100_money_kilo_jaye",
+      "topic": "Agar Kal Subah Sona (Gold) 100 Rupaye Kilo Ho Jaye Toh Kya Hoga?",
+      "title": "Agar Gold Rs 100 Kilo Ho Jaye? 🪙",
+      "status": "published",
+      "platforms": [
+        "instagram"
+      ],
+      "concept_tags": [
+        "100",
+        "gold",
+        "jaye",
+        "kilo",
+        "money",
+        "subah",
+        "rs"
+      ],
+      "aliases": [
+        "Agar Gold ₹100 Kilo Ho Jaye? 🪙",
+        "Agar Kal Subah Sona (Gold) 100 Rupaye Kilo Ho Jaye Toh Kya Hoga?",
+        "Agar Gold Rs 100 Kilo Ho Jaye? 🪙"
+      ],
+      "published_at": "2026-12-11T15:40:50+00:00",
+      "notes": "Instagram 2600 views in 1st hour (2026-12-11)",
+      "rendered_at": "2026-12-11T13:06:12+00:00"
+    },
     {
       "canonical_key": "mega_sun_storm_earth_takra_jaye",
       "topic": "Agar Aaj Ek Mega Solar Storm Earth Se Takra Jaye Toh Kya Hoga?",
@@ -28,6 +54,34 @@
       ],
       "published_at": "2026-12-11T12:44:31+00:00",
       "rendered_at": "2026-12-10T12:36:13+00:00"
+    },
+    {
+      "canonical_key": "earth_7_day_electricity_battery_zero",
+      "topic": "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?",
+      "title": "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "7",
+        "battery",
+        "day",
+        "disappear",
+        "earth",
+        "electricity",
+        "jaye",
+        "rahe",
+        "zero"
+      ],
+      "aliases": [
+        "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
+        "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?"
+      ],
+      "published_at": "2026-12-11T12:44:31+00:00",
+      "rendered_at": "2026-12-11T03:29:23+00:00"
     },
     {
       "canonical_key": "india_upi_7_days_crash",
@@ -103,34 +157,6 @@
       ],
       "published_at": "2026-12-11T12:44:29+00:00",
       "rendered_at": "2026-12-09T07:37:00+00:00"
-    },
-    {
-      "canonical_key": "earth_7_day_electricity_battery_zero",
-      "topic": "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?",
-      "title": "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
-      "status": "published",
-      "platforms": [
-        "instagram",
-        "youtube",
-        "facebook"
-      ],
-      "concept_tags": [
-        "7",
-        "battery",
-        "day",
-        "disappear",
-        "earth",
-        "electricity",
-        "jaye",
-        "rahe",
-        "zero"
-      ],
-      "aliases": [
-        "Agar Duniya 7 Din Bina Bijli Rahe? 🔋",
-        "Agar Duniya Mein 7 Din Bijli Aur Battery Zero Ho Jaye Toh Kya Hoga?"
-      ],
-      "published_at": "2026-12-11T12:44:31+00:00",
-      "rendered_at": "2026-12-11T03:29:23+00:00"
     },
     {
       "canonical_key": "oxygen_5_second_disappear",
