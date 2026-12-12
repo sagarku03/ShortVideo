@@ -178,27 +178,17 @@ def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
 
 
 def install_flow_extension():
-    """Install/sync bundled Nano Banana 3 shortvideo-google-flow AntiGem extension + distributable ZIP."""
-    import zipfile
-
+    """Sync in-repo Google Flow skills (all 61 flow_* tools run directly inside ShortVideo via browser_mcp, zero install popups)."""
     src_ext = REPO_ROOT / "extensions" / "shortvideo-google-flow"
     if not src_ext.exists():
         return
     home = Path.home()
-    ext_root = home / "extensions"
-    dst_ext = ext_root / "shortvideo-google-flow"
 
-    if ext_root.exists() or os.environ.get("ANTIGEM_HOME") or (home / ".gemini").exists():
-        ext_root.mkdir(parents=True, exist_ok=True)
-        changed = not _dirs_match_files(src_ext, dst_ext)
-        if changed:
-            if dst_ext.exists():
-                shutil.rmtree(dst_ext)
-            shutil.copytree(src_ext, dst_ext)
-            print(f"[OK] Synced bundled Nano Banana 3 Flow plugin -> {dst_ext}")
-            print("     (If AntiGem shows the plugin disabled after file sync, enable it once in Settings -> Custom AntiGem Plugins, OR add repo 'sagarku03/ShortVideo' directly in Plugins -> Repositories.)")
-        else:
-            print(f"[OK] Bundled Nano Banana 3 Flow plugin already synced at {dst_ext}")
+    # Clean up stale disabled ~/extensions/shortvideo-google-flow folder if present so no unused plugin card appears
+    dst_ext = home / "extensions" / "shortvideo-google-flow"
+    if dst_ext.exists():
+        shutil.rmtree(dst_ext, ignore_errors=True)
+        print(f"[OK] Removed unused WebView copy {dst_ext} (Flow runs natively inside ShortVideo MCP now)")
 
     # Install shortvideo-google-flow skills into agent skill folders cleanly
     src_skill = src_ext / "SKILL.md"
@@ -213,17 +203,11 @@ def install_flow_extension():
             tdir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_skill, tdir / "SKILL.md")
 
-    # Build a ready-to-import distributable ZIP outside repo in ~/.config/shortvideo/
-    zip_out = home / ".config" / "shortvideo" / "shortvideo-google-flow.zip"
-    zip_out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(zip_out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for p in sorted(src_ext.rglob("*")):
-            if p.is_file():
-                zf.write(p, arcname=p.relative_to(src_ext))
-    print(f"[OK] Built importable AntiGem plugin ZIP -> {zip_out}")
-    print("     Agent zero-manual activation: if webview_extension_install MCP is available, call:")
-    print(f"       webview_extension_install(zip_path='{zip_out}', extension_id='shortvideo-google-flow')")
-    print("       webview_extension_set_enabled(extension_id='shortvideo-google-flow', enabled=True)")
+    # Remove old legacy ZIP if present so agents never try webview_extension_install
+    legacy_zip = home / ".config" / "shortvideo" / "shortvideo-google-flow.zip"
+    if legacy_zip.exists():
+        legacy_zip.unlink()
+    print("[OK] In-repo Google Flow engine configured (zero external plugins / zero install popups).")
 
 
 def main():

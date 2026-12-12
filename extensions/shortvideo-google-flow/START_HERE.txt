@@ -1,13 +1,12 @@
 ====================================================================
-  SHORTVIDEO GOOGLE FLOW STUDIO (v1.2.8): ANTIGEM PLUGIN QUICK START
+  SHORTVIDEO GOOGLE FLOW STUDIO (v1.2.8): IN-REPO QUICK START
 ====================================================================
-1. Install: Run `./install.sh --register-mcp` inside `ShortVideo`, OR
-   AntiGem -> Settings -> Custom AntiGem Plugins -> Repositories ->
-   add `sagarku03/ShortVideo` -> install "ShortVideo Google Flow Studio"
-   (or Install ZIP from `~/.config/shortvideo/shortvideo-google-flow.zip`).
-2. MCP: `shortvideo` MCP server (`shortvideo-mcp`) already exposes all
-   94 unified tools (33 `shortvideo_*` + 61 `flow_*`) with zero extra setup.
-3. Sign in to Google once in the Flow tab that opens in the AntiGem browser.
+1. Install: Run `./install.sh --register-mcp` inside `ShortVideo`.
+   No custom plugin install popup or external extension is needed!
+2. MCP: `shortvideo` MCP server (`shortvideo-mcp`) exposes all
+   94 unified tools (33 `shortvideo_*` + 61 `flow_*`) directly via
+   `shortvideo/flow_browser_driver.py` + Browser Automation MCP (`browser_mcp`).
+3. Sign in to Google once in the Flow tab in the AntiGem browser.
 4. In chat, just ask: "Generate 50 images of ..." / "Make videos from this script".
    The assistant asks ONE question (Agent Mode or Standard mode) and starts.
 
