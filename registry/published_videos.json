@@ -1,8 +1,65 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-11T15:40:50+00:00",
+  "updated_at": "2026-12-12T02:39:47+00:00",
   "videos": [
+    {
+      "canonical_key": "har_bharatiya_sarkar_10_lakh_free",
+      "topic": "Agar Har Bharatiya Ko Sarkar 10 Lakh Free De De Toh Kya Hoga?",
+      "title": "Sabko Rs 10 Lakh Free Mile Toh Kya Hoga? 💵",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube",
+        "facebook"
+      ],
+      "concept_tags": [
+        "10",
+        "bharatiya",
+        "de",
+        "free",
+        "har",
+        "lakh",
+        "rs",
+        "sarkar",
+        "mile",
+        "sabko"
+      ],
+      "aliases": [
+        "Har Bharatiya Ko Rs 10 Lakh Free? 💸",
+        "Agar Har Bharatiya Ko Sarkar 10 Lakh Free De De Toh Kya Hoga?",
+        "Har Bharatiya Ko Rs 10 Lakh Free? 💵",
+        "Sabko Rs 10 Lakh Free Mile Toh Kya Hoga? 💵"
+      ],
+      "published_at": "2026-12-12T02:39:47+00:00",
+      "notes": "Published across IG/YT/FB (2026-12-12)",
+      "rendered_at": "2026-12-12T02:08:17+00:00"
+    },
+    {
+      "canonical_key": "is_december_pure_india_kashmir_jaisi",
+      "topic": "Agar Is December Pure Bharat Mein Kashmir Jaisi Barf Girne Lage Toh Kya Hoga?",
+      "title": "Agar Pure Bharat Mein Barf Girne Lage? ❄️",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "december",
+        "girne",
+        "ice",
+        "india",
+        "is",
+        "jaisi",
+        "kashmir",
+        "lage",
+        "pure"
+      ],
+      "aliases": [
+        "Agar Pure Bharat Mein Barf Girne Lage? ❄️",
+        "Agar Is December Pure Bharat Mein Kashmir Jaisi Barf Girne Lage Toh Kya Hoga?"
+      ],
+      "output_path": "/sdcard/Download/ShortVideos/agar_pure_bharat_mein_barf_girne_lage.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/bharat_barf_2026_project",
+      "rendered_at": "2026-12-11T16:18:20+00:00"
+    },
     {
       "canonical_key": "subah_gold_100_money_kilo_jaye",
       "topic": "Agar Kal Subah Sona (Gold) 100 Rupaye Kilo Ho Jaye Toh Kya Hoga?",
@@ -25,9 +82,11 @@
         "Agar Kal Subah Sona (Gold) 100 Rupaye Kilo Ho Jaye Toh Kya Hoga?",
         "Agar Gold Rs 100 Kilo Ho Jaye? 🪙"
       ],
+      "output_path": "/sdcard/Download/ShortVideos/agar_gold_rs_100_kilo_ho_jaye_vtt_test.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/.gemini/antigravity-cli/brain/6b36ad58-29ef-4b1c-967f-073a141b56b1/scratch",
+      "rendered_at": "2026-12-11T13:06:12+00:00",
       "published_at": "2026-12-11T15:40:50+00:00",
-      "notes": "Instagram 2600 views in 1st hour (2026-12-11)",
-      "rendered_at": "2026-12-11T13:06:12+00:00"
+      "notes": "Instagram 2600 views in 1st hour (2026-12-11)"
     },
     {
       "canonical_key": "mega_sun_storm_earth_takra_jaye",
