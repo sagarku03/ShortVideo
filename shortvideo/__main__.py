@@ -30,6 +30,7 @@ from .topics import discover_topics
 from .visual_continuity import check_visual_continuity
 from .voice import format_storytelling_script, generate_cartesia_voiceover
 from .watermark import batch_clean_watermarks
+from .word_sync import sync_phrases_with_groq
 
 
 def main():
@@ -199,12 +200,22 @@ def main():
     p_voi.add_argument("--script", required=True, help="Script text file path or inline text")
     p_voi.add_argument("--out", required=True, help="Output WAV path")
     p_voi.add_argument("--out-phrases", default=None, help="Optional path to save sample-accurate aligned phrases JSON")
+    p_voi.add_argument("--out-vtt", default=None, help="Optional path to save 1-word-per-cue 3-digit ms WebVTT")
     p_voi.add_argument("--voice-id", default=None, help="Cartesia voice UUID (defaults to Hindi Rohan)")
     p_voi.add_argument("--language", default="hi")
     p_voi.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
     p_voi.add_argument("--model-id", default="sonic-3.6")
     p_voi.add_argument("--no-continuous", action="store_true", help="Use phrase-by-phrase synthesis instead of continuous full-context prosody")
+    p_voi.add_argument("--no-groq-sync", action="store_true", help="Disable Groq Whisper 3-digit ms word alignment")
     p_voi.add_argument("--api-key", default=None, help="Cartesia API key (or set CARTESIA_API_KEY env var)")
+
+    p_ws = sub.add_parser("word-sync", help="Generate 3-digit ms 1-word-per-cue WebVTT + aligned phrases.json via Groq Whisper STT")
+    p_ws.add_argument("--audio", required=True, help="Input WAV or MP3 audio path")
+    p_ws.add_argument("--script", default=None, help="Optional script file path or inline text to preserve exact spelling")
+    p_ws.add_argument("--phrases", default=None, help="Optional existing phrases.json/.srt/.vtt")
+    p_ws.add_argument("--out-vtt", default=None, help="Output WebVTT path (defaults to word_timings.vtt beside audio)")
+    p_ws.add_argument("--out-phrases", default=None, help="Optional synced phrases JSON output path")
+    p_ws.add_argument("--api-key", default=None, help="Optional Groq API key (defaults to GROQ_API_KEY / ~/.bashrc)")
 
     p_vf = sub.add_parser("voice-format", help="Preview cleaned natural punctuation / Sonic-3.6 narration text for a script")
     p_vf.add_argument("--script", required=True, help="Script file path or inline text")
@@ -317,7 +328,8 @@ def main():
             raw_txt = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
             texts = split_script_into_phrases(raw_txt)
             if texts:
-                timed_phrases = align_phrases_to_audio(args.audio, texts)["phrases"]
+                base_p = align_phrases_to_audio(args.audio, texts)["phrases"]
+                timed_phrases = sync_phrases_with_groq(args.audio, base_p, fallback_on_error=True)["phrases"]
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.worlds,
@@ -343,7 +355,8 @@ def main():
             raw_txt = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
             texts = split_script_into_phrases(raw_txt)
             if texts:
-                timed_phrases = align_phrases_to_audio(args.audio, texts)["phrases"]
+                base_p = align_phrases_to_audio(args.audio, texts)["phrases"]
+                timed_phrases = sync_phrases_with_groq(args.audio, base_p, fallback_on_error=True)["phrases"]
         scaf_common = dict(
             watermark=args.watermark,
             target_frame_sec=args.frame_sec,
@@ -540,7 +553,30 @@ def main():
             style=args.style,
             model_id=args.model_id,
             out_phrases_json=Path(args.out_phrases) if args.out_phrases else None,
+            out_vtt_path=Path(args.out_vtt) if args.out_vtt else None,
             continuous=not args.no_continuous,
+            sync_groq_words=not args.no_groq_sync,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "word-sync":
+        audio_p = Path(args.audio).resolve()
+        if args.phrases:
+            base_phrases = load_caption_phrases(args.phrases)
+        elif args.script:
+            raw_sc = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+            texts = split_script_into_phrases(raw_sc)
+            base_phrases = align_phrases_to_audio(audio_p, texts)["phrases"] if texts else []
+        else:
+            base_phrases = None
+        out_vtt = Path(args.out_vtt).resolve() if args.out_vtt else audio_p.with_name("word_timings.vtt")
+        out_pj = Path(args.out_phrases).resolve() if args.out_phrases else None
+        res = sync_phrases_with_groq(
+            audio_p,
+            base_phrases,
+            out_phrases_json=out_pj,
+            out_vtt_path=out_vtt,
+            api_key=args.api_key,
+            fallback_on_error=False if args.api_key else True,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "voice-format":

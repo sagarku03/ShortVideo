@@ -5,7 +5,7 @@ This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Serve
 1. **Read `RULES.md` AND `SKILL.md` FIRST (Strictly ZERO AI Improvisation):**
    - `RULES.md` is the **Single Source of Truth** containing all non-negotiable owner rules (`2D flat comic art ONLY — NEVER photorealistic or 3D CGI`, `Nano Banana 2.1`, `Title Case header`, `borderless captions`, `Hindi Rohan sonic-3.6 ONLY`, `45–66s / 40–70s 7-yr everyday Hindi`, `2K 60fps -> /sdcard/Download/ShortVideos/ + /sdcard/Movies/ShortVideos/ Android Albums sync`, `zero video FX`, `zero psychology/moralizing`, and `3-platform persistent ledger`).
    - Follow `RULES.md` literally. **Never improvise, inject realistic photos, or add features outside `RULES.md`.** Any edits the owner makes to `RULES.md` take immediate effect via `shortvideo_get_playbook`.
-2. **Use the unified 126-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`: 32 `shortvideo_*` + 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (HARDCORE RESEARCH RULE: NEVER script from AI model memory alone — run BOTH the agent's native web search tool + `shortvideo_research_topic` checking `>= 50` live TODAY-dated sources BEFORE scripting, then loop `shortvideo_fact_check_script` until `APPROVED_FINAL`, prefer `shortvideo_prep_episode` + Google Flow `scene_job_parts` `<=10` prompts/batch + `shortvideo_finish_episode`):
+2. **Use the unified 127-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`: 33 `shortvideo_*` + 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (HARDCORE RESEARCH RULE: NEVER script from AI model memory alone — run BOTH the agent's native web search tool + `shortvideo_research_topic` checking `>= 50` live TODAY-dated sources BEFORE scripting, then loop `shortvideo_fact_check_script` until `APPROVED_FINAL`, prefer `shortvideo_prep_episode` + Google Flow `scene_job_parts` `<=10` prompts/batch + `shortvideo_finish_episode`):
    - `shortvideo_prep_episode` / `shortvideo prep-episode`
    - `shortvideo_finish_episode` / `shortvideo finish-episode`
    - `shortvideo_get_playbook` / `shortvideo playbook`
@@ -21,6 +21,7 @@ This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Serve
    - `shortvideo_check_ad_suitability` / `shortvideo check-ads`
    - `shortvideo_lint_packaging` / `shortvideo package`
    - `shortvideo_analyze_audio` / `shortvideo analyze`
+   - `shortvideo_sync_word_timings` / `shortvideo word-sync`
    - `shortvideo_tighten_audio` / `shortvideo tighten`
    - `shortvideo_plan_continuity` / `shortvideo plan`
    - `shortvideo_prepare_flow_job` / `shortvideo flow-prep`

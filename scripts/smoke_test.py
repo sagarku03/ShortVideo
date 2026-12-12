@@ -93,7 +93,7 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 25, f"Expected 25 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 126, f"Expected 126 unified tools (32 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
+    assert len(tool_names) == 127, f"Expected 127 unified tools (33 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic",
@@ -1337,11 +1337,43 @@ def main():
         vtt_txt = vtt_to_clean_text("WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n<c>Hello</c> world\n\n00:00:01.500 --> 00:00:03.000\nHello world\n")
         assert vtt_txt == "Hello world", vtt_txt
 
+        from shortvideo.templates import build_continuity_plan
+        from shortvideo.word_sync import align_groq_words_to_phrases, format_vtt_ts, phrases_to_word_vtt
+
+        assert format_vtt_ts(49.18) == "00:00:49.180" and format_vtt_ts(0.06) == "00:00:00.060"
+        sample_phrases = [
+            {"index": 1, "start": 0.0, "end": 3.0, "text": "Agar aapko 1 lakh 30 hazaar mile!"},
+            {"index": 2, "start": 3.0, "end": 4.5, "text": "Sona pure gold hai."},
+        ]
+        mock_groq = [
+            {"word": "अगर", "start": 0.00, "end": 0.28},
+            {"word": "आपको", "start": 0.28, "end": 0.56},
+            {"word": "1,30,000", "start": 0.56, "end": 1.90},
+            {"word": "मिले", "start": 1.90, "end": 2.30},
+            {"word": "सोना", "start": 2.40, "end": 2.75},
+            {"word": "पूरे", "start": 2.75, "end": 3.10},
+            {"word": "गोल्ड", "start": 3.10, "end": 3.45},
+            {"word": "है", "start": 3.45, "end": 3.80},
+        ]
+        synced = align_groq_words_to_phrases(mock_groq, sample_phrases)
+        assert len(synced) == 2 and len(synced[0]["words"]) == 7 and len(synced[1]["words"]) == 4, synced
+        assert synced[1]["words"][1]["word"] == "pure" and synced[1]["words"][1]["duration_ms"] >= 20, synced[1]["words"]
+        vtt_out = phrases_to_word_vtt(synced, out_vtt_path=tmp / "word_timings.vtt")
+        assert vtt_out["word_count"] == 11 and "00:00:00.000 --> 00:00:00.280\nAgar" in vtt_out["vtt_text"], vtt_out
+        plan_ws = build_continuity_plan(
+            [{"start": 0.0, "end": 3.8}],
+            phrases=synced,
+            total_duration=3.8,
+            word_vtt_path=vtt_out["vtt_path"],
+            word_timestamp_source="groq_whisper_large_v3_script_aligned",
+        )
+        assert plan_ws["word_timestamp_precision"] == "3-digit-ms" and plan_ws["keyframes"][0]["word_timings"], plan_ws["keyframes"][0]
+
         from mcp_server.server import CORE_TOOLS
         core_names = {t["name"] for t in CORE_TOOLS}
-        assert {"shortvideo_lint_social_seo", "shortvideo_analyze_social_metrics"} <= core_names, core_names
+        assert {"shortvideo_lint_social_seo", "shortvideo_analyze_social_metrics", "shortvideo_sync_word_timings"} <= core_names, core_names
 
-        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Shorts voiceover & FFmpeg verify checks passed")
+        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
 
 if __name__ == "__main__":

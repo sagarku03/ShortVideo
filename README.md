@@ -18,7 +18,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **126 tools** in one connection (**32 ShortVideo tools + all 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools** proxied cleanly to AntiGem's live WebView worker):
+- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **127 tools** in one connection (**33 ShortVideo tools + all 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools** proxied cleanly to AntiGem's live WebView worker):
   - `shortvideo_research_topic` *(Real-time 50+ source TODAY-dated deep web research + full page reading + consensus cross-checking)*
   - `shortvideo_prep_episode` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 2.1` Flow jobs)*
   - `shortvideo_finish_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, scaffold, audit & 2K 60fps render)*
@@ -35,6 +35,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_lint_packaging` *(Title + Top Header truncation, IG/FB caption & duplicate linter)*
   - `shortvideo_lint_social_seo` *(Multi-platform Reels/Facebook/Shorts SEO, 5 CTR title angles, AI-slop humanizer & YouTube GEO pack)*
   - `shortvideo_analyze_audio`
+  - `shortvideo_sync_word_timings` *(Groq Whisper `whisper-large-v3` 3-digit ms `HH:MM:SS.mmm` 1-word-per-cue `.vtt` + phonetic/numeric DP script aligner for pixel-locked visual planning)*
   - `shortvideo_tighten_audio`
   - `shortvideo_plan_continuity` *(Trigger-word onset sync + 1.2s–2.5s readable pacing)*
   - `shortvideo_prepare_flow_job` *(AntiGem Google Flow bridge — defaults to `Nano Banana 2.1` with automatic `2 Lite` quota fallback)*

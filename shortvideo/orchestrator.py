@@ -198,6 +198,7 @@ def prep_episode(
     from .research import deep_research_topic
     from .templates import build_continuity_plan
     from .voice import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
+    from .word_sync import sync_phrases_with_groq
 
     ep_dir = Path(episode_dir).resolve()
     ep_dir.mkdir(parents=True, exist_ok=True)
@@ -256,6 +257,7 @@ def prep_episode(
         }
 
     phrases_file = ep_dir / "phrases.json"
+    vtt_file = ep_dir / "word_timings.vtt"
     if audio_path and Path(audio_path).exists():
         resolved_audio = Path(audio_path).resolve()
         if phrases_path and Path(phrases_path).exists():
@@ -266,8 +268,23 @@ def prep_episode(
             split_lines = split_script_into_phrases(clean_script)
             aligned = align_phrases_to_audio(resolved_audio, split_lines)
             phrases_data = aligned["phrases"]
-        phrases_file.write_text(json.dumps(phrases_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        tts_info = {"provider": "external_audio", "audio_path": str(resolved_audio), "phrase_count": len(phrases_data)}
+        sync_res = sync_phrases_with_groq(
+            resolved_audio,
+            phrases_data,
+            out_phrases_json=phrases_file,
+            out_vtt_path=vtt_file,
+            fallback_on_error=True,
+        )
+        phrases_data = sync_res["phrases"]
+        word_sync_source = sync_res.get("word_timestamp_source", "external_audio")
+        word_count = sync_res.get("word_count", 0)
+        tts_info = {
+            "provider": "external_audio",
+            "audio_path": str(resolved_audio),
+            "phrase_count": len(phrases_data),
+            "word_vtt_path": sync_res.get("word_vtt_path"),
+            "word_timestamp_source": word_sync_source,
+        }
     else:
         resolved_audio = ep_dir / "voiceover.wav"
         tts_info = generate_cartesia_voiceover(
@@ -279,10 +296,13 @@ def prep_episode(
             style="storyteller",
             model_id="sonic-3.6",
             out_phrases_json=phrases_file,
+            out_vtt_path=vtt_file,
             continuous=True,
             fallback_gemini=False,
         )
         phrases_data = tts_info.get("phrases") or json.loads(phrases_file.read_text(encoding="utf-8"))
+        word_sync_source = tts_info.get("word_timestamp_source", "cartesia_sse_native")
+        word_count = tts_info.get("word_count", sum(len(p.get("words") or []) for p in phrases_data))
 
     ana = detect_speech_segments(resolved_audio)
     plan = build_continuity_plan(
@@ -295,6 +315,8 @@ def prep_episode(
         narrative_mode=narrative_mode,
         seed_text=clean_topic or clean_script[:80],
         explicit_triggers=triggers,
+        word_vtt_path=str(vtt_file) if vtt_file.exists() else None,
+        word_timestamp_source=word_sync_source,
     )
     plan_file = ep_dir / "continuity_plan.json"
     plan_file.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -334,6 +356,7 @@ def prep_episode(
             "script": str(script_file),
             "audio": str(resolved_audio),
             "phrases": str(phrases_file),
+            "word_vtt": str(vtt_file) if vtt_file.exists() else None,
             "plan": str(plan_file),
             "flow_jobs": str(flow_file),
         },
@@ -352,6 +375,10 @@ def prep_episode(
         "script_path": str(script_file),
         "audio_path": str(resolved_audio),
         "phrases_path": str(phrases_file),
+        "word_vtt_path": str(vtt_file) if vtt_file.exists() else None,
+        "word_count": word_count,
+        "word_timestamp_precision": "3-digit-ms",
+        "word_timestamp_source": word_sync_source,
         "plan_path": str(plan_file),
         "flow_jobs_path": str(flow_file),
         "fact_check_score": fact_res["fact_audit_score"],

@@ -388,20 +388,34 @@ def _estimate_words_for_phrase(text: str, start: float, end: float) -> list[dict
     return out
 
 
-def _words_in_window(word_timings: list[dict], f_start: float, f_end: float, fallback_text: str) -> str:
-    """Return the exact words spoken inside [f_start, f_end] without future-phrase drift."""
+def _word_objects_in_window(word_timings: list[dict], f_start: float, f_end: float) -> list[dict]:
+    """Return 3-digit ms {word, start, end, duration_ms} entries spoken inside [f_start, f_end]."""
     if not word_timings:
-        return fallback_text
+        return []
     picked = []
     for wt in word_timings:
-        w_mid = (float(wt["start"]) + float(wt["end"])) * 0.5
+        st = round(float(wt["start"]), 3)
+        en = round(max(st + 0.02, float(wt["end"])), 3)
+        w_mid = (st + en) * 0.5
         if f_start - 0.04 <= w_mid <= f_end + 0.02:
-            picked.append(str(wt["word"]))
+            picked.append({
+                "word": str(wt["word"]),
+                "start": st,
+                "end": en,
+                "duration_ms": max(1, int(round((en - st) * 1000))),
+            })
     if picked:
-        return " ".join(picked)
-    # Closest overlapping word fallback
+        return picked
     best = min(word_timings, key=lambda wt: abs(((float(wt["start"]) + float(wt["end"])) * 0.5) - (f_start + f_end) * 0.5))
-    return str(best["word"])
+    st = round(float(best["start"]), 3)
+    en = round(max(st + 0.02, float(best["end"])), 3)
+    return [{"word": str(best["word"]), "start": st, "end": en, "duration_ms": max(1, int(round((en - st) * 1000)))}]
+
+
+def _words_in_window(word_timings: list[dict], f_start: float, f_end: float, fallback_text: str) -> str:
+    """Return the exact words spoken inside [f_start, f_end] without future-phrase drift."""
+    objs = _word_objects_in_window(word_timings, f_start, f_end)
+    return " ".join(o["word"] for o in objs) if objs else fallback_text
 
 
 def _slice_phrase_for_frame(text: str, frame_idx: int, total_frames: int) -> str:
@@ -510,11 +524,13 @@ def _split_span_on_triggers(
         fs = round(float(seg["start"]), 3)
         fe = round(float(seg["end"]), 3)
         trig = seg["trigger"]
-        spoken_slice = _words_in_window(word_timings, fs, fe, _slice_phrase_for_frame(ph["text"], k, max(1, len(raw_segments))))
+        spoken_words = _word_objects_in_window(word_timings, fs, fe)
+        spoken_slice = " ".join(w["word"] for w in spoken_words) if spoken_words else _slice_phrase_for_frame(ph["text"], k, max(1, len(raw_segments)))
         out_slots.append({
             "start": fs,
             "end": fe,
             "spoken_text": spoken_slice,
+            "word_timings": spoken_words,
             "trigger_word": trig["display"] if trig else None,
             "trigger_category": trig["category"] if trig else None,
             "trigger_time": trig["start"] if trig else None,
@@ -575,6 +591,7 @@ def _subdivide_speech_spans(
                     "phrase_index": idx + 1,
                     "spoken_phrase": ph["text"],
                     "spoken_text": s["spoken_text"],
+                    "word_timings": s.get("word_timings", []),
                     "trigger_word": s["trigger_word"],
                     "trigger_category": s["trigger_category"],
                     "trigger_time": s["trigger_time"],
@@ -654,6 +671,8 @@ def build_continuity_plan(
     narrative_mode: str = "auto",
     seed_text: str | None = None,
     explicit_triggers: list[str] | None = None,
+    word_vtt_path: str | None = None,
+    word_timestamp_source: str | None = None,
 ) -> dict:
     """Create a phrase- and trigger-locked film-director shot list with 5 modes, 3-bucket refs, and 360° angles."""
     from .diversity import NARRATIVE_MODES, choose_varied_presets
@@ -774,7 +793,7 @@ def build_continuity_plan(
         trig_t = slot.get("trigger_time")
         trig_cat = slot.get("trigger_category")
         visual_subject = (
-            f"TRIGGER WORD '{trig_w}' ({trig_cat} @ {trig_t:.2f}s): Depict '{trig_w}' unmistakably while illustrating '{slot['spoken_text']}'"
+            f"TRIGGER WORD '{trig_w}' ({trig_cat} @ {trig_t:.3f}s): Depict '{trig_w}' unmistakably while illustrating '{slot['spoken_text']}'"
             if trig_w and trig_t is not None
             else f"Illustrate ONLY the exact action/object spoken right now: '{slot['spoken_text']}'"
         )
@@ -787,9 +806,11 @@ def build_continuity_plan(
             "file": slot["file"],
             "start": slot["start"],
             "end": slot["end"],
+            "duration_sec": round(max(0.0, float(slot["end"]) - float(slot["start"])), 3),
             "phrase_index": slot["phrase_index"],
             "spoken_phrase": slot["spoken_phrase"],
             "spoken_text": slot["spoken_text"],
+            "word_timings": slot.get("word_timings", []),
             "trigger_word": trig_w,
             "trigger_category": trig_cat,
             "trigger_time": trig_t,
@@ -838,6 +859,9 @@ def build_continuity_plan(
         "trigger_locked_cuts": trig_count,
         "phrase_count": len(aligned_phrases),
         "phrase_sync_mode": "script_aligned" if phrases else "silence_detected",
+        "word_timestamp_precision": "3-digit-ms",
+        "word_timestamp_source": word_timestamp_source or ("phrase_words" if phrases else "silence_estimated"),
+        "word_vtt_path": word_vtt_path,
         "director_summary": {
             "hero_prop_frames": prop_count,
             "hero_prop_ratio": round(prop_count / max(1, len(keyframes)), 3),

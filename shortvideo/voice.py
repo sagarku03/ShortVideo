@@ -13,6 +13,7 @@ import wave
 from pathlib import Path
 
 from .audio import align_phrases_to_audio, align_words_in_phrases, detect_speech_segments, split_script_into_phrases, tighten_pauses
+from .word_sync import resolve_env_secret, sync_phrases_with_groq
 
 
 def _tts_retry(max_retries: int = 2, base_delay: float = 1.2):
@@ -672,17 +673,20 @@ def generate_cartesia_voiceover(
     style: str = "storyteller",
     model_id: str = "sonic-3.6",
     out_phrases_json: Path | None = None,
+    out_vtt_path: Path | None = None,
     sample_rate: int = 44100,
     continuous: bool = True,
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
     tighten_dead_air: bool = True,
     max_pause_sec: float = 0.22,
+    sync_groq_words: bool = True,
+    groq_api_key: str | None = None,
 ) -> dict:
-    """Synthesize continuous expressive Sonic-3.6 Hindi Rohan narration and automatic Gemini TTS backup."""
-    token = (api_key or os.environ.get("CARTESIA_API_KEY", "")).strip()
+    """Synthesize continuous expressive Sonic-3.6 Hindi Rohan narration and sync 3-digit ms word timings via Groq."""
+    token = resolve_env_secret("CARTESIA_API_KEY", explicit=api_key)
     if not token:
-        g_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+        g_key = resolve_env_secret("GEMINI_API_KEY") or resolve_env_secret("GOOGLE_API_KEY")
         if fallback_gemini and g_key:
             return synthesize_gemini_tts_wav(
                 script_text, out_wav, gemini_api_key=g_key, style=style, out_phrases_json=out_phrases_json
@@ -801,7 +805,32 @@ def generate_cartesia_voiceover(
         except Exception:
             pass
 
-    if out_phrases_json is not None:
+    resolved_vtt = (
+        out_vtt_path.resolve()
+        if out_vtt_path is not None
+        else (out_phrases_json.resolve().with_name("word_timings.vtt") if out_phrases_json is not None else out_resolved.with_name("word_timings.vtt"))
+    )
+    if res is not None and sync_groq_words:
+        sync_res = sync_phrases_with_groq(
+            out_resolved,
+            res["phrases"],
+            out_phrases_json=out_phrases_json,
+            out_vtt_path=resolved_vtt,
+            api_key=groq_api_key,
+            fallback_on_error=True,
+        )
+        res["phrases"] = sync_res["phrases"]
+        if sync_res.get("word_vtt_path"):
+            res["word_vtt_path"] = sync_res["word_vtt_path"]
+        res["word_count"] = sync_res.get("word_count", 0)
+        res["word_timestamp_precision"] = sync_res.get("precision", "3-digit-ms")
+        if sync_res.get("word_timestamp_source") != "fallback_existing":
+            word_source = sync_res["word_timestamp_source"]
+        if sync_res.get("groq_fallback_reason"):
+            res["groq_fallback_reason"] = sync_res["groq_fallback_reason"]
+        if sync_res.get("phrases_path"):
+            res["phrases_path"] = sync_res["phrases_path"]
+    elif out_phrases_json is not None:
         pj = out_phrases_json.resolve()
         pj.parent.mkdir(parents=True, exist_ok=True)
         pj.write_text(json.dumps(res["phrases"], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -47,6 +47,7 @@ from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_p
 from shortvideo.topics import discover_topics
 from shortvideo.visual_continuity import check_visual_continuity
 from shortvideo.voice import generate_cartesia_voiceover
+from shortvideo.word_sync import sync_phrases_with_groq
 from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -380,11 +381,13 @@ CORE_TOOLS = [
                 "script_text": {"type": "string", "description": "Full voiceover script text."},
                 "output_wav": {"type": "string", "description": "Output WAV file path."},
                 "output_phrases_path": {"type": "string", "description": "Optional path to write exact timed phrases JSON."},
+                "output_vtt_path": {"type": "string", "description": "Optional path to write 1-word-per-cue 3-digit millisecond WebVTT (defaults to word_timings.vtt next to output)."},
                 "voice_id": {"type": "string", "description": "Cartesia voice UUID (defaults to Hindi Rohan)."},
                 "language": {"type": "string", "description": "BCP-47 language code (default 'hi')."},
                 "style": {"type": "string", "enum": ["storyteller", "urgent", "mysterious", "dramatic", "documentary"]},
                 "model_id": {"type": "string", "description": "Cartesia model ID (default 'sonic-3.6' optimized for clear Hindi/Hinglish Rohan narration)."},
                 "continuous": {"type": "boolean", "description": "Synthesize entire annotated script in one continuous context request for natural prosody (default true)."},
+                "sync_groq_words": {"type": "boolean", "description": "Align exact 3-digit ms word start/end timings via Groq Whisper STT (uses GROQ_API_KEY, default true)."},
                 "api_key": {"type": "string", "description": "Optional Cartesia API key (prefer CARTESIA_API_KEY env var)."},
             },
             "required": ["script_text", "output_wav"],
@@ -754,6 +757,26 @@ CORE_TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_sync_word_timings",
+        "description": (
+            "Generate strict 1-word-per-cue 3-digit millisecond (HH:MM:SS.mmm) WebVTT and script-aligned phrases.json "
+            "using Groq Whisper (whisper-large-v3) + phonetic/numeric DP alignment so visual planning locks to exact word onsets."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "audio_path": {"type": "string", "description": "Input audio file (.wav or .mp3)."},
+                "script_text": {"type": "string", "description": "Full script text to preserve exact Hinglish/Hindi spelling."},
+                "phrases_path": {"type": "string", "description": "Optional existing phrases.json / .srt / .vtt path."},
+                "output_vtt_path": {"type": "string", "description": "Output 3-digit ms WebVTT path (defaults to word_timings.vtt beside audio)."},
+                "output_phrases_path": {"type": "string", "description": "Optional output path for synced phrases.json."},
+                "api_key": {"type": "string", "description": "Optional Groq API key (prefer GROQ_API_KEY env var / ~/.bashrc)."},
+            },
+            "required": ["audio_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _CORE_NAMES = {t["name"] for t in CORE_TOOLS}
@@ -775,7 +798,8 @@ def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
     if args.get("script_text"):
         texts = split_script_into_phrases(args["script_text"])
         if texts:
-            return align_phrases_to_audio(audio_path, texts)["phrases"]
+            base = align_phrases_to_audio(audio_path, texts)["phrases"]
+            return sync_phrases_with_groq(audio_path, base, fallback_on_error=True)["phrases"]
     return None
 
 
@@ -991,7 +1015,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             style=args.get("style", "storyteller"),
             model_id=args.get("model_id", "sonic-3.6"),
             out_phrases_json=Path(args["output_phrases_path"]) if args.get("output_phrases_path") else None,
+            out_vtt_path=Path(args["output_vtt_path"]) if args.get("output_vtt_path") else None,
             continuous=bool(args.get("continuous", True)),
+            sync_groq_words=bool(args.get("sync_groq_words", True)),
         )
 
     if name == "shortvideo_score_script":
@@ -1192,6 +1218,26 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if not rows:
             raise ValueError("Provide posts array or json_path.")
         return calculate_social_metrics(rows, persist_memory=bool(args.get("persist_memory", True)))
+
+    if name == "shortvideo_sync_word_timings":
+        audio_p = Path(args["audio_path"]).resolve()
+        if args.get("phrases_path"):
+            base_phrases = load_caption_phrases(args["phrases_path"])
+        elif args.get("script_text"):
+            texts = split_script_into_phrases(args["script_text"])
+            base_phrases = align_phrases_to_audio(audio_p, texts)["phrases"] if texts else []
+        else:
+            base_phrases = None
+        out_vtt = Path(args["output_vtt_path"]).resolve() if args.get("output_vtt_path") else audio_p.with_name("word_timings.vtt")
+        out_pj = Path(args["output_phrases_path"]).resolve() if args.get("output_phrases_path") else None
+        return sync_phrases_with_groq(
+            audio_p,
+            base_phrases,
+            out_phrases_json=out_pj,
+            out_vtt_path=out_vtt,
+            api_key=args.get("api_key"),
+            fallback_on_error=False if args.get("api_key") else True,
+        )
 
     if name in _BUNDLED_FLOW_NAMES:
         return call_bundled_flow_tool(name, args)
