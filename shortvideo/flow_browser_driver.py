@@ -651,44 +651,52 @@ def _attach_reference(tab_id: str, media_id: str, title: str, slot: str | None =
 
 def _download_media_to_path(tab_id: str, media_id: str, url: str | None, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    if not url:
-        rec = _rpc(tab_id, RPC["GET_MEDIA"], [media_id], "media") or {}
-        url = rec.get("url")
-    if not url:
-        raise RuntimeError(f"No download URL found for media {media_id}")
-
     last_err = None
-    # Fast direct URL fetch first
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=25) as r:
-            raw = r.read()
-        if len(raw) > 512:
-            out_path.write_bytes(raw)
-            return out_path
-    except Exception as exc:
-        last_err = exc
+    cur_url = url
+    for attempt in range(3):
+        if not cur_url or attempt > 0:
+            try:
+                with _BM.tab_lock(tab_id):
+                    rec = _rpc(tab_id, RPC["GET_MEDIA"], [media_id], "media") or {}
+                cur_url = rec.get("url") or cur_url
+            except Exception as exc:
+                last_err = exc
+        if not cur_url:
+            time.sleep(0.4)
+            continue
+        try:
+            req = urllib.request.Request(cur_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                raw = r.read()
+            if len(raw) > 512:
+                out_path.write_bytes(raw)
+                return out_path
+        except Exception as exc:
+            last_err = exc
+            if attempt < 2:
+                time.sleep(0.4 * (attempt + 1))
 
     # Authenticated browser fetch fallback (returns base64 data URL)
-    try:
-        js = f"""(async () => {{
-          const r = await fetch({json.dumps(url)}, {{credentials: 'include'}});
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const blob = await r.blob();
-          return await new Promise((res, rej) => {{
-            const fr = new FileReader();
-            fr.onload = () => res(fr.result);
-            fr.onerror = () => rej(fr.error);
-            fr.readAsDataURL(blob);
-          }});
-        }})()"""
-        data_url = _BM.eval_js(tab_id, js, timeout=45.0)
-        if isinstance(data_url, str) and "," in data_url:
-            raw = base64.b64decode(data_url.split(",", 1)[1])
-            out_path.write_bytes(raw)
-            return out_path
-    except Exception as exc:
-        last_err = exc
+    if cur_url:
+        try:
+            js = f"""(async () => {{
+              const r = await fetch({json.dumps(cur_url)});
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              const blob = await r.blob();
+              return await new Promise((res, rej) => {{
+                const fr = new FileReader();
+                fr.onload = () => res(fr.result);
+                fr.onerror = () => rej(fr.error);
+                fr.readAsDataURL(blob);
+              }});
+            }})()"""
+            data_url = _BM.eval_js(tab_id, js, timeout=45.0)
+            if isinstance(data_url, str) and "," in data_url:
+                raw = base64.b64decode(data_url.split(",", 1)[1])
+                out_path.write_bytes(raw)
+                return out_path
+        except Exception as exc:
+            last_err = exc
 
     raise RuntimeError(f"Failed downloading {media_id}: {last_err}")
 
@@ -1115,7 +1123,14 @@ def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, i
                 idx += 1
             except Exception as exc:
                 msg = str(exc)
-                # 1. Quota / credit error -> step down Nano Banana 2.1 -> Nano Banana 2 Lite cleanly
+                # 1. Transient HTTP 0 / network glitch -> retry same item up to 2 times
+                if re.search(r"HTTP 0|Timed out waiting|did not issue a generation request", msg, re.I):
+                    retries = int(job["scenes"][idx].get("_retries") or 0)
+                    if retries < 2:
+                        job["scenes"][idx]["_retries"] = retries + 1
+                        time.sleep(2.0 * (retries + 1))
+                        continue
+                # 2. Quota / credit error -> step down Nano Banana 2.1 -> Nano Banana 2 Lite cleanly
                 if not video and _QUOTA_ERR_RE.search(msg):
                     try:
                         cur_i = IMAGE_QUOTA_CHAIN.index(model)
