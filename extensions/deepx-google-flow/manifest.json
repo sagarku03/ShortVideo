@@ -980,7 +980,7 @@
       "inputSchema": {
         "properties": {
           "media_id": {
-            "description": "media_id from flow_list_media or flow_generate_image/flow_generate_video",
+            "description": "media_id from flow_list_project_media or flow_generate_images_standard/flow_generate_videos_standard",
             "type": "string"
           },
           "view": {
@@ -1021,7 +1021,7 @@
       "name": "flow_get_latest_project_media"
     },
     {
-      "description": "Upload local image/video files into a Flow project (through Flow's own upload, so they appear in the project). Returns their new media ids, usable as references or frames. Not needed before flow_generate_*: those accept local paths directly.",
+      "description": "Upload local image/video files into a Flow project (through Flow's own upload, so they appear in the project). Returns their new media ids, usable as references or frames. Not needed before flow_generate_images_standard/flow_generate_videos_standard: those accept local paths directly.",
       "inputSchema": {
         "properties": {
           "file_paths": {
@@ -1129,7 +1129,7 @@
       "name": "flow_restore_trashed_media"
     },
     {
-      "description": "Generate IMAGES (not videos) on Google Flow with the user's own account. For videos use flow_generate_videos_standard. For several different prompts, pass them all at once in items (each with its own prompt and optional settings): they are sent to Flow one right after another and generate in parallel — do NOT call this tool once per prompt and wait in between. All settings are applied explicitly (defaults shown). Takes 15-30 s; images cost 0 credits on most plans. Waits up to wait_seconds; if not finished, returns job_id — call flow_get_job to keep waiting. Results are saved once in ~/flow-media; to show one in chat write ![caption](<path>) on its own line.",
+      "description": "Generate IMAGES (not videos) on Google Flow with the user's own account. For videos use flow_generate_videos_standard. For several different prompts, pass them all at once in items (each with its own prompt and optional settings): they are sent to Flow one right after another and generate in parallel — do NOT call this tool once per prompt and wait in between. All settings are applied explicitly (defaults shown). Takes 15-30 s; images cost 0 credits on most plans. Waits up to wait_seconds; if not finished, returns job_id — call flow_get_job_status to keep waiting. Results are saved once in ~/flow-media; to show one in chat write ![caption](<path>) on its own line.",
       "inputSchema": {
         "properties": {
           "aspect_ratio": {
@@ -1398,7 +1398,7 @@
             "type": "number"
           },
           "media_id": {
-            "description": "The media ID returned from deepx_generate_video.",
+            "description": "The media ID returned from flow_generate_videos_standard.",
             "type": "string"
           },
           "project_id": {
@@ -1462,7 +1462,7 @@
       "name": "flow_export_video_to_gif"
     },
     {
-      "description": "Create a Flow scene (timeline saved in Flow) from videos in the given order. For just a combined file use flow_combine_videos.",
+      "description": "Create a Flow scene (timeline saved in Flow) from videos in the given order. For just a combined file use flow_combine_video_clips.",
       "inputSchema": {
         "properties": {
           "aspect_ratio": {
@@ -1711,7 +1711,7 @@
       "name": "flow_break_script_into_storyboard"
     },
     {
-      "description": "Queue up to 500 image/video prompts. Warm text-only submissions reuse verified settings. Optional bounded concurrency, pacing, pre-send retries, downloads and last-frame scene chaining. Returns a job; poll flow_get_job.",
+      "description": "Queue up to 500 image/video prompts. Warm text-only submissions reuse verified settings. Optional bounded concurrency, pacing, pre-send retries, downloads and last-frame scene chaining. Returns a job; poll flow_get_job_status.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

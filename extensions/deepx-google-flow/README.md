@@ -53,9 +53,8 @@ flow_models_guide.js     DeepX options knowledge base
 Standard mode runs on AntiGem's native Flow engine, the same one used by the bundled `google_flow_mcp` and the 2D Video Editing Studio. Agent Mode is the DeepX engine, ported to AntiGem APIs: `chrome.scripting` MAIN world plus `chrome.antigem.automation` trusted touch.
 
 ## Install
-1. AntiGem → Settings → Custom AntiGem Plugins → Repositories → add `Dipeshkrydv/antigem_plugins` → install **DeepX Google Flow Studio**. Alternatively, ZIP this folder and use Install ZIP.
-2. MCP settings → Custom AntiGem Plugin MCP → choose **DeepX Google Flow Studio**.
-3. Sign in to Google once in the Flow tab that opens in the AntiGem browser.
+1. Run `./install.sh --register-mcp` inside `ShortVideo` (auto-syncs plugin + 94-tool unified MCP server), OR AntiGem → Settings → Custom AntiGem Plugins → Repositories → add `sagarku03/ShortVideo` → install **DeepX Google Flow Studio**.
+2. Sign in to Google once in the Flow tab that opens in the AntiGem browser.
 
 ## Example
 > **User:** Generate these 60 poster prompts in 9:16 …

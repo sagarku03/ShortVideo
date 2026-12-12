@@ -521,7 +521,7 @@ export class FlowClient {
     try {
       if(sub.dryRun){job.request_sent=sub.sent;job.status='done';job.stage='dry run: blocked before sending';return;}
       job.stage=job.request.video?'submitting video':'generating image';let reply;
-      try{reply=await this.wait(async()=>{const r=await this.js(tabId,`s.capResult(${sub.seq})`);if(r.lost)throw new Error('Flow page reloaded before its reply; check flow_list_media before retrying');return r.done&&r;},job.request.video?60000:240000,500,job.abort.signal);}finally{this.pending=Math.max(0,this.pending-1);}
+      try{reply=await this.wait(async()=>{const r=await this.js(tabId,`s.capResult(${sub.seq})`);if(r.lost)throw new Error('Flow page reloaded before its reply; check flow_list_project_media before retrying');return r.done&&r;},job.request.video?60000:240000,500,job.abort.signal);}finally{this.pending=Math.max(0,this.pending-1);}
       if(reply.error)throw new Error(reply.error);
       if(reply.images){job.media_ids=reply.images.map(x=>x.mediaId);job.files=[];job.files=await this.files(tabId,reply.images.map(image=>({id:image.mediaId,url:image.url})));}
       else if(reply.mediaId && !job.request.video){job.media_ids=[reply.mediaId];job.files=[await this.file(tabId,reply.mediaId)];}
@@ -554,7 +554,7 @@ export class FlowClient {
       const media=await this.media(tabId,req.media_id);job.project_id=media.projectId;
       const up=req.action.startsWith('upscale');
       if(up){await this.page(tabId,media.projectId);job.knownMedia=(await this.contents(tabId,media.projectId)).map(m=>m.mediaId);return await this.send(tabId,{rpcs:[req.video?RPC.UPSCALE_VIDEO:RPC.UPSCALE_IMAGE],mediaId:req.media_id,dryRun:req.dry_run},()=>this.tileAction(tabId,media.title || req.media_id,['Download',req.video?req.resolution:req.resolution+' Upscaled']));}
-      if(req.action==='extend'&&!/(?:omni|abra|macaron)/i.test(media.modelKey||''))throw new Error('Extend requires an Omni Flash 1.2 clip (Veo Extend retired Nov 5, 2026); use flow_extract_frame and flow_generate_video with start_frame instead');
+      if(req.action==='extend'&&!/(?:omni|abra|macaron)/i.test(media.modelKey||''))throw new Error('Extend requires an Omni Flash 1.2 clip (Veo Extend retired Nov 5, 2026); use flow_extract_video_frame and flow_generate_videos_standard with start_frame instead');
       await this.page(tabId,media.projectId,`/edit/${media.workflowId}`);await this.ensureStandardMode(tabId,{requireSettingsTrigger:false});
       if(req.action==='extend'){await this.wait(async()=> (await this.js(tabId,"s.clickAria('Add clip')")).ok,8000);await this.wait(async()=> (await this.js(tabId,"s.menuClick('Extend')")).ok,4000);}
       if(!req.video){const versions=(await this.contents(tabId,media.projectId)).filter(m=>m.workflowId===media.workflowId);if(versions.at(-1)?.mediaId!==req.media_id){await this.js(tabId,'s.openHistory()');const count=(await this.js(tabId,'s.historyCount()')).count;let found=false;for(let i=count-1;i>=0;i--){await this.js(tabId,`s.historyClick(${i})`);try{await this.wait(async()=> (await this.js(tabId,'s.mainImageId()')).id===req.media_id,1500);found=true;break;}catch{}}if(!found)throw new Error('Requested image version was not found');}}

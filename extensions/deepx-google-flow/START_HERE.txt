@@ -1,11 +1,12 @@
 ====================================================================
-  DEEPX GOOGLE FLOW STUDIO (v1.0.0): ANTIGEM PLUGIN QUICK START
+  SHORTVIDEO GOOGLE FLOW STUDIO (v1.2.8): ANTIGEM PLUGIN QUICK START
 ====================================================================
-1. Install: AntiGem → Settings → Custom AntiGem Plugins → Repositories →
-   add  Dipeshkrydv/antigem_plugins  → install "DeepX Google Flow Studio"
-   (or Install ZIP of this folder).
-2. MCP: MCP settings → Custom AntiGem Plugin MCP → choose
-   "DeepX Google Flow Studio".
+1. Install: Run `./install.sh --register-mcp` inside `ShortVideo`, OR
+   AntiGem -> Settings -> Custom AntiGem Plugins -> Repositories ->
+   add `sagarku03/ShortVideo` -> install "DeepX Google Flow Studio"
+   (or Install ZIP from `~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip`).
+2. MCP: `shortvideo` MCP server (`shortvideo-mcp`) already exposes all
+   94 unified tools (33 `shortvideo_*` + 61 `flow_*`) with zero extra setup.
 3. Sign in to Google once in the Flow tab that opens in the AntiGem browser.
 4. In chat, just ask: "Generate 50 images of ..." / "Make videos from this script".
    The assistant asks ONE question (Agent Mode or Standard mode) and starts.
