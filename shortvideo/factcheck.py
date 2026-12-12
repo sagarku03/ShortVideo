@@ -2,37 +2,12 @@
 and Iterative Self-Correction Loop (FActScore + CoVe + CRITIC) for @SochWhatIf Scripts.
 """
 
-import functools
 import json
 import re
-import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
-from .growth import _extract_tokens, score_script
-from .research import deep_research_topic, validate_public_url, verify_claims_against_sources
-
-
-def with_retry(max_retries: int = 2, base_delay: float = 0.8):
-    """Exponential backoff retry decorator for transient network lookups."""
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_exc = None
-            for attempt in range(max_retries + 1):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as exc:
-                    last_exc = exc
-                    if attempt < max_retries:
-                        time.sleep(base_delay * (2 ** attempt))
-            if last_exc is not None:
-                raise last_exc
-        return wrapper
-    return decorator
-
-_HTTP_HEADERS = {"User-Agent": "SochWhatIfFactCheck/2.0 (+https://github.com/sagarku03/ShortVideo)"}
+from .growth import _split_sentences_decimal_safe, score_script
+from .research import deep_research_topic, verify_claims_against_sources
 
 _METRIC_CLAIM_RE = re.compile(
     r"(?:"
@@ -106,27 +81,12 @@ _STOP_CAP_WORDS = {
 }
 
 
-@with_retry(max_retries=2, base_delay=0.6)
-def _fetch_json_strict(url: str, timeout: float = 4.0) -> dict:
-    validate_public_url(url)
-    req = urllib.request.Request(url, headers=_HTTP_HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
-
-
-def _fetch_json(url: str, timeout: float = 4.0) -> dict | None:
-    try:
-        return _fetch_json_strict(url, timeout=timeout)
-    except Exception:
-        return None
-
-
 def _norm_entity_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def _extract_entities_from_text(text: str) -> list[str]:
-    """Identify canonical Wikipedia/Wikidata search entities inside a Hinglish/English claim."""
+    """Identify canonical search entities inside a Hinglish/English claim."""
     entities: list[str] = []
     seen_low = set()
     low = text.lower()
@@ -146,77 +106,9 @@ def _extract_entities_from_text(text: str) -> list[str]:
     return entities[:12]
 
 
-def verify_entity_wikipedia(entity: str, timeout: float = 4.0) -> dict | None:
-    """Look up canonical Wikipedia REST summary for objective fact verification."""
-    q = urllib.parse.quote(entity.strip())
-    search_data = _fetch_json(f"https://en.wikipedia.org/w/rest.php/v1/search/page?q={q}&limit=1", timeout=timeout)
-    if not search_data:
-        return None
-    pages = search_data.get("pages") or []
-    if not pages:
-        return None
-    key = urllib.parse.quote(str(pages[0].get("key", "")))
-    summary = _fetch_json(f"https://en.wikipedia.org/api/rest_v1/page/summary/{key}", timeout=timeout)
-    if not summary or not summary.get("extract"):
-        return None
-    return {
-        "source": "wikipedia_rest",
-        "query": entity,
-        "title": summary.get("title"),
-        "description": summary.get("description"),
-        "extract": str(summary.get("extract", ""))[:1200],
-        "url": summary.get("content_urls", {}).get("desktop", {}).get("page", ""),
-    }
-
-
-def verify_concept_openalex(query: str, timeout: float = 4.0) -> dict | None:
-    """Look up top cited scholarly reference via OpenAlex API without needing an API key."""
-    url = "https://api.openalex.org/works?" + urllib.parse.urlencode({"search": query, "per-page": 1, "sort": "cited_by_count:desc"})
-    data = _fetch_json(url, timeout=timeout)
-    if not data:
-        return None
-    works = data.get("results") or []
-    if not works:
-        return None
-    w = works[0]
-    return {
-        "source": "openalex_scholarly",
-        "query": query,
-        "title": w.get("title"),
-        "publication_year": w.get("publication_year"),
-        "cited_by_count": w.get("cited_by_count"),
-        "doi": w.get("doi"),
-    }
-
-
-def verify_entity_wikidata(entity: str, timeout: float = 4.0) -> dict | None:
-    """Verify structured entity identity via Wikidata wbsearchentities API."""
-    url = "https://www.wikidata.org/w/api.php?" + urllib.parse.urlencode({
-        "action": "wbsearchentities",
-        "search": entity,
-        "language": "en",
-        "format": "json",
-        "limit": 1,
-    })
-    data = _fetch_json(url, timeout=timeout)
-    if not data:
-        return None
-    hits = data.get("search") or []
-    if not hits:
-        return None
-    h = hits[0]
-    return {
-        "source": "wikidata",
-        "query": entity,
-        "id": h.get("id"),
-        "label": h.get("label"),
-        "description": h.get("description"),
-    }
-
-
 def extract_atomic_claims(script_text: str) -> list[dict]:
     """Decompose script into verifiable atomic claims (FActScore / CoVe style)."""
-    sentences = [s.strip() for s in re.findall(r"[^.!?\n।]+[.!?।]?", script_text.strip()) if _extract_tokens(s)]
+    sentences = _split_sentences_decimal_safe(script_text)
     claims = []
     for idx, sent in enumerate(sentences, start=1):
         metrics = _METRIC_CLAIM_RE.findall(sent)
@@ -261,7 +153,7 @@ def audit_script_loop(
             "loop_status": "RETRY_REQUIRED",
             "fact_audit_score": 0,
             "blocking_issues": ["Empty script_text provided."],
-            "correction_steps": ["Write a full 45-66s (flexible 40-70s / 115-205w) simple conversational Hindi What-If script after 50+ source web research."],
+            "correction_steps": ["Write a tight 28-55s sweet-spot (flexible 25-66s / 75-190w) simple conversational Hindi What-If script after 50+ source web research."],
         }
 
     retention_res = score_script(clean, wpm=wpm, closing_line=closing_line, mode="shorts")
@@ -272,7 +164,13 @@ def audit_script_loop(
         if research_dossier_path and Path(research_dossier_path).exists():
             try:
                 loaded = json.loads(Path(research_dossier_path).read_text(encoding="utf-8"))
-                if int(loaded.get("sources_checked_count", 0)) >= min_sources:
+                same_topic = True
+                if topic and loaded.get("topic"):
+                    t_cur = {w for w in re.findall(r"[a-z0-9]{3,}", str(topic).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
+                    t_old = {w for w in re.findall(r"[a-z0-9]{3,}", str(loaded.get("topic")).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
+                    if t_cur and t_old and not (t_cur & t_old):
+                        same_topic = False
+                if same_topic and int(loaded.get("sources_checked_count", 0)) >= min_sources:
                     dossier = loaded
             except Exception:
                 dossier = None
@@ -375,13 +273,15 @@ def audit_script_loop(
     if retention_res["word_count"] < 45:
         fact_score -= 10
         blocking_issues.append(
-            f"Script too short ({retention_res['word_count']} words, ~{retention_res['estimated_duration_sec']}s): expand into ~45-66s sweet spot (flexible 40-70s / 115-205w) in simple daily Hindi."
+            f"Script too short ({retention_res['word_count']} words, ~{retention_res['estimated_duration_sec']}s): expand into 28-55s tight sweet spot (flexible 25-66s / 75-190w) in simple daily Hindi."
         )
     if retention_res.get("jargon_words_found"):
         fact_score -= min(18, len(retention_res["jargon_words_found"]) * 6)
-        warnings.append(
-            f"Textbook jargon detected ({retention_res['jargon_words_found'][:4]}): simplify into everyday conversational Hindi so a 7-year-old understands."
-        )
+        j_msg = f"Textbook jargon detected ({retention_res['jargon_words_found'][:4]}): simplify into everyday conversational Hindi so a 7-year-old understands."
+        if len(retention_res["jargon_words_found"]) >= 3:
+            blocking_issues.append(j_msg)
+        else:
+            warnings.append(j_msg)
     if retention_res["verdict"] < 76:
         fact_score -= 8
         blocking_issues.extend(retention_res.get("swipe_risk_zones", []) or [f"Retention score {retention_res['verdict']} < 76 threshold."])
@@ -389,6 +289,10 @@ def audit_script_loop(
         warnings.append(f"{len(retention_res['long_sentences_gt_14w'])} sentences exceed 14 words; tighten phrasing for clean spoken clarity.")
 
     fact_score = max(0, min(100, fact_score))
+    if not blocking_issues and fact_score < 82:
+        blocking_issues.append(
+            f"Overall factual audit score {fact_score}/100 is below 82 threshold — add concrete sourced facts and simplify flagged phrasing."
+        )
     approved = (not blocking_issues) and fact_score >= 82 and retention_res["verdict"] >= 76
 
     if approved:

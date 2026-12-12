@@ -989,7 +989,7 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
     for root in search_roots:
         if not root.exists():
             continue
-        for fname in ("project.json", "plan.json"):
+        for fname in ("project.json", "continuity_plan.json", "plan.json"):
             for p in list(root.glob(f"*_project/{fname}")) + list(root.glob(f"*_v*/{fname}")) + list(root.glob(f"*/{fname}")) + list(root.glob(fname)):
                 rp = str(p.resolve())
                 if rp in seen_files:
@@ -999,9 +999,12 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
                     data = json.loads(p.read_text(encoding="utf-8"))
                 except Exception:
                     continue
+                from .seo import _extract_title_lines_text
+
                 texts = [
                     str(data.get("title", "")),
                     str(data.get("topic", "")),
+                    _extract_title_lines_text(data),
                     str(data.get("top_header", "")),
                     str(data.get("line1", "")),
                     str(data.get("line2", "")),

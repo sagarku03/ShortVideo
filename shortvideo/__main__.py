@@ -24,8 +24,8 @@ from .orchestrator import finish_episode, inspect_episode_state, prep_episode, s
 from .renderer import build_video, validate_project
 from .research import deep_research_topic
 from .scroll_stop import check_scroll_stop
-from .seo import build_multiplatform_seo_pack, lint_facebook_post, lint_human_copy, lint_instagram_caption
-from .templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
+from .seo import build_multiplatform_seo_pack
+from .templates import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
 from .topics import discover_topics
 from .visual_continuity import check_visual_continuity
 from .voice import format_storytelling_script, generate_cartesia_voiceover
@@ -88,6 +88,8 @@ def main():
     p_scaf.add_argument("--quality", choices=["720p", "1080p", "1080p_hq", "2k", "4k"], default="2k", help="Output resolution preset (default '2k' = 1440x2560)")
     p_scaf.add_argument("--fps", type=int, default=60, help="Frame rate (default 60)")
     p_scaf.add_argument("--bgm", default=None, help="Optional custom BGM wav/mp3 path")
+    p_scaf.add_argument("--topic", default=None, help="Optional full topic prompt for packaging SEO & ledger tracking")
+    p_scaf.add_argument("--canonical-key", default=None, help="Optional persistent canonical duplicate key")
     p_scaf.add_argument("--out", required=True)
 
     p_val = sub.add_parser("validate", help="Validate project.json before rendering")
@@ -170,6 +172,10 @@ def main():
     p_seo.add_argument("--config", default=None, help="Optional episode project.json")
     p_seo.add_argument("--topic", default=None)
     p_seo.add_argument("--title", default=None)
+    p_seo.add_argument("--script", default=None, help="Optional script text or file path")
+    p_seo.add_argument("--caption-ig", default=None, help="Optional custom Instagram caption to lint")
+    p_seo.add_argument("--caption-fb", default=None, help="Optional custom Facebook caption to lint")
+    p_seo.add_argument("--target-keyword", action="append", dest="target_keywords", help="Optional target SEO keyword (repeatable)")
     p_seo.add_argument("--out", default=None)
 
     p_smm = sub.add_parser("social-metrics", help="Analyze IG/YT/FB engagement rate, save/share rates & CTR from JSON")
@@ -254,7 +260,7 @@ def main():
 
     p_mc = sub.add_parser("mine-comments", help="Harvest viewer questions, Part-2 demand & objections into ranked What-If topics")
     p_mc.add_argument("--file", default=None, help="Comments .json/.csv/.txt file")
-    p_mc.add_argument("--video-id", default=None, help="Optional YouTube video ID (uses YOUTUBE_API_KEY)")
+    p_mc.add_argument("--video-id", default=None, help="Optional YouTube video ID or URL (uses YOUTUBE_API_KEY or zero-key yt-dlp fallback)")
     p_mc.add_argument("--api-key", default=None)
     p_mc.add_argument("--max-results", type=int, default=50)
     p_mc.add_argument("--top", type=int, default=10)
@@ -322,14 +328,23 @@ def main():
     elif args.cmd == "plan":
         ana = detect_speech_segments(args.audio)
         timed_phrases = None
+        vtt_path = None
+        word_src = None
         if args.captions:
             timed_phrases = load_caption_phrases(args.captions)
+            cp = Path(args.captions).resolve()
+            vtt_path = str(cp) if cp.suffix.lower() == ".vtt" else None
+            word_src = "captions_file"
         elif args.script:
             raw_txt = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
             texts = split_script_into_phrases(raw_txt)
             if texts:
                 base_p = align_phrases_to_audio(args.audio, texts)["phrases"]
-                timed_phrases = sync_phrases_with_groq(args.audio, base_p, fallback_on_error=True)["phrases"]
+                vtt_out = Path(args.out).resolve().with_name("word_timings.vtt") if args.out else Path(args.audio).resolve().with_name("word_timings.vtt")
+                sync_res = sync_phrases_with_groq(args.audio, base_p, out_vtt_path=vtt_out, fallback_on_error=True)
+                timed_phrases = sync_res["phrases"]
+                vtt_path = sync_res.get("word_vtt_path")
+                word_src = sync_res.get("word_timestamp_source")
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.worlds,
@@ -339,6 +354,8 @@ def main():
             narrative_mode=args.narrative_mode,
             seed_text=args.seed,
             explicit_triggers=args.triggers,
+            word_vtt_path=vtt_path,
+            word_timestamp_source=word_src,
         )
         txt = json.dumps(plan, indent=2, ensure_ascii=False)
         if args.out:
@@ -374,6 +391,8 @@ def main():
             motion_mode=args.motion_mode,
             quality=args.quality,
             fps=args.fps,
+            topic=args.topic,
+            canonical_key=args.canonical_key,
         )
         if args.plan:
             plan_obj = load_plan_dict(Path(args.plan))
@@ -389,7 +408,7 @@ def main():
                 total_duration=float(plan_obj.get("duration") or ana["duration"]),
                 **scaf_common,
             )
-            if plan_obj.get("keyframes") and not timed_phrases:
+            if plan_obj.get("keyframes") and not args.captions:
                 cfg["scenes"] = [
                     {
                         "file": k["file"],
@@ -506,13 +525,23 @@ def main():
     elif args.cmd == "package":
         print(json.dumps(lint_packaging(args.title, args.header, caption_ig=args.caption_ig, caption_fb=args.caption_fb), indent=2, ensure_ascii=False))
     elif args.cmd == "seo-pack":
+        from .seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
+
         cfg = json.loads(Path(args.config).resolve().read_text(encoding="utf-8")) if args.config else {}
         if args.topic:
             cfg["topic"] = args.topic
         if args.title:
             cfg["title"] = args.title
-        out_vid = Path(cfg.get("output_path") or "output.mp4")
+        if args.script:
+            raw_sc = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
+            cfg["phrases"] = [{"start": 0.0, "end": 3.0, "text": ln.strip()} for ln in raw_sc.splitlines() if ln.strip()]
+        out_vid = Path(cfg.get("output_path") or (Path(args.config).resolve().with_suffix(".mp4") if args.config else "output.mp4"))
         res = build_multiplatform_seo_pack(cfg, out_vid, out_json=Path(args.out).resolve() if args.out else None)
+        if args.caption_ig:
+            res["custom_ig_lint"] = lint_instagram_caption(args.caption_ig, target_keywords=args.target_keywords or res.get("seo_seed_keywords", [])[:3])
+            res["custom_ig_humanizer"] = lint_human_copy(args.caption_ig)
+        if args.caption_fb:
+            res["custom_fb_lint"] = lint_facebook_post(args.caption_fb)
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "social-metrics":
         loaded = json.loads(Path(args.json).resolve().read_text(encoding="utf-8"))

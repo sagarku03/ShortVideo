@@ -191,7 +191,7 @@ def prep_episode(
     api_key: str | None = None,
 ) -> dict:
     """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
-    from .audio import align_phrases_to_audio, detect_speech_segments, load_caption_phrases, split_script_into_phrases
+    from .audio import align_phrases_to_audio, detect_speech_segments, split_script_into_phrases
     from .factcheck import audit_script_loop
     from .flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
     from .ledger import check_topic_duplicate
@@ -517,6 +517,12 @@ def finish_episode(
     scroll = check_scroll_stop(proj_file)
     ads = check_ad_suitability(config_path=proj_file)
     audit = audit_channel_compliance(proj_file)
+    vis_cont = {}
+    try:
+        from .visual_continuity import check_visual_continuity
+        vis_cont = check_visual_continuity(config_path=proj_file, harmonize=False)
+    except Exception as exc:
+        vis_cont = {"warning": str(exc)}
     save_episode_checkpoint(
         ep_dir,
         "validated_and_audited",
@@ -560,6 +566,10 @@ def finish_episode(
         "scroll_stop": {"score": scroll.get("scroll_stop_score"), "wcag": scroll.get("contrast_checks")},
         "ad_suitability": {"score": ads.get("ad_suitability_score"), "prediction": ads.get("icon_prediction")},
         "channel_audit": {"score": audit.get("monetization_readiness_score"), "risk": audit.get("risk_level")},
+        "visual_continuity": {
+            "passed": vis_cont.get("passed"),
+            "drift_outliers": vis_cont.get("drift_outliers", []),
+        },
         "quality_warnings": quality_warnings,
         "render": render_res,
         "state": state,

@@ -51,6 +51,11 @@ def apply_version(new_ver: str):
             )
             skill_file.write_text(s_txt, encoding="utf-8")
 
+    rules_root = ROOT / "RULES.md"
+    rules_agent = ROOT / ".agents" / "skills" / "shortvideo" / "RULES.md"
+    if rules_root.exists() and rules_agent.parent.exists():
+        rules_agent.write_text(rules_root.read_text(encoding="utf-8"), encoding="utf-8")
+
 
 def main():
     parser = argparse.ArgumentParser(description="Bump ShortVideo semantic version.")

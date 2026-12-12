@@ -24,6 +24,15 @@ _STOPWORDS = {
     "thi", "toh", "tum", "ulta", "un", "unka", "unke", "unki", "us", "uska", "uske", "uski",
     "usse", "waale", "wala", "wale", "wali", "wapas", "wo", "woh", "ya", "yahan", "yahin", "ye",
     "yeh",
+    # Common Devanagari Hindi stopwords
+    "अगर", "अब", "अभी", "और", "आप", "एक", "इस", "इसका", "इसके", "इसकी", "इसमें", "इसलिए",
+    "उसे", "उसका", "उसके", "उसकी", "कैसे", "क्या", "क्यों", "क्योंकि", "कर", "करो", "का",
+    "की", "के", "को", "कुछ", "कोई", "गया", "गई", "गये", "जब", "जैसे", "जाए", "जाएगा",
+    "जो", "तब", "तक", "था", "थी", "थे", "तो", "नहीं", "ने", "पर", "फिर", "बस",
+    "भी", "मगर", "में", "मैं", "मैंने", "मेरा", "मेरे", "मेरी", "या", "यह", "यहाँ", "ये",
+    "रहा", "रही", "रहे", "लेकिन", "लिए", "लोग", "लोगों", "वह", "वो", "वाला", "वाली", "वाले",
+    "सब", "सबसे", "सिर्फ", "से", "सोचो", "हम", "हर", "ही", "हुआ", "हुई", "हुए", "है", "हैं",
+    "हो", "होगा", "होगी", "होता", "होती",
 }
 
 # Concrete visual nouns, geography, physics, and objects across EN + Hinglish
@@ -59,6 +68,14 @@ _CONCRETE_VISUAL_TERMS = {
     "steel", "lohe", "concrete", "cement", "glass", "sheesha", "mirror", "shadow", "andhera",
     "darkness", "roshni", "light", "rays", "kirnein", "radiation", "dust", "dhool", "smoke",
     "dhuan", "steam", "bhaap", "gravity", "magnet", "laser", "nuclear", "bomb", "missile",
+    # Devanagari concrete nouns
+    "दिल्ली", "मुंबई", "कोलकाता", "चेन्नई", "हैदराबाद", "कश्मीर", "लद्दाख", "हिमालय", "गंगा",
+    "भारत", "पृथ्वी", "धरती", "दुनिया", "सूरज", "चाँद", "चांद", "मंगल", "अंतरिक्ष", "समुद्र",
+    "नदी", "आसमान", "बादल", "पानी", "बर्फ", "आग", "बिजली", "भूकंप", "तूफान", "बाढ़",
+    "बारिश", "रेगिस्तान", "जंगल", "पेड़", "पहाड़", "मिट्टी", "जमीन", "शहर", "गाँव", "इमारत",
+    "पुल", "सड़क", "घर", "खिड़की", "दरवाजा", "गाड़ी", "ट्रेन", "रॉकेट", "रोबोट", "फोन",
+    "बैंक", "पैसा", "रुपया", "डॉलर", "सोना", "हीरा", "कोहिनूर", "पुलिस", "सेना", "अस्पताल",
+    "दिल", "दिमाग", "आँख", "खून", "हाथ", "भीड़", "राजा", "रानी", "झंडा", "नक्शा", "अंधेरा", "रोशनी",
 }
 
 _ACTION_TURN_TERMS = {
@@ -68,18 +85,20 @@ _ACTION_TURN_TERMS = {
     "takra", "flood", "doob", "sinking", "dhansne", "evaporate", "crack", "toot", "break",
     "achanak", "suddenly", "turant", "instantly", "palat", "flip", "reverse", "ulta",
     "chha", "dark", "blackout", "fail", "failure", "warn", "alarm",
+    "गायब", "बर्बाद", "धमाका", "भूकंप", "टूटे", "फट", "जम", "पिघल", "डूब", "रुक", "बंद", "अचानक", "तुरंत",
 }
 
 _QUANT_UNITS = {
     "second", "seconds", "sec", "minute", "minutes", "min", "hour", "hours", "ghante", "ghanta",
     "day", "days", "din", "year", "years", "saal", "percent", "km", "kmh", "baje", "crore",
     "karod", "lakh", "million", "billion", "degree", "degrees", "feet", "meter", "meters",
+    "सेकंड", "मिनट", "घंटे", "घंटा", "दिन", "साल", "करोड़", "लाख", "प्रतिशत", "किलो", "डिग्री", "मीटर",
 }
 
 
 def clean_token(tok: str) -> str:
-    """Normalize a word token keeping inner hyphens/numbers while trimming outer punctuation."""
-    return re.sub(r"^[^\w%]+|[^\w%]+$", "", tok)
+    """Normalize a word token keeping Devanagari matras, inner hyphens, and numbers while trimming outer punctuation."""
+    return re.sub(r"^[^\w%\u0900-\u097f]+|[^\w%\u0900-\u097f]+$", "", tok)
 
 
 def extract_visual_triggers(

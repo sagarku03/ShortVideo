@@ -554,6 +554,37 @@ def _extract_interaction_binary(resp_json: dict, media_type: str) -> bytes:
     raise RuntimeError(f"Gemini Interactions response did not contain '{media_type}' output.")
 
 
+def _trim_dead_air_and_realign(
+    out_resolved: Path,
+    phrases: list[dict],
+    duration: float,
+    word_source: str,
+    max_pause_sec: float = 0.22,
+) -> tuple[list[dict], float, bool, float, str]:
+    """Compress lead dead-air and long pauses in WAV, then re-align phrase boundaries cleanly."""
+    try:
+        vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
+        segs = vad_info.get("speech_segments") or []
+        has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
+        has_long_gaps = bool(vad_info.get("silences"))
+        if segs and (has_lead_air or has_long_gaps):
+            tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
+            tight_res = tighten_pauses(
+                out_resolved,
+                tight_tmp,
+                max_pause=max_pause_sec,
+                min_silence=max_pause_sec,
+            )
+            os.replace(tight_tmp, out_resolved)
+            new_dur = float(tight_res["new_duration"])
+            orig_dur = float(tight_res["original_duration"])
+            realigned = align_phrases_to_audio(out_resolved, [p["text"] for p in phrases])
+            return realigned["phrases"], new_dur, True, orig_dur, f"{word_source}+tightened_vad_sync"
+    except Exception:
+        pass
+    return phrases, duration, False, duration, word_source
+
+
 def synthesize_gemini_tts_wav(
     script_text: str,
     out_wav: Path,
@@ -561,9 +592,14 @@ def synthesize_gemini_tts_wav(
     voice_name: str = "Kore",
     style: str = "storyteller",
     out_phrases_json: Path | None = None,
+    out_vtt_path: Path | None = None,
+    tighten_dead_air: bool = True,
+    max_pause_sec: float = 0.22,
+    sync_groq_words: bool = True,
+    groq_api_key: str | None = None,
 ) -> dict:
     """Backup TTS provider using Gemini 3.8 Interactions API + acoustic 10ms RMS phrase/word aligner."""
-    g_key = (gemini_api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+    g_key = resolve_env_secret("GEMINI_API_KEY", explicit=gemini_api_key) or resolve_env_secret("GOOGLE_API_KEY")
     if not g_key:
         raise ValueError("Missing GEMINI_API_KEY / GOOGLE_API_KEY for Gemini TTS fallback.")
 
@@ -614,53 +650,62 @@ def synthesize_gemini_tts_wav(
     out_resolved.parent.mkdir(parents=True, exist_ok=True)
     out_resolved.write_bytes(wav_bytes)
 
-    from .audio import align_phrases_to_audio, get_duration
+    from .audio import get_duration
 
     dur = get_duration(out_resolved)
-    aligned = align_phrases_to_audio(out_resolved, plain_phrases, total_duration=dur)
-    if res is not None and tighten_dead_air:
-        try:
-            vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
-            segs = vad_info.get("speech_segments") or []
-            has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
-            has_long_gaps = bool(vad_info.get("silences"))
-            if segs and (has_lead_air or has_long_gaps):
-                tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
-                tight_res = tighten_pauses(
-                    out_resolved,
-                    tight_tmp,
-                    max_pause=max_pause_sec,
-                    min_silence=max_pause_sec,
-                )
-                os.replace(tight_tmp, out_resolved)
-                new_dur = float(tight_res["new_duration"])
-                res["duration"] = new_dur
-                res["dead_air_trimmed"] = True
-                res["original_duration"] = float(tight_res["original_duration"])
-                res["phrases"] = align_phrases_to_audio(
-                    out_resolved,
-                    [p["text"] for p in res["phrases"]],
-                    total_duration=new_dur,
-                )
-                word_source = f"{word_source}+tightened_vad_sync"
-        except Exception:
-            pass
+    aligned_res = align_phrases_to_audio(out_resolved, plain_phrases)
+    phrases = aligned_res["phrases"]
+    word_source = "acoustic_rms_aligner"
+    dead_air_trimmed = False
+    orig_dur = dur
+    if tighten_dead_air:
+        phrases, dur, dead_air_trimmed, orig_dur, word_source = _trim_dead_air_and_realign(
+            out_resolved, phrases, dur, word_source, max_pause_sec=max_pause_sec,
+        )
 
-    if out_phrases_json is not None:
+    resolved_vtt = (
+        out_vtt_path.resolve()
+        if out_vtt_path is not None
+        else (out_phrases_json.resolve().with_name("word_timings.vtt") if out_phrases_json is not None else out_resolved.with_name("word_timings.vtt"))
+    )
+    extra_meta: dict = {}
+    if sync_groq_words:
+        sync_res = sync_phrases_with_groq(
+            out_resolved,
+            phrases,
+            out_phrases_json=out_phrases_json,
+            out_vtt_path=resolved_vtt,
+            api_key=groq_api_key,
+            fallback_on_error=True,
+        )
+        phrases = sync_res["phrases"]
+        if sync_res.get("word_vtt_path"):
+            extra_meta["word_vtt_path"] = sync_res["word_vtt_path"]
+        extra_meta["word_count"] = sync_res.get("word_count", 0)
+        extra_meta["word_timestamp_precision"] = sync_res.get("precision", "3-digit-ms")
+        if sync_res.get("word_timestamp_source") != "fallback_existing":
+            word_source = sync_res["word_timestamp_source"]
+        if sync_res.get("phrases_path"):
+            extra_meta["phrases_path"] = sync_res["phrases_path"]
+    elif out_phrases_json is not None:
         pj = out_phrases_json.resolve()
         pj.parent.mkdir(parents=True, exist_ok=True)
-        pj.write_text(json.dumps(aligned, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        pj.write_text(json.dumps(phrases, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        extra_meta["phrases_path"] = str(pj)
 
     return {
         "audio_path": str(out_resolved),
         "duration": round(dur, 3),
-        "phrase_count": len(aligned),
-        "phrases": aligned,
+        "dead_air_trimmed": dead_air_trimmed,
+        "original_duration": round(orig_dur, 3),
+        "phrase_count": len(phrases),
+        "phrases": phrases,
         "provider": "gemini_interactions_tts",
         "model_id": "gemini-3.8-flash-tts",
         "style": style,
-        "word_timestamp_source": "acoustic_rms_aligner",
+        "word_timestamp_source": word_source,
         "recommended_voice_fx": VOICE_STYLE_PRESETS.get(style.strip().lower(), VOICE_STYLE_PRESETS["storyteller"])["recommended_fx"],
+        **extra_meta,
     }
 
 
@@ -778,32 +823,14 @@ def generate_cartesia_voiceover(
             word_source = "cartesia_sse+acoustic_fallback" if sse_words_used else "acoustic_rms_aligner"
 
     if res is not None and tighten_dead_air:
-        try:
-            vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
-            segs = vad_info.get("speech_segments") or []
-            has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
-            has_long_gaps = bool(vad_info.get("silences"))
-            if segs and (has_lead_air or has_long_gaps):
-                tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
-                tight_res = tighten_pauses(
-                    out_resolved,
-                    tight_tmp,
-                    max_pause=max_pause_sec,
-                    min_silence=max_pause_sec,
-                )
-                os.replace(tight_tmp, out_resolved)
-                new_dur = float(tight_res["new_duration"])
-                res["duration"] = new_dur
-                res["dead_air_trimmed"] = True
-                res["original_duration"] = float(tight_res["original_duration"])
-                res["phrases"] = align_phrases_to_audio(
-                    out_resolved,
-                    [p["text"] for p in res["phrases"]],
-                    total_duration=new_dur,
-                )
-                word_source = f"{word_source}+tightened_vad_sync"
-        except Exception:
-            pass
+        new_ph, new_dur, trimmed, orig_d, word_source = _trim_dead_air_and_realign(
+            out_resolved, res["phrases"], float(res["duration"]), word_source, max_pause_sec=max_pause_sec,
+        )
+        if trimmed:
+            res["phrases"] = new_ph
+            res["duration"] = new_dur
+            res["dead_air_trimmed"] = True
+            res["original_duration"] = orig_d
 
     resolved_vtt = (
         out_vtt_path.resolve()

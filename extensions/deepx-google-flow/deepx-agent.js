@@ -31,7 +31,12 @@ export function remodifyPromptForSafety(prompt) {
   for (const { from, to } of SAFETY_REPLACEMENTS) text = text.replace(from, to);
   if (text === prompt) {
     text = text.replace(/!+/g, '.').replace(/\s+/g, ' ').trim();
-    if (!/^cinematic|^high quality/i.test(text)) text = `Cinematic photorealistic composition: ${text}`;
+    const is2D = /2d\s*(?:flat|cartoon|comic|cel)/i.test(text);
+    if (is2D) {
+      if (!/safe editorial illustration/i.test(text)) text = `Clean safe editorial 2D flat comic illustration: ${text}`;
+    } else if (!/^cinematic|^high quality/i.test(text)) {
+      text = `Clean stylized editorial composition: ${text}`;
+    }
   }
   return text;
 }

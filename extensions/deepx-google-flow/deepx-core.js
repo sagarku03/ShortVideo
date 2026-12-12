@@ -12,7 +12,7 @@ import { createDeepXAgent, buildAgentParts, expandBulkRequest, isBlockError, rem
 
 // Shared by every plugin that embeds DeepX (deepx-google-flow, 2d-video-editing-studio, facebook-automation).
 let PLUGIN_ID = "deepx-google-flow";
-let PLUGIN_VERSION = "1.2.6";
+let PLUGIN_VERSION = "1.2.8";
 export function configureDeepX({ pluginId, version } = {}) { if (pluginId) PLUGIN_ID = pluginId; if (version) PLUGIN_VERSION = version; }
 
 const MODEL_ALIASES = {
@@ -318,8 +318,12 @@ function standardRequest(args, prompt, media) {
     else { const raw = Number.isFinite(d) && d > 0 ? d : 8; duration = [4, 6, 8].reduce((a, b) => Math.abs(b - raw) < Math.abs(a - raw) ? b : a, 8); }
   }
   const baseRefs = args.no_references ? [] : (args.references || args.reference_media_ids || args.hero_references || args.reference_assets || []);
-  const mentionRefs = (args.no_references || (video && (args.start_frame || args.end_frame))) ? [] : Array.from(String(prompt || '').matchAll(/(?<![#@_\p{L}\p{N}])@([\p{L}\p{N}_-]{2,})/gu), m => m[1]);
-  const references = [...new Set([...baseRefs, ...mentionRefs].filter(Boolean))];
+  const resolvedSet = new Set(baseRefs.map(x => String(x || '').trim().toLowerCase()));
+  const rawMentions = (args.no_references || args.ignore_prompt_mentions || (video && (args.start_frame || args.end_frame)))
+    ? []
+    : Array.from(String(prompt || '').matchAll(/(?<![#@_\p{L}\p{N}])@([\p{L}\p{N}_-]{2,})/gu), m => m[1])
+        .filter(h => !/^sochwhatif$/i.test(h) && !resolvedSet.has(h.toLowerCase()));
+  const references = [...new Set([...baseRefs, ...rawMentions].filter(Boolean))];
   return request({
     prompt, model, aspect_ratio: aspect, count: Math.max(1, Math.min(4, Number(args.count) || 1)), references,
     duration, resolution: video ? normResolution(args.resolution) : undefined,

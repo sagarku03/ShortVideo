@@ -462,11 +462,17 @@ def _split_span_on_triggers(
     explicit_floor = _EXPLICIT_TRIGGER_FLOOR_SEC if local_step >= 0.90 else min_hold
 
     # First slot starts cleanly at span_start; inherit any immediate opening trigger within min_hold
-    opening_trig = triggers[0] if triggers and (triggers[0]["start"] - span_start) < min_hold else None
+    opening_trig = (
+        triggers[0]
+        if triggers and triggers[0].get("start") is not None and (float(triggers[0]["start"]) - span_start) < min_hold
+        else None
+    )
     anchors: list[tuple[float, dict | None]] = [(span_start, opening_trig)]
 
     for trig in triggers:
         if opening_trig is not None and trig is opening_trig:
+            continue
+        if trig.get("start") is None:
             continue
         t_onset = float(trig["start"])
         cut_t = _snap_30fps(max(span_start, t_onset - _SYNC_LEAD_SEC))

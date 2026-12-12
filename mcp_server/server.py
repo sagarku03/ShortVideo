@@ -43,7 +43,7 @@ from shortvideo.seo import (
     lint_human_copy,
     lint_instagram_caption,
 )
-from shortvideo.templates import DEFAULT_WATERMARK, PLAYBOOK, build_continuity_plan, build_project_scaffold, get_playbook
+from shortvideo.templates import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
 from shortvideo.topics import discover_topics
 from shortvideo.visual_continuity import check_visual_continuity
 from shortvideo.voice import generate_cartesia_voiceover
@@ -131,6 +131,7 @@ CORE_TOOLS = [
                     "items": {"type": "string"},
                     "description": "Optional explicit trigger words/entities (e.g. ['Delhi', 'Hyderabad', 'Chennai']) to force millisecond-locked visual cuts on exact word onset.",
                 },
+                "seed_text": {"type": "string", "description": "Optional topic seed text for non-repeating narrative/theme selection."},
                 "output_plan_path": {"type": "string", "description": "Optional path to save continuity_plan.json."},
             },
             "required": ["audio_path"],
@@ -170,6 +171,8 @@ CORE_TOOLS = [
                 "quality": {"type": "string", "enum": ["720p", "1080p", "1080p_hq", "2k", "4k"], "description": "Video resolution preset (default '2k' = 1440x2560 QHD)."},
                 "fps": {"type": "integer", "description": "Video frame rate (default 60)."},
                 "bgm_path": {"type": "string", "description": "Optional custom background music WAV/MP3 path."},
+                "topic": {"type": "string", "description": "Optional full topic prompt for packaging SEO & ledger tracking."},
+                "canonical_key": {"type": "string", "description": "Optional persistent canonical duplicate key."},
                 "output_config_path": {"type": "string", "description": "Optional path to save project.json."},
             },
             "required": ["audio_path", "scenes_dir"],
@@ -583,7 +586,7 @@ CORE_TOOLS = [
             "properties": {
                 "comments": {"type": "array", "description": "Optional inline list of comment strings or {text, likes, replies} objects."},
                 "comments_path": {"type": "string", "description": "Optional path to .json, .csv, or .txt comments export."},
-                "video_id": {"type": "string", "description": "Optional YouTube video ID to fetch commentThreads (requires YOUTUBE_API_KEY)."},
+                "video_id": {"type": "string", "description": "Optional YouTube video ID or URL (uses YOUTUBE_API_KEY or zero-key yt-dlp fallback)."},
                 "api_key": {"type": "string", "description": "Optional YouTube Data API key."},
                 "max_results": {"type": "integer", "description": "Max YouTube comments to fetch when video_id is passed (default 50)."},
                 "top_n": {"type": "integer", "description": "Max follow-up topic clusters to return (default 10)."},
@@ -785,22 +788,34 @@ _BUNDLED_FLOW_NAMES = {t["name"] for t in _BUNDLED_FLOW_TOOLS}
 TOOLS = CORE_TOOLS + _BUNDLED_FLOW_TOOLS
 
 
-def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
-    """Resolve explicit {start, end, text} phrases from captions_path, phrases, or script_text."""
+def _resolve_timed_phrases_with_meta(
+    audio_path: str,
+    args: dict,
+    out_vtt_path: Path | None = None,
+) -> tuple[list[dict] | None, str | None, str | None]:
+    """Resolve explicit {start, end, text} phrases plus optional Groq word VTT path and timestamp source."""
     if args.get("captions_path"):
-        return load_caption_phrases(args["captions_path"])
+        cp = Path(args["captions_path"]).resolve()
+        return load_caption_phrases(cp), (str(cp) if cp.suffix.lower() == ".vtt" else None), "captions_file"
     raw_phrases = args.get("phrases")
     if raw_phrases:
         if all(isinstance(it, dict) and "start" in it and "end" in it for it in raw_phrases):
-            return raw_phrases
+            return raw_phrases, None, "provided_phrases"
         texts = [it["text"] if isinstance(it, dict) else str(it) for it in raw_phrases]
-        return align_phrases_to_audio(audio_path, texts)["phrases"]
+        return align_phrases_to_audio(audio_path, texts)["phrases"], None, "acoustic_rms_aligner"
     if args.get("script_text"):
         texts = split_script_into_phrases(args["script_text"])
         if texts:
             base = align_phrases_to_audio(audio_path, texts)["phrases"]
-            return sync_phrases_with_groq(audio_path, base, fallback_on_error=True)["phrases"]
-    return None
+            sync_res = sync_phrases_with_groq(audio_path, base, out_vtt_path=out_vtt_path, fallback_on_error=True)
+            return sync_res["phrases"], sync_res.get("word_vtt_path"), sync_res.get("word_timestamp_source")
+    return None, None, None
+
+
+def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
+    """Resolve explicit {start, end, text} phrases from captions_path, phrases, or script_text."""
+    phrases, _, _ = _resolve_timed_phrases_with_meta(audio_path, args)
+    return phrases
 
 
 def handle_tool_call(name: str, args: dict) -> dict:
@@ -824,7 +839,13 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "shortvideo_plan_continuity":
         ana = detect_speech_segments(args["audio_path"])
-        timed_phrases = _resolve_timed_phrases(args["audio_path"], args)
+        out_plan = args.get("output_plan_path")
+        vtt_target = Path(out_plan).resolve().with_name("word_timings.vtt") if out_plan else Path(args["audio_path"]).resolve().with_name("word_timings.vtt")
+        timed_phrases, vtt_path, word_src = _resolve_timed_phrases_with_meta(
+            args["audio_path"],
+            args,
+            out_vtt_path=vtt_target if args.get("script_text") else None,
+        )
         plan = build_continuity_plan(
             ana["speech_segments"],
             worlds=args.get("worlds"),
@@ -833,9 +854,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
             total_duration=ana["duration"],
             anchors=args.get("anchors"),
             narrative_mode=str(args.get("narrative_mode", "auto")),
+            seed_text=args.get("seed_text"),
             explicit_triggers=args.get("triggers"),
+            word_vtt_path=vtt_path,
+            word_timestamp_source=word_src,
         )
-        out_plan = args.get("output_plan_path")
         if out_plan:
             p = Path(out_plan).resolve()
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -863,6 +886,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
             motion_mode=str(args.get("motion_mode", "subtle_drift")),
             quality=str(args.get("quality", "2k")),
             fps=int(args.get("fps", 60)),
+            topic=args.get("topic"),
+            canonical_key=args.get("canonical_key"),
         )
         if plan_path:
             plan_obj = load_plan_dict(Path(plan_path))
@@ -880,7 +905,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 total_duration=float(plan_obj.get("duration") or ana["duration"]),
                 **scaf_common,
             )
-            if kfs and not timed_phrases:
+            if kfs and not args.get("captions_path"):
                 cfg["scenes"] = [
                     {
                         "file": k["file"],
@@ -928,7 +953,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
             plan = load_plan_dict(Path(args["plan_path"]))
         elif args.get("audio_path"):
             ana = detect_speech_segments(args["audio_path"])
-            plan = build_continuity_plan(ana["speech_segments"], worlds=args.get("worlds"))
+            plan = build_continuity_plan(
+                ana["speech_segments"],
+                worlds=args.get("worlds"),
+                total_duration=ana["duration"],
+            )
         else:
             raise ValueError("Either plan_path or audio_path is required")
         job = prepare_flow_job(
@@ -1194,13 +1223,12 @@ def handle_tool_call(name: str, args: dict) -> dict:
             cp = Path(args["config_path"]).resolve()
             cfg = json.loads(cp.read_text(encoding="utf-8"))
             out_vid = Path(cfg.get("output_path") or cp.with_suffix(".mp4"))
-        else:
-            if args.get("topic"):
-                cfg["topic"] = args["topic"]
-            if args.get("title"):
-                cfg["title"] = args["title"]
-            if args.get("script_text"):
-                cfg["phrases"] = [{"start": 0.0, "end": 3.0, "text": ln.strip()} for ln in args["script_text"].splitlines() if ln.strip()]
+        if args.get("topic"):
+            cfg["topic"] = args["topic"]
+        if args.get("title"):
+            cfg["title"] = args["title"]
+        if args.get("script_text"):
+            cfg["phrases"] = [{"start": 0.0, "end": 3.0, "text": ln.strip()} for ln in args["script_text"].splitlines() if ln.strip()]
         out_json_p = Path(args["out_json"]).resolve() if args.get("out_json") else None
         pack = build_multiplatform_seo_pack(cfg, out_vid, out_json=out_json_p)
         if args.get("caption_ig"):

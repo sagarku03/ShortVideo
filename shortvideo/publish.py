@@ -1,9 +1,7 @@
 """Auto-publish bundle generator: synced .srt closed captions, 4:5-safe Cover PNG, and YouTube/Reels SEO pack."""
 
-import json
-import re
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageFont
 
 
 def format_srt_timestamp(seconds: float) -> str:
@@ -41,13 +39,15 @@ def build_cover_frame(
     title_lines: list,
     out_cover: Path,
     bold_font_path: str | None = None,
+    sub_font_path: str | None = None,
     watermark: str = "@SochWhatIf",
     width: int | None = None,
     height: int | None = None,
+    theme: dict | None = None,
 ) -> Path:
     """Create a 4:5-center-safe high-contrast cover frame thumbnail scaled to target video width (2K default)."""
     from .qa import trim_uniform_outer_border
-    from .renderer import BLACK, H, W, WHITE, _even, build_static_header
+    from .renderer import H, W, _even, build_static_header
 
     cw = int(width or W)
     ch = int(height or H)
@@ -58,10 +58,12 @@ def build_cover_frame(
     px = 0
     py = header_h
 
-    canvas = Image.new("RGB", (cw, ch), (0, 0, 0))
+    bg_rgb = tuple(theme["bg_rgb"]) if isinstance(theme, dict) and "bg_rgb" in theme else (0, 0, 0)
+    canvas = Image.new("RGB", (cw, ch), bg_rgb)
     header = build_static_header(
         title_lines,
         bold_font_path,
+        theme=theme,
         header_h=header_h,
         header_kicker=None,
         width=cw,
@@ -89,7 +91,11 @@ def build_cover_frame(
     if watermark:
         from .renderer import _draw_translucent_watermark
         wm_sz = max(16, int(round(28 * scale)))
-        fnt = ImageFont.truetype(bold_font_path, wm_sz) if bold_font_path else ImageFont.load_default()
+        wm_path = sub_font_path or bold_font_path
+        try:
+            fnt = ImageFont.truetype(wm_path, wm_sz) if wm_path and Path(wm_path).exists() else ImageFont.load_default()
+        except OSError:
+            fnt = ImageFont.load_default()
         wm_y = int(round(1655 * scale))
         _draw_translucent_watermark(canvas, watermark, fnt, wm_y, scale, panel_w)
 

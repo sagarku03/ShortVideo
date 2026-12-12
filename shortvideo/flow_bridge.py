@@ -274,17 +274,41 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
             if opt_k in raw and raw[opt_k] is not None:
                 out[opt_k] = raw[opt_k]
         return "flow_batch_generate", out
-    if tool_name in ("deepx_job_status", "deepx_check_status"):
+    if tool_name in ("deepx_generate_image", "deepx_generate_video"):
+        is_video = tool_name == "deepx_generate_video"
+        model = raw.get("image_model") or raw.get("video_model") or raw.get("model") or ("Omni Flash 1.2" if is_video else DEFAULT_FLOW_IMAGE_MODEL)
+        out = {
+            "prompt": raw.get("prompt", ""),
+            "model": model,
+            "aspect_ratio": raw.get("aspect_ratio") or ("9:16" if is_video else "3:4"),
+            "wait_seconds": min(50, max(0, int(raw.get("wait_seconds") or 40))),
+        }
+        for opt_k in ("project_id", "dry_run", "count", "references", "download_folder", "filename", "duration", "resolution", "start_frame", "end_frame"):
+            if opt_k in raw and raw[opt_k] is not None:
+                out[opt_k] = raw[opt_k]
+        return ("flow_generate_video" if is_video else "flow_generate_image"), out
+    if tool_name in ("deepx_batch_generate", "deepx_rapid_batch_dispatch"):
+        return "flow_batch_generate", raw
+    if tool_name == "deepx_job_status":
         out = {"wait_seconds": min(50, max(0, int(raw.get("wait_seconds") or 30)))}
         if raw.get("job_id"):
             out["job_id"] = raw["job_id"]
         if raw.get("job_ids"):
             out["job_ids"] = raw["job_ids"]
         return "flow_get_job", out
-    if tool_name in ("deepx_flow_agent_status", "flow_agent_status", "deepx_check_login"):
+    if tool_name == "deepx_check_status":
+        return "flow_video_status", {"media_ids": [raw["media_id"]] if raw.get("media_id") else raw.get("media_ids", []), "download": raw.get("download", True)}
+    if tool_name in ("deepx_status", "deepx_flow_agent_status", "flow_agent_status", "deepx_check_login"):
         return "flow_status", {}
+    if tool_name == "deepx_open_new_project":
+        return "flow_create_project", raw
+    if tool_name == "deepx_rename_project":
+        return "flow_rename_project", {"project_id": raw.get("project_id", ""), "title": raw.get("new_name") or raw.get("title", "")}
+    if tool_name == "deepx_upload_asset":
+        return "flow_upload_media", {"file_paths": [raw["file_path"]] if raw.get("file_path") else raw.get("file_paths", []), "project_id": raw.get("project_id")}
     if tool_name == "deepx_cancel_job":
-        return "flow_cancel", ({"job_id": raw["job_id"]} if raw.get("job_id") else raw)
+        cid = raw.get("job_id") or raw.get("batch_id")
+        return "flow_cancel", ({"job_id": cid} if cid else raw)
     return tool_name, raw
 
 

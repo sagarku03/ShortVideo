@@ -125,11 +125,14 @@ def _normalize_single_token(tok: str) -> str:
         cand = t[:-3] + "y"
         if cand in _CONCEPT_SYNONYMS:
             return _CONCEPT_SYNONYMS[cand]
-    if len(t) > 4 and t.endswith("s") and not t.endswith("ss"):
+    if len(t) > 4 and t.endswith("s") and not t.endswith(("ss", "is", "us", "as", "os", "sh", "ch", "es")):
         cand = t[:-1]
         if cand in _CONCEPT_SYNONYMS:
             return _CONCEPT_SYNONYMS[cand]
         return cand
+    if len(t) > 5 and t.endswith(("shes", "ches", "sses", "xes")):
+        cand = t[:-2]
+        return _CONCEPT_SYNONYMS.get(cand, cand)
     return t
 
 
@@ -380,7 +383,7 @@ def check_topic_duplicate(
             best_sim, best_reason, best_rec = 1.0, "EXACT_CANONICAL_KEY", rec
             break
 
-        # Strip generic framing/location/duration modifiers when checking if two topics share a core subject
+        # Strip generic framing/time modifiers; keep real geographic/entity anchors unless no other subject exists
         generic_filler = {"whatif", "what", "if", "hoga", "video", "scenario"}
         wrapper_modifiers = generic_filler | {
             "disappear", "stop", "crash", "ban", "fail", "earth", "india", "history", "future",
@@ -392,8 +395,8 @@ def check_topic_duplicate(
         if not c_core or not r_core:
             continue
 
-        c_subjects = {t for t in (c_core - wrapper_modifiers) if not t.isdigit()}
-        r_subjects = {t for t in (r_core - wrapper_modifiers) if not t.isdigit()}
+        c_subjects = {t for t in (c_core - wrapper_modifiers) if not t.isdigit()} or {t for t in c_core if not t.isdigit()}
+        r_subjects = {t for t in (r_core - wrapper_modifiers) if not t.isdigit()} or {t for t in r_core if not t.isdigit()}
         shared_subjects = c_subjects & r_subjects
         if not shared_subjects:
             continue
@@ -401,7 +404,8 @@ def check_topic_duplicate(
         overlap = c_core & r_core
         min_len = max(1, min(len(c_core), len(r_core)))
         overlap_ratio = len(overlap) / min_len
-        subj_ratio = len(shared_subjects) / max(1, min(len(c_subjects), len(r_subjects)))
+        raw_subj_ratio = len(shared_subjects) / max(1, min(len(c_subjects), len(r_subjects)))
+        subj_boost = (raw_subj_ratio * 0.85) if (len(shared_subjects) >= 2 or max(len(c_subjects), len(r_subjects)) <= 3) else 0.0
         jaccard = len(overlap) / max(1, len(c_core | r_core))
 
         # Tier 2: Explicit number + core subject fingerprint match (e.g., 500 + human/lifespan, 5 + oxygen, 7 + upi)
@@ -421,7 +425,7 @@ def check_topic_duplicate(
         r_norm_str = " ".join(sorted(r_core))
         fuzzy = difflib.SequenceMatcher(None, c_norm_str, r_norm_str).ratio()
 
-        sim = round(max(overlap_ratio, subj_ratio * 0.85, entity_num_score, 0.55 * jaccard + 0.45 * fuzzy), 3)
+        sim = round(max(overlap_ratio, subj_boost, entity_num_score, 0.55 * jaccard + 0.45 * fuzzy), 3)
         if sim > best_sim:
             best_sim = sim
             best_reason = reason if entity_num_score >= overlap_ratio else (
@@ -478,14 +482,15 @@ def record_rendered_video(
     if ledger_path is None and (_is_temp_path(config_path) or _is_temp_path(output_path)):
         return {"recorded": False, "reason": "skipped_temp_test_render"}
 
+    cfg_path_obj = Path(config_path) if config_path else None
     cfg: dict = {}
-    if config_path and Path(config_path).exists():
+    if cfg_path_obj and cfg_path_obj.exists():
         try:
-            cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+            cfg = json.loads(cfg_path_obj.read_text(encoding="utf-8"))
         except Exception:
             cfg = {}
 
-    resolved_title = (title or _extract_title_from_cfg(cfg) or (Path(output_path).stem if output_path else "") or (config_path.parent.name if config_path else "")).strip()
+    resolved_title = (title or _extract_title_from_cfg(cfg) or (Path(output_path).stem if output_path else "") or (cfg_path_obj.parent.name if cfg_path_obj else "")).strip()
     phrases_txt = " ".join(str(p.get("text", "")) for p in (cfg.get("phrases") or [])[:4] if isinstance(p, dict)).strip()
     resolved_topic = (topic or cfg.get("topic") or resolved_title or phrases_txt).strip()
     if not resolved_topic and not resolved_title:
@@ -594,7 +599,7 @@ def sync_ledger_to_github(
         push_msg = "No new ledger changes to push." if not committed else "Committed locally."
         if push:
             # Check if ahead of upstream even if no new commit was created this call
-            p_res = subprocess.run(["git", "-C", repo_root, "push", "origin", "HEAD"], capture_output=True, text=True)
+            p_res = subprocess.run(["git", "-C", repo_root, "push", "origin", "HEAD"], capture_output=True, text=True, timeout=30)
             if p_res.returncode == 0:
                 pushed = True
                 push_msg = "Synced & pushed to origin cleanly (no version bump)."

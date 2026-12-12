@@ -409,7 +409,7 @@ def build_youtube_ai_citation_pack(
     watermark: str = "@SochWhatIf",
 ) -> dict:
     """Build YouTube Shorts + AI Search (GEO) description, chapters, 3-5 hashtags, and pinned summary."""
-    sents = [s.strip() for s in re.split(r"(?<=[.?!])\s+", script_text.strip()) if s.strip()]
+    sents = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", script_text.strip()) if s.strip()]
     lead_q = title.strip()
     if "?" not in lead_q:
         lead_q = f"{lead_q}?"
@@ -487,6 +487,23 @@ def build_youtube_ai_citation_pack(
     }
 
 
+def _extract_title_lines_text(cfg: dict) -> str:
+    """Safely join title_lines supporting both tokenized list-of-dicts and plain strings."""
+    title_parts = []
+    for line in cfg.get("title_lines") or []:
+        if isinstance(line, str):
+            if line.strip():
+                title_parts.append(line.strip())
+        elif isinstance(line, list):
+            txt = "".join(
+                str(t.get("text", "")) if isinstance(t, dict) and t.get("type", "text") == "text" else (str(t) if isinstance(t, str) else "")
+                for t in line
+            ).strip()
+            if txt:
+                title_parts.append(txt)
+    return " ".join(title_parts).strip()
+
+
 def build_multiplatform_seo_pack(
     cfg: dict,
     out_video: Path,
@@ -495,13 +512,10 @@ def build_multiplatform_seo_pack(
     out_json: Path | None = None,
 ) -> dict:
     """Build unified YouTube Shorts + Instagram Reels + Facebook Reels SEO pack with humanizer & platform lints."""
-    title_parts = []
-    for line in cfg.get("title_lines") or []:
-        title_parts.append("".join(str(t.get("text", "")) for t in line if t.get("type", "text") == "text").strip())
-    header_title = " ".join(p for p in title_parts if p).strip()
+    header_title = _extract_title_lines_text(cfg)
     phrases = cfg.get("phrases") or []
-    full_script = " ".join(str(p.get("text", "")).strip() for p in phrases).strip()
-    first_line = str(phrases[0].get("text", "")).strip() if phrases else header_title
+    full_script = " ".join(str(p.get("text", "") if isinstance(p, dict) else p).strip() for p in phrases).strip()
+    first_line = (str(phrases[0].get("text", "") if isinstance(phrases[0], dict) else phrases[0]).strip()) if phrases else header_title
 
     topic_str = str(cfg.get("topic") or header_title or first_line).strip()
     base_title = str(cfg.get("seo_title") or cfg.get("title") or header_title or first_line).strip()
@@ -527,13 +541,14 @@ def build_multiplatform_seo_pack(
     if "#ScienceHindi" not in ig_tags_raw:
         ig_tags_raw.append("#ScienceHindi")
     ig_hashtags = ig_tags_raw[:4]
-    ig_body_hook = first_line[:95].rstrip(" ,")
+    ig_body_hook = (first_line[:95].rsplit(" ", 1)[0] if len(first_line) > 95 and " " in first_line[:95] else first_line[:95]).rstrip(" ,")
     if "?" not in ig_body_hook and "!" not in ig_body_hook:
         ig_body_hook += "?"
+    k0, k1, k2 = (seed_keywords + ["what if scenario", "real-world science", "world facts"])[:3]
     ig_caption = (
         f"{ig_body_hook} Aap kya karoge agar yeh kal sach ho jaye?\n\n"
-        f"Is reel mein dekhiye {seed_keywords[0]} aur {seed_keywords[1]} ke asli scientific steps. "
-        f"Agar aap aise aur {seed_keywords[2]} dekhna chahte hain toh save karke comment mein apna point likho!\n\n"
+        f"Is reel mein dekhiye {k0} aur {k1} ke peeche ka asli asar. "
+        f"Aise aur {k2} breakdown ke liye save karein aur apna hisaab comment mein likho!\n\n"
         + " ".join(ig_hashtags)
     )
     ig_human = lint_human_copy(ig_caption)
@@ -543,9 +558,10 @@ def build_multiplatform_seo_pack(
     # Facebook Reels: crisp 40-80 char hook + 1-2 tags
     fb_hook = (header_title or first_line).strip()
     if len(fb_hook) > 76:
-        fb_hook = fb_hook[:76].rsplit(" ", 1)[0] + "?"
+        fb_hook = (fb_hook[:76].rsplit(" ", 1)[0] if " " in fb_hook[:76] else fb_hook[:76]) + "?"
     fb_hashtags = ig_hashtags[:2]
-    fb_caption = f"{fb_hook} Aapka pehla step kya hoga?\n\n" + " ".join(fb_hashtags)
+    fb_caption_raw = f"{fb_hook} Aapka pehla step kya hoga?\n\n" + " ".join(fb_hashtags)
+    fb_caption = lint_human_copy(fb_caption_raw)["humanized_text"]
     fb_lint = lint_facebook_post(fb_caption)
 
     human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + yt_pack["pinned_comment"])

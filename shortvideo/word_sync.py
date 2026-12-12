@@ -454,6 +454,7 @@ def fetch_groq_word_timestamps(
                 ["ffmpeg", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", "-b:a", "64k", str(mp3_tmp)],
                 capture_output=True,
                 check=True,
+                timeout=60,
             )
             upload_file = mp3_tmp
 

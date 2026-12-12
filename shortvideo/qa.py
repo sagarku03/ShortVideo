@@ -104,7 +104,7 @@ def trim_uniform_outer_border(im: Image.Image, max_pct: float = 0.14) -> tuple[I
     max_dy = max(4, int(h * max_pct))
 
     def _is_light_margin(line: np.ndarray) -> bool:
-        return bool((line.mean() >= 220.0 and line.std(axis=0).mean() <= 14.0) or float(line.min()) >= 210.0)
+        return bool((line.mean() >= 235.0 and line.std(axis=0).mean() <= 8.0) or float(line.min()) >= 232.0)
 
     def _scan_light(a: np.ndarray) -> tuple[int, int, int, int]:
         ah, aw = a.shape[:2]
@@ -181,6 +181,11 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = T
     w, h = im.size
     if min(w, h) < min_dim:
         warnings.append(f"Low resolution {w}x{h} (< {min_dim}px min) on '{p.name}'.")
+    aspect_ratio = round(w / max(1, h), 3)
+    if abs(aspect_ratio - 0.75) > 0.08:
+        warnings.append(
+            f"Non-3:4 portrait aspect ratio {aspect_ratio:.2f} ({w}x{h}) on '{p.name}' (ideal 3:4 = 0.75)."
+        )
 
     arr = np.asarray(im, dtype=np.float32)
     mean_lum = float(arr.mean())
@@ -191,20 +196,23 @@ def inspect_scene_image(img_path: Path, min_dim: int = 512, require_2d: bool = T
     elif mean_lum < 14.0 or mean_lum > 246.0:
         warnings.append(f"Extreme exposure on '{p.name}' (mean={mean_lum:.1f}).")
 
-    # 2x2 split-grid detector: check if both center horizontal & vertical midlines have continuous uniform gutters/seams
+    # 2x2 split-grid detector: check center midlines across +/- 20px gutter band
     is_grid = False
     if min(w, h) >= 256:
         gray = arr.mean(axis=2)
         cy, cx = h // 2, w // 2
-        h_seam_jump = float(np.mean(np.abs(gray[cy, :] - gray[cy - 6, :])))
-        v_seam_jump = float(np.mean(np.abs(gray[:, cx] - gray[:, cx - 6])))
+        off = min(20, max(6, min(w, h) // 32))
+        h_seam_jump = max(float(np.mean(np.abs(gray[cy, :] - gray[cy - d, :]))) for d in (6, off))
+        v_seam_jump = max(float(np.mean(np.abs(gray[:, cx] - gray[:, cx - d]))) for d in (6, off))
         h_flat = float(np.std(gray[cy, :])) < 14.0
         v_flat = float(np.std(gray[:, cx])) < 14.0
         if (h_flat and v_flat) and (h_seam_jump > 18.0 or v_seam_jump > 18.0):
             is_grid = True
-            warnings.append(
-                f"Possible multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 3:4 scene)."
-            )
+            grid_msg = f"Multi-panel 2x2 split grid detected in '{p.name}' (regenerate as single full-bleed 3:4 scene)."
+            if require_2d:
+                issues.append(grid_msg)
+            else:
+                warnings.append(grid_msg)
 
     props = _measure_image_properties(im)
     if std_lum >= 7.5:

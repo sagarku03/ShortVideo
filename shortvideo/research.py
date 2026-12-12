@@ -335,13 +335,15 @@ def validate_public_url(url: str) -> str:
         if _is_blocked_ip(ip):
             raise ValueError(f"Blocked internal IPv4 target: {norm_v4}")
         return raw
+    parsed_ip = None
     try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-        if _is_blocked_ip(ip):
+        parsed_ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        parsed_ip = None
+    if parsed_ip is not None:
+        if _is_blocked_ip(parsed_ip):
             raise ValueError(f"Blocked internal IP target: {host}")
         return raw
-    except ValueError:
-        pass
     try:
         for info in socket.getaddrinfo(host, None):
             addr = info[4][0].split("%", 1)[0]
@@ -489,10 +491,13 @@ def _build_research_queries(
         f"{short_core} science mechanism impact",
         f"{short_core} India economy data {yr}",
     ]
+    claim_queries: list[str] = []
     for cl in (focus_claims or [])[:2]:
         cl_en = _translate_hinglish_to_search(cl)
-        if cl_en and cl_en not in ddg_queries:
-            ddg_queries.append(" ".join(cl_en.split()[:6]))
+        cl_short = " ".join(cl_en.split()[:6]).strip()
+        if cl_short and cl_short not in ddg_queries and cl_short not in claim_queries:
+            claim_queries.append(cl_short)
+    merged_ddg = [ddg_queries[0]] + claim_queries + ddg_queries[1:]
 
     news_queries = [
         (f"{short_core} when:7d", "en-IN", "IN", "IN:en"),
@@ -504,8 +509,8 @@ def _build_research_queries(
     return {
         "core_en_query": clean_en,
         "short_core_query": short_core,
-        "ddg_queries": ddg_queries[:2],
-        "quorum_queries": ddg_queries[:4],
+        "ddg_queries": merged_ddg[:4],
+        "quorum_queries": merged_ddg[:6],
         "news_queries": news_queries,
         "academic_query": short_core,
     }
@@ -706,7 +711,7 @@ def _search_google_news_rss(
             pub_url = (src_el.attrib.get("url") or "").strip() if src_el is not None else ""
             pub_dt = _parse_date_any(pub_raw)
             fresh = _compute_freshness(pub_dt, now)
-            dom = _extract_domain(pub_url) or pub_name.lower().replace(" ", "") or _extract_domain(link)
+            dom = _extract_domain(pub_url) or _extract_domain(link) or pub_name.lower().replace(" ", "")
             auth = classify_domain_authority(pub_url or dom)
             if title and link:
                 out.append({
@@ -1126,8 +1131,10 @@ def _search_pubmed_deep(query: str, limit: int = 6, timeout: float = 6.0, now_ut
             abst_parts = ["".join(el.itertext()).strip() for el in art.findall(".//AbstractText")]
             abst = " ".join(p for p in abst_parts if p)
             yr = art.findtext(".//Journal/JournalIssue/PubDate/Year") or art.findtext(".//PubMedPubDate/Year")
-            mo = art.findtext(".//Journal/JournalIssue/PubDate/Month") or "01"
-            pub_dt = _parse_date_any(f"{yr}-01-01") if yr and yr.isdigit() else None
+            mo = (art.findtext(".//Journal/JournalIssue/PubDate/Month") or "01").strip()
+            mo_map = {"jan": "01", "feb": "02", "mar": "03", "apr": "04", "may": "05", "jun": "06", "jul": "07", "aug": "08", "sep": "09", "oct": "10", "nov": "11", "dec": "12"}
+            mo_num = mo_map.get(mo[:3].lower(), mo.zfill(2) if mo.isdigit() else "01")
+            pub_dt = _parse_date_any(f"{yr}-{mo_num}-01") if yr and yr.isdigit() else None
             fresh = _compute_freshness(pub_dt, now)
             if title and pmid:
                 out.append({
@@ -1387,10 +1394,28 @@ def _sentence_supports_metric(sentence_text: str, num_val: str, full_unit_match:
     s_low = sentence_text.lower()
     if entity_keywords and not any(k in s_low for k in entity_keywords):
         return False
-    n_esc = re.escape(num_val.replace(",", ""))
-    # Require number in plausible context (with optional commas or unit word nearby, not inside a year like 1995)
-    if "%" in full_unit_match or "percent" in full_unit_match.lower():
+    clean_num = num_val.replace(",", "")
+    n_esc = re.escape(clean_num)
+    full_low = full_unit_match.lower()
+    # Require unit consistency for percentages and explicit magnitude scales
+    if "%" in full_unit_match or "percent" in full_low:
         return bool(re.search(rf"(?<![\d.]){n_esc}(?:\.0+)?\s*(?:%|percent)\b", s_low))
+    if any(u in full_low for u in ("crore", "lakh", "million", "billion", "trillion")):
+        scale_cands = [re.escape(clean_num)]
+        try:
+            v = float(clean_num)
+            if "crore" in full_low:
+                # 1 crore = 10 million
+                m_val = v * 10.0
+                scale_cands.append(re.escape(str(int(m_val)) if m_val.is_integer() else f"{m_val:g}"))
+            elif "lakh" in full_low:
+                # 1 lakh = 100 thousand / 0.1 million
+                k_val = v * 100.0
+                scale_cands.append(re.escape(str(int(k_val)) if k_val.is_integer() else f"{k_val:g}"))
+        except ValueError:
+            pass
+        num_alt = "|".join(scale_cands)
+        return bool(re.search(rf"(?<![\d.])(?:{num_alt})(?:,\d+)*(?:\.\d+)?\s*(?:crore|lakh|million|billion|trillion|cr|mn|bn|thousand|k|m|b)\b", s_low))
     return bool(re.search(rf"(?<![\d.]){n_esc}(?:,\d+)*(?:\.\d+)?\b", s_low))
 
 
@@ -1419,7 +1444,7 @@ def verify_claims_against_sources(
         ent_toks = set()
         for e in cl.get("entities") or []:
             ent_toks.update(t for t in re.findall(r"[a-z0-9]{3,}", _translate_hinglish_to_search(e).lower()))
-        raw_acronyms = {w.lower() for w in re.findall(r"\b[A-Z]{2,6}\b", sent) if w.lower() not in {"ai", "us", "uk"} or len(w) >= 2}
+        raw_acronyms = {w.lower() for w in re.findall(r"\b[A-Z]{2,6}\b", sent) if w.lower() not in {"the", "and", "for", "but"}}
         sent_toks = set(t for t in re.findall(r"[a-z0-9]{3,}", _translate_hinglish_to_search(sent).lower()))
         sent_toks |= raw_acronyms
         core_sent_toks = {t for t in sent_toks if t not in {"mein", "aaj", "bhi", "sab", "par", "sirf", "real", "log", "people", "human"}}

@@ -358,6 +358,7 @@ def test_mcp_stdio(
     grid_png = cfg_path.parent / "grid_2x2.png"
     grid_img.save(grid_png)
     assert inspect_scene_image(grid_png)["possible_grid"]
+    assert inspect_scene_image(grid_png, require_2d=True)["ok"] is False
 
     # Test SFX riser/pop/tick, Peak-Alignment, Devanagari Akshara Weights, Devanagari VF Font & Reddit Seed Routing
     assert "equalizer=f=6500" in build_voice_fx_filter("clarity")
@@ -1372,6 +1373,34 @@ def main():
         from mcp_server.server import CORE_TOOLS
         core_names = {t["name"] for t in CORE_TOOLS}
         assert {"shortvideo_lint_social_seo", "shortvideo_analyze_social_metrics", "shortvideo_sync_word_timings"} <= core_names, core_names
+
+        # Audit regression guards (Devanagari triggers, decimal sentence split, retention->memory keys, string title_lines SEO, ledger/IP safety)
+        from shortvideo.triggers import clean_token as _trig_clean
+        from shortvideo.growth import _split_sentences_decimal_safe as _split_dec
+        from shortvideo.memory import record_retention_learning
+        from shortvideo.research import validate_public_url as _val_url
+
+        assert _trig_clean("दिल्ली!") == "दिल्ली" and _trig_clean("पानी?") == "पानी"
+        assert len(_split_dec("Agar 2.5 crore log 6.6% kam ho jayein? Toh asar padega.")) == 2
+
+        mem_ret_tmp = tmp / "mem_ret_test.json"
+        rec_ret_mem = record_retention_learning(
+            {"hook_leak_pct": 33.5, "hook_verdict": "leaking", "slide_per_point": 0.9, "cliffs": [{"from": 10}], "end_pct": 66.0},
+            memory_path=mem_ret_tmp,
+        )
+        assert rec_ret_mem["recurring_dropoffs"]["hook_leak"] == 1 and rec_ret_mem["recurring_dropoffs"]["late_slide"] == 1, rec_ret_mem
+
+        str_seo = build_multiplatform_seo_pack(
+            {"title_lines": ["Agar Duniya Mein", [{"text": "Bijli Band Ho Jaye?"}]], "phrases": [{"start": 0.0, "end": 2.0, "text": "Agar bijli band ho jaye?"}]},
+            ex_mp4,
+        )
+        assert "Bijli Band" in str_seo["recommended_title"] or str_seo["youtube_shorts"]["title"], str_seo
+
+        try:
+            _val_url("http://[::1]/")
+            raise AssertionError("Expected validate_public_url to block IPv6 loopback literal")
+        except ValueError:
+            pass
 
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 

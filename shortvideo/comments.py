@@ -20,15 +20,15 @@ _PART2_RE = re.compile(
     re.I,
 )
 _OBJECTION_RE = re.compile(
-    r"\b(wrong|false|fake|actually|misleading|cap|cap\b|myth|not true|impossible|"
-    r"galat|jhoot|nahi hota|aisa nahi|source|proof|lekin|magar)\b",
+    r"\b(wrong|false|fake|actually|misleading|cap|myth|not true|impossible|"
+    r"galat|jhoot|nahi hota|aisa nahi|source|proof)\b",
     re.I,
 )
 _STOPWORDS = {
     "what", "when", "where", "which", "would", "could", "should", "there", "their",
     "about", "video", "shorts", "short", "part", "make", "please", "bhai", "bro",
     "this", "that", "with", "from", "have", "will", "your", "agar", "kya", "hoga",
-    "kyun", "kaise", "banao", "please", "plz", "sir", "just", "like", "very",
+    "kyun", "kaise", "banao", "plz", "sir", "just", "like", "very",
 }
 
 
@@ -39,15 +39,16 @@ def fetch_youtube_comments(
     timeout: float = 8.0,
 ) -> list[dict]:
     """Fetch top-level comments via YouTube Data API v3, falling back cleanly to zero-key yt-dlp."""
-    key = api_key or os.environ.get("YOUTUBE_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-    if not key:
-        from .youtube_oss import fetch_youtube_comments_ytdlp
+    from .youtube_oss import extract_youtube_video_id, fetch_youtube_comments_ytdlp
 
-        return fetch_youtube_comments_ytdlp(video_id, max_comments=max_results, timeout=max(30.0, timeout))
+    vid = extract_youtube_video_id(video_id) or video_id.strip()
+    key = api_key or os.environ.get("YOUTUBE_API_KEY")
+    if not key:
+        return fetch_youtube_comments_ytdlp(vid, max_comments=max_results, timeout=max(30.0, timeout))
 
     qs = urllib.parse.urlencode({
         "part": "snippet",
-        "videoId": video_id.strip(),
+        "videoId": vid,
         "maxResults": max(1, min(100, int(max_results))),
         "order": "relevance",
         "textFormat": "plainText",
@@ -158,18 +159,18 @@ def _comment_to_topic_candidate(cluster: dict) -> dict:
 
     if intent == "OBJECTION":
         topic_str = f"Reality Check: {short_seed} — Sach Ya Myth?"
-        line1 = "MOST PEOPLE MISS THIS"
-        line2 = "MYTH VS FACT ⚡"
+        line1 = "Sabse Bada Myth"
+        line2 = "Asli Sach Kya Hai ⚡"
         hook = f"Bahut log kehte hain '{short_seed[:36]}' — par asli science kya kehti hai?"
     elif intent == "PART2":
         topic_str = f"Part 2 Follow-Up: {short_seed}"
-        line1 = "YOU ASKED FOR"
-        line2 = "PART 2 TRUTH 🔥"
+        line1 = "Aapne Pucha Tha"
+        line2 = "Part 2 Ka Sach 🔥"
         hook = f"Aap sabne pucha '{short_seed[:38]}' — toh dekho uska agla sabse khatarnak step!"
     else:
         topic_str = f"Kya Ho Agar: {short_seed}?"
-        line1 = "VIEWER QUESTION"
-        line2 = "WHAT IF SHOCK 🤔"
+        line1 = "Aapka Sawal Hai"
+        line2 = "Toh Kya Hoga? 🤯"
         hook = f"Agar sach mein {short_seed[:42]} ho jaye, toh pehle 10 second mein kya badlega?"
 
     return {

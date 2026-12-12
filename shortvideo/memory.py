@@ -60,19 +60,35 @@ def record_post_metrics(metrics_report: dict, memory_path: Path | None = None) -
     for plat, vals in (metrics_report.get("by_platform") or {}).items():
         if not isinstance(vals, dict):
             continue
+        new_n = max(0, int(vals.get("posts", 0)))
+        prev = plat_stats.get(plat) or {}
+        old_n = max(0, int(prev.get("posts", 0)))
+        tot_n = old_n + new_n
+        def _blend(key_old: str, key_new: str) -> float:
+            nv = float(vals.get(key_new, 0.0))
+            if tot_n <= 0 or old_n <= 0:
+                return round(nv, 3)
+            ov = float(prev.get(key_old, nv))
+            return round(((ov * old_n) + (nv * new_n)) / tot_n, 3)
         plat_stats[plat] = {
-            "posts": int(vals.get("posts", 0)),
-            "avg_engagement_rate_pct": float(vals.get("engagement_rate_pct", 0.0)),
-            "avg_save_rate_pct": float(vals.get("save_rate_pct", 0.0)),
-            "avg_share_rate_pct": float(vals.get("share_rate_pct", 0.0)),
-            "avg_ctr_pct": float(vals.get("ctr_pct", 0.0)),
+            "posts": tot_n if tot_n > 0 else new_n,
+            "avg_engagement_rate_pct": _blend("avg_engagement_rate_pct", "engagement_rate_pct"),
+            "avg_save_rate_pct": _blend("avg_save_rate_pct", "save_rate_pct"),
+            "avg_share_rate_pct": _blend("avg_share_rate_pct", "share_rate_pct"),
+            "avg_ctr_pct": _blend("avg_ctr_pct", "ctr_pct"),
         }
     pillar_stats = mem.setdefault("pillar_performance", {})
     for pillar, vals in (metrics_report.get("by_pillar") or {}).items():
         if isinstance(vals, dict) and pillar:
+            new_n = max(0, int(vals.get("posts", 0)))
+            prev = pillar_stats.get(pillar) or {}
+            old_n = max(0, int(prev.get("posts", 0)))
+            tot_n = old_n + new_n
+            nv = float(vals.get("engagement_rate_pct", 0.0))
+            avg_eng = nv if (tot_n <= 0 or old_n <= 0) else ((float(prev.get("avg_engagement_rate_pct", nv)) * old_n + nv * new_n) / tot_n)
             pillar_stats[pillar] = {
-                "posts": int(vals.get("posts", 0)),
-                "avg_engagement_rate_pct": float(vals.get("engagement_rate_pct", 0.0)),
+                "posts": tot_n if tot_n > 0 else new_n,
+                "avg_engagement_rate_pct": round(avg_eng, 3),
             }
     _save_channel_memory(mem, memory_path)
     return mem
@@ -135,11 +151,14 @@ def record_retention_learning(retention_report: dict, memory_path: Path | None =
     mem["retention_runs"] = int(mem.get("retention_runs", 0)) + 1
 
     drops = mem.setdefault("recurring_dropoffs", {})
-    if retention_report.get("hook_leak"):
+    hook_leak_val = retention_report.get("hook_leak_pct", retention_report.get("hook_leak"))
+    hook_verdict = str(retention_report.get("hook_verdict") or "").lower()
+    if (hook_leak_val is not None and float(hook_leak_val) >= 25.0) or hook_verdict in ("leaking", "severe"):
         drops["hook_leak"] = int(drops.get("hook_leak", 0)) + 1
     if retention_report.get("cliffs"):
         drops["mid_cliffs"] = int(drops.get("mid_cliffs", 0)) + len(retention_report["cliffs"])
-    if retention_report.get("slide"):
+    slide_val = retention_report.get("slide_per_point", retention_report.get("slide"))
+    if slide_val is not None and float(slide_val) > 0.5:
         drops["late_slide"] = int(drops.get("late_slide", 0)) + 1
 
     end_pct = retention_report.get("end_pct")

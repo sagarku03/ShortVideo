@@ -85,6 +85,7 @@ def check_scroll_stop(
     lines = list(title_lines or [])
     theme_name = layout_theme
 
+    cfg: dict | None = None
     if config_path and Path(config_path).exists():
         cp = Path(config_path).resolve()
         cfg = json.loads(cp.read_text(encoding="utf-8"))
@@ -116,16 +117,21 @@ def check_scroll_stop(
         im = raw.convert("RGB")
         sal = _compute_saliency_metrics(im)
 
-    # WCAG Header Readability Check across Line 1 (text_rgb) & Line 2 highlight color on #000000 black
-    hdr_bg = (0, 0, 0)
+    # WCAG Header Readability Check across Line 1 (text_rgb) & Line 2 highlight color on canvas bg
+    hdr_bg = tuple(th["bg_rgb"])
     c1 = wcag_contrast_ratio(tuple(th["text_rgb"]), hdr_bg)
     line2_rgb = tuple(th["accent_rgb"])
-    if config_path and Path(config_path).exists():
-        raw_tl = json.loads(Path(config_path).read_text(encoding="utf-8")).get("title_lines") or []
-        if len(raw_tl) >= 2 and isinstance(raw_tl[1], list) and raw_tl[1]:
+    if cfg is not None:
+        raw_tl = cfg.get("title_lines") or []
+        if len(raw_tl) >= 2 and isinstance(raw_tl[1], list) and raw_tl[1] and isinstance(raw_tl[1][0], dict):
+            from shortvideo.renderer import parse_color
+
             c_str = str(raw_tl[1][0].get("color", "")).strip()
-            if c_str.startswith("#") and len(c_str) == 7:
-                line2_rgb = tuple(int(c_str[i : i + 2], 16) for i in (1, 3, 5))
+            if c_str:
+                try:
+                    line2_rgb = tuple(parse_color(c_str))
+                except Exception:
+                    pass
     c2 = wcag_contrast_ratio(line2_rgb, hdr_bg)
     min_wcag = min(c1, c2)
 

@@ -269,22 +269,24 @@ CONCRETE_RE = re.compile(
     r"\b\d+\s?(?:second|seconds|minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years|din|saal|ghante)\b)",
     re.I,
 )
-YOU_RE = re.compile(r"\b(?:you|your|you're|youre|yourself|aap|aapka|aapki|aapko|tum|tumhara|tumhe|apna|apne|duniya|earth|bharat)\b", re.I)
+YOU_RE = re.compile(r"(?:\b(?:you|your|you're|youre|yourself|aap|aapka|aapki|aapko|tum|tumhara|tumhe|apna|apne|duniya|earth|bharat)\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|अपना|अपने|दुनिया|धरती|भारत)", re.I)
 STAKE_RE = re.compile(
-    r"\b(?:lose|lost|collapse|vanish|freeze|crash|destroy|wipeout|extinct|explode|shutdown|flood|war|fail|cost|risk|stop|never|die|dead|"
-    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|ruke|gayab|udega|ukhad)\b",
+    r"(?:\b(?:lose|lost|collapse|vanish|freeze|crash|destroy|wipeout|extinct|explode|shutdown|flood|war|fail|cost|risk|stop|never|die|dead|"
+    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|ruke|gayab|udega|ukhad)\b|"
+    r"खत्म|नुकसान|बर्बाद|तबाह|डूब|बंद|गायब|धमाका|भूकंप|खतरा)",
     re.I,
 )
 CURIOSITY_RE = re.compile(
-    r"\b(?:what if|imagine|suppose|why|how|what|which|until|before|but|nobody|almost|except|reason|actually|"
-    r"agar|kya hota|hota toh|kyun|kyu|kaise|kya|kaun|par|lekin|zara socho|socho|maan lo|dekho)\b",
+    r"(?:\b(?:what if|imagine|suppose|why|how|what|which|until|before|but|nobody|almost|except|reason|actually|"
+    r"agar|kya hota|hota toh|kyun|kyu|kaise|kya|kaun|par|lekin|zara socho|socho|maan lo|dekho)\b|"
+    r"अगर|क्या होता|क्यों|कैसे|क्या|कौन|सोचो|मान लो|देखो)",
     re.I,
 )
 CLOSED_LOOP_RE = re.compile(r"\b(?:because|so that|which means|kyunki|isliye|iska matlab)\b", re.I)
 
 HOOK_FIXES = {
     "SPECIFICITY": "Swap vague words for a concrete year, number, speed, city, or historical/scientific trigger.",
-    "ADDRESS": "Drop the viewer or world directly into the first 6 words ('Agar aap...', 'What if...', '2026 mein...').",
+    "ADDRESS": "Drop the viewer or world directly into the first 6 words ('Agar aap...', 'What if...', 'Aapke shehar mein...').",
     "STAKES": "Name the exact physical, historical, or systemic consequence if this 'What If' trigger flips.",
     "CURIOSITY": "Leave the What-If outcome open as a sharp '?' or tension gap instead of answering it immediately.",
     "BREVITY": "Keep Shorts What-If hooks tight: 6 to 22 words (~2-4 seconds spoken at 150 WPM).",
@@ -294,6 +296,13 @@ HOOK_FIXES = {
 def _extract_tokens(text: str) -> list[str]:
     """Extract alphanumeric/Indic tokens for cross-language English, Hinglish, and Hindi scoring."""
     return re.findall(r"[a-z0-9\u0900-\u097f'%$₹.]+", text.lower())
+
+
+def _split_sentences_decimal_safe(text: str) -> list[str]:
+    """Split script into sentences cleanly without breaking inside decimals like 2.5 crore or 6.6%."""
+    protected = re.sub(r"(\d)\.(\d)", r"\1__DEC__\2", str(text or "").strip())
+    parts = re.findall(r"[^.!?\n।]+[.!?।]?", protected)
+    return [p.replace("__DEC__", ".").strip() for p in parts if _extract_tokens(p)]
 
 
 def _classify_formula(text: str) -> tuple[str, int]:
@@ -379,7 +388,7 @@ def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
     h_clean = hook_line.strip()
     c_clean = closing_line.strip()
     outro_killers = re.findall(
-        r"\b(?:subscribe|like karo|comment below|share|follow|thanks for watching|dhanyawad|bye|milte hain)\b",
+        r"\b(?:subscribe|like karo|comment below|(?:video |reel |isey )?share\s*(?:karo|kardo|this|it)|follow|thanks for watching|dhanyawad|bye|milte hain)\b",
         c_clean,
         re.I,
     )
@@ -400,7 +409,7 @@ def check_loop_bridge(hook_line: str, closing_line: str) -> dict:
         )
     )
     has_payoff_end = bool(re.search(r"[.?!।]$", c_clean)) and not abrupt_cut
-    combined = f"{c_clean.rstrip('.!?')} {h_clean}".strip()
+    combined = f"{c_clean.rstrip('.!?।')} {h_clean}".strip()
     issues = []
     score = 65
     if outro_killers:
@@ -646,6 +655,11 @@ def analyze_retention(
             vals = []
             for cell in row:
                 cleaned = cell.strip().replace("%", "").replace(",", "")
+                if not cleaned:
+                    continue
+                if ":" in cleaned and all(part.replace(".", "", 1).isdigit() for part in cleaned.split(":")):
+                    vals.append(_parse_ts(cleaned))
+                    continue
                 try:
                     vals.append(float(cleaned))
                 except ValueError:
@@ -784,24 +798,27 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
 
 
 _REHOOK_RE = re.compile(
-    r"\b(?:lekin|par|magar|but|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
-    r"yahan tak|sirf itna nahi|sach toh|aur suno|ab dekho|sabse bada)\b",
+    r"(?:\b(?:lekin|par|magar|but|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
+    r"yahan tak|sirf itna nahi|sach toh|aur suno|ab dekho|sabse bada)\b|"
+    r"लेकिन|पर|मगर|असली|उल्टा|तभी|अचानक|सबसे बड़ा)",
     re.I,
 )
 _CAUSAL_RE = re.compile(
-    r"\b(?:isliye|isi wajah se|is karan|toh|result|therefore|because|kyunki|"
-    r"lekin|par|magar|but|consequently|means|matlab)\b",
+    r"(?:\b(?:isliye|isi wajah se|is karan|toh|result|therefore|because|kyunki|"
+    r"lekin|par|magar|but|consequently|means|matlab)\b|"
+    r"इसलिए|इसी वजह से|तो|क्योंकि|लेकिन|पर|मगर|मतलब)",
     re.I,
 )
 _AND_STARTER_RE = re.compile(
-    r"^(?:aur|and|also|plus|saath hi|iske alawa|phir)\b",
+    r"^(?:aur|and|also|plus|saath hi|iske alawa|phir|और|फिर)\b",
     re.I,
 )
 _TEXTBOOK_JARGON_RE = re.compile(
-    r"\b(?:telomeres?|senescence|mitochondria|photosynthesis|homeostasis|macroeconomic|"
+    r"(?:\b(?:telomeres?|senescence|mitochondria|photosynthesis|homeostasis|macroeconomic|"
     r"geopolitics|demographics|exponentially|bureaucracy|jurisdiction|legislative|constitution|"
     r"compound\s+interest|micro-?organism|thermodynamics|neurotransmitter|"
-    r"arthvyavastha|paryavaran|janasankhya|vyavastha|parinaam|nateeja|sankat|kanooni)\b",
+    r"arthvyavastha|paryavaran|janasankhya|vyavastha|parinaam|nateeja|sankat|kanooni)\b|"
+    r"अर्थव्यवस्था|पर्यावरण|जनसंख्या|संविधान|प्रौद्योगिकी)",
     re.I,
 )
 
@@ -812,9 +829,9 @@ def score_script(
     closing_line: str | None = None,
     mode: str = "shorts",
 ) -> dict:
-    """Audit narration script for ~1-minute flexible retention (40-70s), 7-year-old simple Hindi, dual re-hooks, and Peak-End loop."""
+    """Audit narration script for 28-55s tight sweet spot (flexible 25-66s), 7-year-old simple Hindi, dual re-hooks, and Peak-End loop."""
     clean = script_text.strip()
-    raw_sentences = [s.strip() for s in re.findall(r"[^.!?\n।]+[.!?।]?", clean) if _extract_tokens(s)]
+    raw_sentences = _split_sentences_decimal_safe(clean)
     tokens = _extract_tokens(clean)
     word_count = len(tokens)
     rate = max(90.0, float(wpm or 170.0))
@@ -870,13 +887,13 @@ def score_script(
     # 4. Dual Mid-Story Re-Hooks (~20-52% & ~52-82% for 1-minute hold) + ABT Causal Flow
     n_s = len(raw_sentences)
     mid_lo = max(1, int(n_s * 0.20))
-    mid_hi = max(mid_lo + 1, int(round(n_s * 0.62)))
+    mid_hi = max(mid_lo + 1, min(n_s - 1, int(round(n_s * 0.56)))) if n_s >= 3 else n_s
     mid_slice = " ".join(raw_sentences[mid_lo:mid_hi])
     has_mid_rehook = bool(_REHOOK_RE.search(mid_slice))
 
-    late_lo = max(mid_lo + 2, int(n_s * 0.55))
-    late_hi = max(late_lo + 1, int(n_s * 0.88))
-    late_slice = " ".join(raw_sentences[late_lo:late_hi]) if n_s >= 7 else ""
+    late_lo = max(mid_hi, int(n_s * 0.56))
+    late_hi = max(late_lo + 1, int(n_s * 0.90))
+    late_slice = " ".join(raw_sentences[late_lo:late_hi]) if n_s >= 7 and late_lo < n_s else ""
     has_late_rehook = bool(_REHOOK_RE.search(late_slice)) if late_slice else True
 
     causal_turns = sum(1 for s in raw_sentences[1:] if _CAUSAL_RE.search(s))

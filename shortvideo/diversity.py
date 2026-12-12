@@ -238,10 +238,9 @@ def choose_varied_presets(
 
 
 def _title_from_cfg(cfg: dict) -> str:
-    parts = []
-    for line in cfg.get("title_lines") or []:
-        parts.append("".join(str(tok.get("text", "")) for tok in line if tok.get("type", "text") == "text").strip())
-    return " ".join(p for p in parts if p).strip()
+    from .seo import _extract_title_lines_text
+
+    return _extract_title_lines_text(cfg)
 
 
 def _ngrams(text: str, n: int = 3) -> set[tuple[str, ...]]:
@@ -292,26 +291,27 @@ def audit_channel_compliance(
     same_narr = sum(1 for s in siblings if str(s.get("narrative_mode", "domino_cascade")) == narr_mode)
 
     if siblings:
-        if same_layout == len(siblings):
+        n_sib = len(siblings)
+        if same_layout >= max(1, n_sib if n_sib <= 2 else int(n_sib * 0.8)):
             score -= 18
             warnings.append(
-                f"10-Video Layout Repetition: {same_layout}/{len(siblings)} recent project(s) also use layout_theme='{layout}'. "
+                f"10-Video Layout Repetition: {same_layout}/{n_sib} recent project(s) also use layout_theme='{layout}'. "
                 "Rotate layout_theme so uploads do not look template-cloned."
             )
-        if same_bgm == len(siblings) and not cfg.get("bgm_path"):
+        if same_bgm >= max(1, n_sib if n_sib <= 2 else int(n_sib * 0.8)) and not cfg.get("bgm_path"):
             score -= 12
             warnings.append(
-                f"10-Video BGM Repetition: {same_bgm}/{len(siblings)} recent project(s) also use bgm_mood='{bgm_mood}'."
+                f"10-Video BGM Repetition: {same_bgm}/{n_sib} recent project(s) also use bgm_mood='{bgm_mood}'."
             )
-        if same_caption == len(siblings) and len(siblings) >= 2:
+        if same_caption >= max(2, int(n_sib * 0.8)) and n_sib >= 2:
             score -= 8
             warnings.append(
-                f"Caption Styling Repetition: all {len(siblings)} recent project(s) use caption_style='{caption_style}'."
+                f"Caption Styling Repetition: {same_caption}/{n_sib} recent project(s) use caption_style='{caption_style}'."
             )
-        if same_narr == len(siblings) and len(siblings) >= 2:
+        if same_narr >= max(2, int(n_sib * 0.8)) and n_sib >= 2:
             score -= 10
             warnings.append(
-                f"Narrative Template Repetition: all {len(siblings)} recent project(s) share narrative_mode='{narr_mode}'."
+                f"Narrative Template Repetition: {same_narr}/{n_sib} recent project(s) share narrative_mode='{narr_mode}'."
             )
 
         # Title "Swap-the-Title" check against recent videos

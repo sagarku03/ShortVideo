@@ -1261,6 +1261,9 @@ def _pipe_silent_video(
     height: int = H,
     fps: int = FPS,
     motion_mode: str = "subtle_drift",
+    watermark: str = "",
+    wm_font: ImageFont.FreeTypeFont | None = None,
+    wm_y: int = 1784,
 ):
     """Pipe rendered frames cleanly into FFmpeg silent video stream."""
     ffmpeg_cmd = [
@@ -1282,6 +1285,7 @@ def _pipe_silent_video(
     scene_idx = 0
     chunk_ptr = 0
     broken_pipe = False
+    scale = max(0.5, width / 1080.0)
     for f_idx in range(total_frames):
         t = f_idx / fps
         while scene_idx < len(active_scenes) - 1 and t >= float(active_scenes[scene_idx]["end"]):
@@ -1300,6 +1304,8 @@ def _pipe_silent_video(
                 ty = max(0, (pan_im.height - panel_h) // 2)
                 pan_im = pan_im.crop((lx, ty, lx + panel_w, ty + panel_h))
             canvas.paste(pan_im, (panel_x, panel_y))
+            if watermark and wm_font is not None:
+                _draw_translucent_watermark(canvas, watermark, wm_font, wm_y, scale, panel_w)
             if c_idx is not None:
                 _render_caption_group(
                     canvas, chunks[c_idx][2], w_idx, sub_font,
@@ -1869,6 +1875,7 @@ def build_video(
                         panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
                         caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
                         width=width, height=height, fps=fps, motion_mode=motion_mode,
+                        watermark=watermark, wm_font=wm_font, wm_y=wm_y,
                     )
             else:
                 render_mode = "pipe"
@@ -1877,6 +1884,7 @@ def build_video(
                     panel_x=panel_x, panel_y=panel_y, panel_w=panel_w, panel_h=panel_h,
                     caption_style=caption_style, caption_y=caption_y, sub_font_path=sub_font_path,
                     width=width, height=height, fps=fps, motion_mode=motion_mode,
+                    watermark=watermark, wm_font=wm_font, wm_y=wm_y,
                 )
 
         bgm_vol = float(cfg.get("bgm_volume", 0.65))
@@ -1975,9 +1983,11 @@ def build_video(
                 cfg["title_lines"],
                 resolved_output.with_name(f"{resolved_output.stem}_cover.png"),
                 bold_font_path=bold_font,
+                sub_font_path=sub_font_path,
                 watermark=watermark,
                 width=width,
                 height=height,
+                theme=th,
             )
             _scan_media_file(cover_path)
         pack_path = resolved_output.with_name(f"{resolved_output.stem}_publish_pack.json")
