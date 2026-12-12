@@ -2,11 +2,11 @@
   "name": "ShortVideo Studio Plugins (@SochWhatIf)",
   "plugins": [
     {
-      "path": "extensions/deepx-google-flow",
-      "id": "deepx-google-flow",
-      "name": "DeepX Google Flow Studio (Nano Banana 2.1 + ShortVideo)",
+      "path": "extensions/shortvideo-google-flow",
+      "id": "shortvideo-google-flow",
+      "name": "ShortVideo Google Flow Studio (Nano Banana 2.1 + ShortVideo)",
       "version": "1.2.8",
-      "description": "Bundled DeepX Google Flow Studio MCP plugin configured for Google Flow Nano Banana 2.1 default (Nano Banana 2 Lite quota fallback), Standard & Agent modes, /asb/ chip tracking, TrustedHTML CSP safety, and unified @SochWhatIf ShortVideo pipeline wiring.",
+      "description": "Bundled ShortVideo Google Flow Studio MCP plugin configured for Google Flow Nano Banana 2.1 default (Nano Banana 2 Lite quota fallback), Standard & Agent modes, /asb/ chip tracking, TrustedHTML CSP safety, and unified @SochWhatIf ShortVideo pipeline wiring.",
       "icon": "icon.png"
     }
   ]

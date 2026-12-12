@@ -52,8 +52,8 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_calculate_post_engagement` *(Instagram/YouTube/Facebook engagement, save rate, share rate & CTR calculator)*
   - `shortvideo_audit_channel_compliance` *(10-episode anti-template diversity & YPP compliance scorer)*
   - `shortvideo_generate_voiceover_audio` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
-- **Bundled Google Flow Nano Banana 2.1 AntiGem Plugin (`extensions/deepx-google-flow/` + `antigem-plugins.json`)**:
-  - Self-contained `deepx-google-flow` v1.2.8 configured to default to **`Nano Banana 2.1`** (`Nano Banana 2.1 -> Nano Banana 2 Lite` quota fallback), `/asb/` chip tracking, and `TrustedHTML` CSP safety.
+- **Bundled Google Flow Nano Banana 2.1 AntiGem Plugin (`extensions/shortvideo-google-flow/` + `antigem-plugins.json`)**:
+  - Self-contained `shortvideo-google-flow` v1.2.8 configured to default to **`Nano Banana 2.1`** (`Nano Banana 2.1 -> Nano Banana 2 Lite` quota fallback), `/asb/` chip tracking, and `TrustedHTML` CSP safety.
   - Wired into `shortvideo_build_flow_image_prompts` / `shortvideo_prepare_episode_pipeline` (`flow_mcp_sequence`) and auto-synced via `./install.sh --register-mcp` (plus directly installable in AntiGem → **Settings → Custom AntiGem Plugins → Repositories → `sagarku03/ShortVideo`** with zero external repos needed!).
 - **Universal Agent Skills & Plugin Manifests**:
   - `SKILL.md` + `.agents/skills/shortvideo/SKILL.md`

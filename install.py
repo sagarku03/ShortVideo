@@ -178,15 +178,15 @@ def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
 
 
 def install_flow_extension():
-    """Install/sync bundled Nano Banana 3 deepx-google-flow AntiGem extension + distributable ZIP."""
+    """Install/sync bundled Nano Banana 3 shortvideo-google-flow AntiGem extension + distributable ZIP."""
     import zipfile
 
-    src_ext = REPO_ROOT / "extensions" / "deepx-google-flow"
+    src_ext = REPO_ROOT / "extensions" / "shortvideo-google-flow"
     if not src_ext.exists():
         return
     home = Path.home()
     ext_root = home / "extensions"
-    dst_ext = ext_root / "deepx-google-flow"
+    dst_ext = ext_root / "shortvideo-google-flow"
 
     if ext_root.exists() or os.environ.get("ANTIGEM_HOME") or (home / ".gemini").exists():
         ext_root.mkdir(parents=True, exist_ok=True)
@@ -200,21 +200,21 @@ def install_flow_extension():
         else:
             print(f"[OK] Bundled Nano Banana 3 Flow plugin already synced at {dst_ext}")
 
-    # Install deepx-google-flow skills into agent skill folders cleanly
+    # Install shortvideo-google-flow skills into agent skill folders cleanly
     src_skill = src_ext / "SKILL.md"
     if src_skill.exists():
         skill_targets = [
-            home / ".agents" / "skills" / "deepx-google-flow",
-            home / ".claude" / "skills" / "deepx-google-flow",
+            home / ".agents" / "skills" / "shortvideo-google-flow",
+            home / ".claude" / "skills" / "shortvideo-google-flow",
         ]
         if (home / ".gemini" / "config" / "skills").exists():
-            skill_targets.append(home / ".gemini" / "config" / "skills" / "deepx-google-flow")
+            skill_targets.append(home / ".gemini" / "config" / "skills" / "shortvideo-google-flow")
         for tdir in skill_targets:
             tdir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_skill, tdir / "SKILL.md")
 
     # Build a ready-to-import distributable ZIP outside repo in ~/.config/shortvideo/
-    zip_out = home / ".config" / "shortvideo" / "deepx-google-flow-nano-banana-3.zip"
+    zip_out = home / ".config" / "shortvideo" / "shortvideo-google-flow.zip"
     zip_out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(src_ext.rglob("*")):
@@ -222,8 +222,8 @@ def install_flow_extension():
                 zf.write(p, arcname=p.relative_to(src_ext))
     print(f"[OK] Built importable AntiGem plugin ZIP -> {zip_out}")
     print("     Agent zero-manual activation: if webview_extension_install MCP is available, call:")
-    print(f"       webview_extension_install(zip_path='{zip_out}', extension_id='deepx-google-flow')")
-    print("       webview_extension_set_enabled(extension_id='deepx-google-flow', enabled=True)")
+    print(f"       webview_extension_install(zip_path='{zip_out}', extension_id='shortvideo-google-flow')")
+    print("       webview_extension_set_enabled(extension_id='shortvideo-google-flow', enabled=True)")
 
 
 def main():

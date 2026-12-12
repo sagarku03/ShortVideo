@@ -215,7 +215,7 @@ CORE_TOOLS = [
         "description": (
             "AntiGem Google Flow bridge: turn continuity_plan.json (or audio + worlds) into ready-to-dispatch "
             "anchor_job and multi-part scene_job payloads (Nano Banana 2.1 default, auto quota fallback -> Nano Banana 2 Lite) "
-            "via ShortVideo's unified Flow tools (auto-routes across bundled deepx-google-flow or AntiGem built-in google-flow)."
+            "via ShortVideo's unified Flow tools (auto-routes across bundled shortvideo-google-flow or AntiGem built-in google-flow)."
         ),
         "inputSchema": {
             "type": "object",

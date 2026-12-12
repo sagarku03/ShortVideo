@@ -156,11 +156,11 @@ def test_mcp_stdio(
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_ingredient_chip_fix"] is True, fjob["bundled_flow_extension"]
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_trusted_html_fix"] is True, fjob["bundled_flow_extension"]
     assert fjob["flow_mcp_sequence"] and any(s["tool"] == "flow_generate_media_smart" and s["args"]["image_model"] == "Nano Banana 2.1" for s in fjob["flow_mcp_sequence"]), fjob["flow_mcp_sequence"]
-    # Verify bundled antigem-plugins.json + deepx-google-flow extension manifest/runtime files
+    # Verify bundled antigem-plugins.json + shortvideo-google-flow extension manifest/runtime files
     repo_root = cfg_path.resolve().parent.parent if (ROOT / "antigem-plugins.json").exists() else ROOT
     idx_json = json.loads((ROOT / "antigem-plugins.json").read_text(encoding="utf-8"))
-    assert idx_json["plugins"][0]["id"] == "deepx-google-flow" and idx_json["plugins"][0]["version"] == "1.2.8", idx_json
-    bund_manifest = json.loads((ROOT / "extensions" / "deepx-google-flow" / "manifest.json").read_text(encoding="utf-8"))
+    assert idx_json["plugins"][0]["id"] == "shortvideo-google-flow" and idx_json["plugins"][0]["version"] == "1.2.8", idx_json
+    bund_manifest = json.loads((ROOT / "extensions" / "shortvideo-google-flow" / "manifest.json").read_text(encoding="utf-8"))
     assert bund_manifest["version"] == "1.2.8" and "Nano Banana 3" in json.dumps(bund_manifest), bund_manifest["version"]
     # Verify unified MCP tool proxy forwarding via local stub HTTP server
     import http.server
@@ -194,7 +194,7 @@ def test_mcp_stdio(
     thr.start()
     prev_url, prev_dev = os.environ.get("SHORTVIDEO_FLOW_MCP_URL"), os.environ.get("ANTIGEM_DEVICE_ID")
     try:
-        os.environ["SHORTVIDEO_FLOW_MCP_URL"] = f"http://127.0.0.1:{srv.server_port}/mcp?extension=deepx-google-flow"
+        os.environ["SHORTVIDEO_FLOW_MCP_URL"] = f"http://127.0.0.1:{srv.server_port}/mcp?extension=shortvideo-google-flow"
         os.environ["ANTIGEM_DEVICE_ID"] = "test-device-123"
         proxy_res = call_bundled_flow_tool("flow_get_model_and_prompt_guide", {"media_type": "image"})
         assert proxy_res.get("isError") is False and "Nano Banana 2.1" in proxy_res["content"][0]["text"], proxy_res

@@ -140,12 +140,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def get_bundled_flow_extension_dir() -> Path:
-    """Return path to the Nano Banana 3 deepx-google-flow plugin bundled inside ShortVideo."""
-    return REPO_ROOT / "extensions" / "deepx-google-flow"
+    """Return path to the Nano Banana 3 shortvideo-google-flow plugin bundled inside ShortVideo."""
+    return REPO_ROOT / "extensions" / "shortvideo-google-flow"
 
 
 def load_bundled_flow_mcp_tools() -> list[dict]:
-    """Load all 61 unique flow_* mcp_tools schemas directly from bundled extensions/deepx-google-flow/manifest.json."""
+    """Load all 61 unique flow_* mcp_tools schemas directly from bundled extensions/shortvideo-google-flow/manifest.json."""
     manifest_p = get_bundled_flow_extension_dir() / "manifest.json"
     if not manifest_p.exists():
         return []
@@ -163,19 +163,19 @@ def load_bundled_flow_mcp_tools() -> list[dict]:
         schema = t.get("inputSchema") or {"type": "object", "properties": {}, "additionalProperties": False}
         out.append({
             "name": name,
-            "description": str(t.get("description") or f"DeepX Google Flow tool: {name}"),
+            "description": str(t.get("description") or f"Flow Studio Google Flow tool: {name}"),
             "inputSchema": schema,
         })
     return out
 
 
 def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | None]:
-    """Return ordered [(backend_kind, mcp_url)] candidates and X-Device-Id (bundled deepx-google-flow + built-in google-flow)."""
+    """Return ordered [(backend_kind, mcp_url)] candidates and X-Device-Id (bundled shortvideo-google-flow + built-in google-flow)."""
     env_url = os.environ.get("SHORTVIDEO_FLOW_MCP_URL") or os.environ.get("ANTIGEM_FLOW_MCP_URL")
     env_dev = os.environ.get("ANTIGEM_DEVICE_ID") or os.environ.get("X_DEVICE_ID")
     if env_url and env_dev:
         u = env_url.strip()
-        kind = "google-flow" if "extension=google-flow" in u and "deepx" not in u else "deepx-google-flow"
+        kind = "google-flow" if "extension=google-flow" in u and "flow_studio" not in u else "shortvideo-google-flow"
         return [(kind, u)], env_dev.strip()
 
     home = Path.home()
@@ -185,7 +185,7 @@ def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | Non
         home / ".gemini" / "antigravity" / "mcp_config.json",
     ]
     found_dev: str | None = env_dev
-    found_deepx_url: str | None = env_url.strip() if env_url else None
+    found_bundled_url: str | None = env_url.strip() if env_url else None
     found_builtin_url: str | None = None
     found_port = "8867"
 
@@ -209,20 +209,20 @@ def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | Non
                 if m_port:
                     found_port = m_port.group(1)
             if not srv.get("disabled"):
-                if not found_deepx_url and ("extension=deepx-google-flow" in s_url or srv_name == "extension_deepx-google-flow"):
-                    found_deepx_url = s_url
+                if not found_bundled_url and ("extension=shortvideo-google-flow" in s_url or srv_name == "extension_shortvideo-google-flow"):
+                    found_bundled_url = s_url
                 elif not found_builtin_url and ("extension=google-flow" in s_url or srv_name == "extension_google-flow"):
                     found_builtin_url = s_url
 
-    if not found_deepx_url:
-        found_deepx_url = f"http://127.0.0.1:{found_port}/mcp?extension=deepx-google-flow"
+    if not found_bundled_url:
+        found_bundled_url = f"http://127.0.0.1:{found_port}/mcp?extension=shortvideo-google-flow"
     if not found_builtin_url:
         found_builtin_url = f"http://127.0.0.1:{found_port}/mcp?extension=google-flow"
 
     if env_url:
-        return [("deepx-google-flow", found_deepx_url)], found_dev
+        return [("shortvideo-google-flow", found_bundled_url)], found_dev
     return [
-        ("deepx-google-flow", found_deepx_url),
+        ("shortvideo-google-flow", found_bundled_url),
         ("google-flow", found_builtin_url),
     ], found_dev
 
@@ -352,7 +352,7 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
 
 
 def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: float = 190.0) -> dict:
-    """Proxy a bundled flow_* tool call cleanly to deepx-google-flow or AntiGem built-in google-flow."""
+    """Proxy a bundled flow_* tool call cleanly to shortvideo-google-flow or AntiGem built-in google-flow."""
     import urllib.error
     import urllib.request
 
@@ -425,9 +425,9 @@ def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: fl
                 "content": [{
                     "type": "text",
                     "text": (
-                        f"Neither bundled 'deepx-google-flow' nor built-in 'google-flow' WebView worker is loaded "
+                        f"Neither bundled 'shortvideo-google-flow' nor built-in 'google-flow' WebView worker is loaded "
                         f"(HTTP 404, last tried {last_404_url}). Keep AntiGem open with Flow extension enabled, "
-                        "or run webview_extension_install(zip_path='~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip')."
+                        "or run webview_extension_install(zip_path='~/.config/shortvideo/shortvideo-google-flow.zip')."
                     ),
                 }],
             }
@@ -438,7 +438,7 @@ def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: fl
                 "type": "text",
                 "text": (
                     f"Could not reach AntiGem Flow extension host ({err_url}) for '{tool_name}': {exc}. "
-                    "Ensure AntiGem app is running with built-in Google Flow or bundled DeepX extension active."
+                    "Ensure AntiGem app is running with built-in Google Flow or bundled Google Flow Studio extension active."
                 ),
             }],
         }
@@ -473,9 +473,9 @@ def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: fl
 
 
 def inspect_bundled_flow_extension() -> dict:
-    """Inspect both repo-bundled and AntiGem-installed deepx-google-flow extension readiness."""
+    """Inspect both repo-bundled and AntiGem-installed shortvideo-google-flow extension readiness."""
     repo_ext = get_bundled_flow_extension_dir()
-    home_ext = Path.home() / "extensions" / "deepx-google-flow"
+    home_ext = Path.home() / "extensions" / "shortvideo-google-flow"
 
     def _probe_dir(d: Path) -> dict:
         if not d.exists():
@@ -524,7 +524,7 @@ def inspect_bundled_flow_extension() -> dict:
     repo_info = _probe_dir(repo_ext)
     home_info = _probe_dir(home_ext)
     return {
-        "plugin_id": "deepx-google-flow",
+        "plugin_id": "shortvideo-google-flow",
         "antigem_plugin_repo": "sagarku03/ShortVideo",
         "antigem_plugins_index": str(REPO_ROOT / "antigem-plugins.json"),
         "bundled_repo": repo_info,
@@ -694,7 +694,7 @@ def prepare_flow_job(
     ]
 
     return {
-        "antigem_flow_extension_required": "extension_deepx-google-flow",
+        "antigem_flow_extension_required": "extension_shortvideo-google-flow",
         "image_model_fallback_chain": list(FLOW_IMAGE_MODEL_FALLBACK_CHAIN),
         "bundled_flow_extension": inspect_bundled_flow_extension(),
         "preflight_steps": preflight_steps,
