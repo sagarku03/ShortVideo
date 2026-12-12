@@ -1,14 +1,14 @@
 // DeepX Google Flow Studio — AntiGem plugin worker (MCP tools only, no side panel).
-// Standard mode runs on AntiGem's native Flow engine (flow-client.js / page-helpers.js:
+// Standard mode runs on AntiGem's native Flow engine (flow_browser_client.js / flow_composer_dom_helper.js:
 // trusted Android touch, request guard, job polling). Agent Mode is the DeepX engine
-// (deepx-agent.js / deepx-agent-page.js). When Google Flow rejects standard generation with
+// (flow_agent_controller.js / flow_agent_dom_helper.js). When Google Flow rejects standard generation with
 // an "unusual activity / extension / captcha" block, prompts are re-sent through Agent Mode.
-import { FlowClient, IMAGE_MODELS, IMAGE_QUOTA_CHAIN, VIDEO_MODELS, isQuotaLimitError, nextFallbackImageModel } from './flow-client.js';
-import { RPC } from './constants.js';
-import { createFlowWorkflows } from './flow-workflows.js';
-import { getDeepXKnowledgeMarkdown } from './deepx-knowledge.js';
-import { analyzeAndBreakdownScript, detectProtagonistEntities, setLocalAssetIndex } from './storyboard-analyzer.js';
-import { createDeepXAgent, buildAgentParts, expandBulkRequest, isBlockError, remodifyPromptForSafety, DEFAULT_MASTER_AGENT_INSTRUCTIONS, AGENT_MAX_PER_PART, agentImageModel, agentVideoModel, AGENT_IMAGE_MODELS, AGENT_VIDEO_MODELS } from './deepx-agent.js';
+import { FlowClient, IMAGE_MODELS, IMAGE_QUOTA_CHAIN, VIDEO_MODELS, isQuotaLimitError, nextFallbackImageModel } from './flow_browser_client.js';
+import { RPC } from './flow_rpc_constants.js';
+import { createFlowWorkflows } from './flow_batch_workflows.js';
+import { getDeepXKnowledgeMarkdown } from './flow_models_guide.js';
+import { analyzeAndBreakdownScript, detectProtagonistEntities, setLocalAssetIndex } from './flow_script_storyboard_parser.js';
+import { createDeepXAgent, buildAgentParts, expandBulkRequest, isBlockError, remodifyPromptForSafety, DEFAULT_MASTER_AGENT_INSTRUCTIONS, AGENT_MAX_PER_PART, agentImageModel, agentVideoModel, AGENT_IMAGE_MODELS, AGENT_VIDEO_MODELS } from './flow_agent_controller.js';
 
 // Shared by every plugin that embeds DeepX (deepx-google-flow, 2d-video-editing-studio, facebook-automation).
 let PLUGIN_ID = "deepx-google-flow";
@@ -176,14 +176,13 @@ async function readBlob(tabId, result, filename) {
 }
 
 
-// AntiGem native Flow engine tool handlers (flow_* + compatibility deepx_* through workflows.call)
+// Native Flow engine tool handlers
 async function engineExecute(tool,args={}) {
-  // Google Flow & DeepX Rapid Flow Workflows
-  if(tool.startsWith("deepx_")||["flow_get_options","flow_analyze_script","flow_batch_generate","flow_storyboard","flow_character_pipeline","flow_list_characters","flow_generate_character","flow_upload_character","flow_rename_character","flow_attach_references","flow_chain_scene","flow_download_media","flow_eval_script"].includes(tool)){const value=await workflows.call(tool,args);if(!value?.__unhandled)return value;}
-  if(tool==='flow_generate_image'||tool==='flow_generate_video'){
+  if(['flow_get_model_and_prompt_guide','flow_break_script_into_storyboard','flow_batch_generate_standard','flow_run_storyboard_pipeline','flow_run_character_asset_pipeline','flow_list_saved_characters','flow_generate_character_reference','flow_upload_character_reference','flow_rename_character_reference','flow_attach_prompt_references','flow_chain_next_video_scene','flow_download_media_files','flow_run_page_javascript','flow_rename_project','flow_upload_local_media','flow_check_video_render_status'].includes(tool)){const value=await workflows.call(tool,args);if(!value?.__unhandled)return value;}
+  if(tool==='flow_generate_images_standard'||tool==='flow_generate_videos_standard'){
     const items=args.items?.length?args.items:[args];if(items.length>500)throw new Error('At most 500 items per call');
     const budget=args.max_credits==null?null:{limit:args.max_credits,used:0};if(budget&&(!Number.isFinite(budget.limit)||budget.limit<0))throw new Error('max_credits must be non-negative');
-    const requests=items.map(item=>request({...args,...(typeof item==='string'?{prompt:item}:item),budget},tool==='flow_generate_video'));
+    const requests=items.map(item=>request({...args,...(typeof item==='string'?{prompt:item}:item),budget},tool==='flow_generate_videos_standard'));
     if(args.new_project){const project=await client.exclusive(async()=>{const tabId=await client.tab();const p=await client.createProject(tabId,args.title);await client.page(tabId,p.projectId);return p;});for(const req of requests){req.project_id=project.projectId;req.new_project=false;}}
     if(requests.length>1){
       const tab=await client.tab();await client.begin(tab);
@@ -193,22 +192,22 @@ async function engineExecute(tool,args={}) {
     }
     return awaitJobs(requests.map(enqueue),args.wait_seconds??45);
   }
-  if(tool==='flow_get_job'){const ids=[...(args.job_ids||[]),...(args.job_id?[args.job_id]:[])];if(!ids.length)throw new Error('job_id or job_ids required');const selected=ids.map(id=>{const job=jobs.get(id);if(!job)throw new Error('Unknown job_id: '+id);return job;});return awaitJobs(selected,args.wait_seconds??45);}
-  if(tool==='flow_cancel'){let count=0;const selected=new Set(args.job_id?[args.job_id]:[...jobs.keys()]);for(const id of selected)for(const child of jobs.get(id)?.child_job_ids||[])selected.add(child);for(const job of jobs.values())if(!finished(job)&&selected.has(job.job_id)){job.status='cancelled';job.stage='cancelled';job.abort.abort();count++;}return{cancelled:count};}
-  if(['flow_edit_image','flow_edit_video','flow_extend_video','flow_upscale_image','flow_upscale_video'].includes(tool)){
+  if(tool==='flow_get_job_status'){const ids=[...(args.job_ids||[]),...(args.job_id?[args.job_id]:[])];if(!ids.length)throw new Error('job_id or job_ids required');const selected=ids.map(id=>{const job=jobs.get(id);if(!job)throw new Error('Unknown job_id: '+id);return job;});return awaitJobs(selected,args.wait_seconds??45);}
+  if(tool==='flow_cancel_generation_job'){let count=0;const selected=new Set(args.job_id?[args.job_id]:[...jobs.keys()]);for(const id of selected)for(const child of jobs.get(id)?.child_job_ids||[])selected.add(child);for(const job of jobs.values())if(!finished(job)&&selected.has(job.job_id)){job.status='cancelled';job.stage='cancelled';job.abort.abort();count++;}return{cancelled:count};}
+  if(['flow_edit_existing_image','flow_edit_existing_video','flow_extend_omni_video','flow_upscale_image','flow_upscale_video'].includes(tool)){
     if(!args.media_id)throw new Error('media_id required');const video=tool.endsWith('video'),action=tool.includes('upscale')?'upscale_'+(video?'video':'image'):tool.includes('extend')?'extend':'edit';
     if(!tool.includes('upscale')&&!args.prompt?.trim())throw new Error('prompt required');
     const req={...args,action,video,references:args.references||[],resolution:args.resolution||(video?'720p':'2K'),aspect:args.aspect_ratio};
     return awaitJobs([enqueue(req)],args.wait_seconds??45);
   }
-  if(tool==='flow_status'){
+  if(tool==='flow_get_tab_status'){
     const tabId=await client.tab(),ui=await client.js(tabId,'s.ui()');return{logged_in:ui.ready,account:ui.account,project_id:ui.projectId,settings:ui.settingsText,queued_jobs:[...jobs.values()].filter(j=>j.status==='queued').length,running_jobs:[...jobs.values()].filter(j=>j.status==='running').map(snapshot),extension:chrome.runtime.id};
   }
-  if(tool==='flow_list_models')return client.rpc(await client.tab(),RPC.MODELS,[],'models');
+  if(tool==='flow_fetch_live_models')return client.rpc(await client.tab(),RPC.MODELS,[],'models');
   if(tool==='flow_list_projects')return client.rpc(await client.tab(),RPC.PROJECTS,['projects/*',args.limit??20,null,null,null,null,[1]],'projects');
-  if(tool==='flow_get_settings')return client.js(await client.tab(),'s.ui().settingsText');
-  if(tool==='flow_get_media'){const tabId=await client.tab();if(!args.media_id)throw new Error('media_id required');const file=await client.file(tabId,args.media_id);if(args.view&&file.type==='image')return{content:[{type:'text',text:JSON.stringify(file)},{type:'image',data:await chrome.antigem.readFile({path:file.path,encoding:'base64'}),mimeType:'image/jpeg'}]};return file;}
-  if(tool==='flow_list_media'||tool==='flow_get_last_media'){
+  if(tool==='flow_get_composer_settings')return client.js(await client.tab(),'s.ui().settingsText');
+  if(tool==='flow_download_single_media'){const tabId=await client.tab();if(!args.media_id)throw new Error('media_id required');const file=await client.file(tabId,args.media_id);if(args.view&&file.type==='image')return{content:[{type:'text',text:JSON.stringify(file)},{type:'image',data:await chrome.antigem.readFile({path:file.path,encoding:'base64'}),mimeType:'image/jpeg'}]};return file;}
+  if(tool==='flow_list_project_media'||tool==='flow_get_latest_project_media'){
     const tabId=await client.tab();
     let project=args.project_id||(await client.js(tabId,'s.ui()')).projectId;
     if(!project){
@@ -216,25 +215,25 @@ async function engineExecute(tool,args={}) {
     }
     if(!project)throw new Error('No active project found in Flow. Please click into a project or create one.');
     let media=await client.contents(tabId,project);media=media.filter(m=>(args.include_trashed||!m.trashed)&&(!args.type||m.type===args.type)&&(!args.pending_only||m.pending)&&(!args.query||`${m.title} ${m.prompt}`.toLowerCase().includes(args.query.toLowerCase())));
-    if(tool==='flow_get_last_media'){const history=client.history.filter(m=>!args.type||m.type===args.type).toReversed();const seen=new Set(history.map(m=>m.media_id));return[...history,...media.toReversed().filter(m=>!seen.has(m.mediaId))].slice(0,args.count??1);}
+    if(tool==='flow_get_latest_project_media'){const history=client.history.filter(m=>!args.type||m.type===args.type).toReversed();const seen=new Set(history.map(m=>m.media_id));return[...history,...media.toReversed().filter(m=>!seen.has(m.mediaId))].slice(0,args.count??1);}
     return media;
   }
-  if(tool==='flow_video_status'){const tabId=await client.tab();if(!args.media_ids?.length)throw new Error('media_ids required');const statuses=await client.statusVideos(tabId,args.media_ids);return Promise.all(statuses.map(async m=>({...m,state:m.status===3?'done':[1,2,6].includes(m.status)?'pending':'failed',...(m.status===3&&args.download!==false?await client.file(tabId,m.mediaId):{})})));}
+  if(tool==='flow_check_video_render_status'){const ids=[...(args.media_ids||[]),...(args.media_id?[args.media_id]:[])];if(!ids.length)throw new Error('media_ids or media_id required');const tabId=await client.tab();const statuses=await client.statusVideos(tabId,ids);return Promise.all(statuses.map(async m=>({...m,state:m.status===3?'done':[1,2,6].includes(m.status)?'pending':'failed',...(m.status===3&&args.download!==false?await client.file(tabId,m.mediaId):{})})));}
   return client.exclusive(async()=>{
     const tabId=await client.tab();await client.begin(tabId);
     try{
       if(tool==='flow_create_project'){const p=await client.createProject(tabId,args.title);if(args.open!==false)await client.page(tabId,p.projectId);return p;}
       if(tool==='flow_open_project'){if(!args.project_id)throw new Error('project_id required');await client.page(tabId,args.project_id);return{project_id:args.project_id};}
-      if(tool==='flow_rename_project')return client.rpc(tabId,RPC.RENAME_PROJECT,[`projects/${args.project_id}`,[args.title],[['project_title']],[null,22]],'renamed');
-      if(tool==='flow_upload_media'){if(!args.file_paths?.length)throw new Error('file_paths required');await client.project(tabId,args.project_id);const output=[];for(const file of args.file_paths)output.push({file,media_id:await client.resolveReference(tabId,file)});return output;}
-      if(tool==='flow_rename_media'){const m=await client.media(tabId,args.media_id);return client.rpc(tabId,RPC.RENAME_WORKFLOW,[[m.workflowId,null,null,[args.title],m.projectId],[['metadata.display_name']]],'ok');}
-      if(tool==='flow_trash_media'||tool==='flow_restore_media'){if(!args.media_ids?.length)throw new Error('media_ids required');const entries=[];for(const id of args.media_ids){const m=await client.media(tabId,id);entries.push([m.workflowId,null,null,[null,null,tool==='flow_trash_media'],m.projectId]);}await client.rpc(tabId,RPC.UPDATE_WORKFLOWS,[entries,[['metadata.archived']]],'ok');return{updated:entries.length};}
-      if(tool==='flow_lock_tab'){await chrome.antigem.automation({tabId,locked:!!args.locked});return{locked:!!args.locked};}
-      if(tool==='flow_extract_frame'){const video=await client.file(tabId,args.media_id);const result=await chrome.antigem.mediaFrame({path:video.path,at_seconds:args.at_seconds});if(args.upload){await client.project(tabId,args.project_id);result.media_id=await client.resolveReference(tabId,result.path);}return result;}
-      if(tool==='flow_video_to_gif'){const result=await client.rpc(tabId,RPC.GIF,[null,args.media_id],'gif',120000);return{path:await readBlob(tabId,result,`~/flow-media/flow_${args.media_id}.gif`)};}
-      if(tool==='flow_combine_videos'){if(!args.clips?.length)throw new Error('clips required');const clips=[];for(const clip of args.clips){let end=clip.end;if(end==null){const file=await client.file(tabId,clip.media_id);end=(await chrome.antigem.mediaInfo({path:file.path})).duration;}clips.push([clip.media_id,null,clip.start==null?[]:[clip.start],[end]]);}const started=await client.rpc(tabId,RPC.CONCAT,[clips],'concatStart');const result=await client.wait(async()=>{const r=await client.rpc(tabId,RPC.CONCAT_STATUS,[[[started.job]]],'concatStatus');return r.state===3&&r.len&&r;},300000,2000);const file=await readBlob(tabId,result,`~/flow-media/combined_${Date.now()}.mp4`);return{path:file,...(args.upload_back?{media_id:await client.resolveReference(tabId,file)}:{})};}
-      if(tool==='flow_create_scene'){if(!args.media_ids?.length)throw new Error('media_ids required');const medias=await Promise.all(args.media_ids.map(id=>client.media(tabId,id)));if(medias.some(m=>m.projectId!==medias[0].projectId))throw new Error('Scene media must belong to the same project');return client.rpc(tabId,RPC.CREATE_SCENE,[`projects/${medias[0].projectId}`,medias.map(m=>m.workflowId),null,args.aspect_ratio==='9:16'?1:2],'scene');}
-      throw new Error('Unknown DeepX Flow tool: '+tool);
+      if(tool==='flow_rename_project'){const title=args.title||args.new_name;if(!title)throw new Error('title or new_name required');const pid=args.project_id||(await client.js(tabId,'s.ui()')).projectId;return client.rpc(tabId,RPC.RENAME_PROJECT,[`projects/${pid}`,[title],[['project_title']],[null,22]],'renamed');}
+      if(tool==='flow_upload_local_media'){const fps=[...(args.file_paths||[]),...(args.file_path?[args.file_path]:[])];if(!fps.length)throw new Error('file_paths or file_path required');await client.project(tabId,args.project_id);const output=[];for(const file of fps)output.push({file,media_id:await client.resolveReference(tabId,file)});return output;}
+      if(tool==='flow_rename_project_media'){const m=await client.media(tabId,args.media_id);return client.rpc(tabId,RPC.RENAME_WORKFLOW,[[m.workflowId,null,null,[args.title],m.projectId],[['metadata.display_name']]],'ok');}
+      if(tool==='flow_trash_project_media'||tool==='flow_restore_trashed_media'){if(!args.media_ids?.length)throw new Error('media_ids required');const entries=[];for(const id of args.media_ids){const m=await client.media(tabId,id);entries.push([m.workflowId,null,null,[null,null,tool==='flow_trash_project_media'],m.projectId]);}await client.rpc(tabId,RPC.UPDATE_WORKFLOWS,[entries,[['metadata.archived']]],'ok');return{updated:entries.length};}
+      if(tool==='flow_lock_browser_tab'){await chrome.antigem.automation({tabId,locked:!!args.locked});return{locked:!!args.locked};}
+      if(tool==='flow_extract_video_frame'){const video=await client.file(tabId,args.media_id);const result=await chrome.antigem.mediaFrame({path:video.path,at_seconds:args.at_seconds});const shouldUpload=args.upload!=null?!!args.upload:(args.at_seconds==null);if(shouldUpload){await client.project(tabId,args.project_id);result.media_id=await client.resolveReference(tabId,result.path);}return result;}
+      if(tool==='flow_export_video_to_gif'){const result=await client.rpc(tabId,RPC.GIF,[null,args.media_id],'gif',120000);return{path:await readBlob(tabId,result,`~/flow-media/flow_${args.media_id}.gif`)};}
+      if(tool==='flow_combine_video_clips'){if(!args.clips?.length)throw new Error('clips required');const clips=[];for(const clip of args.clips){let end=clip.end;if(end==null){const file=await client.file(tabId,clip.media_id);end=(await chrome.antigem.mediaInfo({path:file.path})).duration;}clips.push([clip.media_id,null,clip.start==null?[]:[clip.start],[end]]);}const started=await client.rpc(tabId,RPC.CONCAT,[clips],'concatStart');const result=await client.wait(async()=>{const r=await client.rpc(tabId,RPC.CONCAT_STATUS,[[[started.job]]],'concatStatus');return r.state===3&&r.len&&r;},300000,2000);const file=await readBlob(tabId,result,`~/flow-media/combined_${Date.now()}.mp4`);return{path:file,...(args.upload_back?{media_id:await client.resolveReference(tabId,file)}:{})};}
+      if(tool==='flow_create_video_timeline_scene'){if(!args.media_ids?.length)throw new Error('media_ids required');const medias=await Promise.all(args.media_ids.map(id=>client.media(tabId,id)));if(medias.some(m=>m.projectId!==medias[0].projectId))throw new Error('Scene media must belong to the same project');return client.rpc(tabId,RPC.CREATE_SCENE,[`projects/${medias[0].projectId}`,medias.map(m=>m.workflowId),null,args.aspect_ratio==='9:16'?1:2],'scene');}
+      throw new Error('Unknown Google Flow tool: '+tool);
     }finally{await client.end(tabId);}
   });
 }
@@ -407,7 +406,7 @@ function askMode(args, items, media) {
       { value: 'standard', label: 'Standard (without Agent)', description: 'Direct prompt-by-prompt generation with exact model/ratio/count and per-item files. Auto-switches to Agent Mode if Google shows an unusual-activity / extension error.' }
     ],
     detected: { items: n, media_type: media, agent_parts: Math.ceil(n / AGENT_MAX_PER_PART) },
-    agent_instruction: 'Ask the user ONLY this question with your multiple-choice question tool, then immediately call deepx_generate again with the same arguments plus generation_mode ("agent" or "standard"). Do not ask anything else.'
+    agent_instruction: 'Ask the user ONLY this question with your multiple-choice question tool, then immediately call flow_generate_media_smart again with the same arguments plus generation_mode ("agent" or "standard"). Do not ask anything else.'
   };
 }
 
@@ -608,9 +607,9 @@ async function deepxGenerate(args) {
 
   if (useMode === 'agent') {
     if ((bulk?.total || items.length) > 5000) throw new Error('At most 5000 items per Agent Mode job.');
-    const job = agent.runAgentJob({ ...agentOptions(args, media), items, bulk, kind: 'deepx_generate', note, keywords: (bulk?.subject || items[0] || '').slice(0, 120) });
+    const job = agent.runAgentJob({ ...agentOptions(args, media), items, bulk, kind: 'flow_generate_media_smart', note, keywords: (bulk?.subject || items[0] || '').slice(0, 120) });
     const snap = await awaitJobs([job], args.wait_seconds ?? 8);
-    return { mode_used: 'agent', requested_mode: mode, note, analysis_used: !!analysis, ...snap, poll: `deepx_job_status {"job_id":"${job.job_id}"}` };
+    return { mode_used: 'agent', requested_mode: mode, note, analysis_used: !!analysis, ...snap, poll: `flow_get_job_status {"job_id":"${job.job_id}"}` };
   }
 
   if (bulk && bulk.total > 1) items = Array.from({ length: bulk.total }, (_, k) => bulk.type === 'range' ? `${bulk.subject}: number ${bulk.start + k}` : `${bulk.subject} (variation ${k + 1} of ${bulk.total})`);
@@ -622,7 +621,7 @@ async function deepxGenerate(args) {
   const parent = runStandard(args, items, media);
   const waited = await Promise.race([parent.completion, sleep(Math.max(0, Math.min(45, args.wait_seconds ?? 40)) * 1000)]);
   void waited;
-  return { mode_used: 'standard', ...snapshotWithChildren(parent), poll: `deepx_job_status {"job_id":"${parent.job_id}"}` };
+  return { mode_used: 'standard', ...snapshotWithChildren(parent), poll: `flow_get_job_status {"job_id":"${parent.job_id}"}` };
 }
 
 function agentQueueFromArgs(args, kind) {
@@ -639,7 +638,7 @@ function agentQueueFromArgs(args, kind) {
     const handles = [...new Set(rawRefs.filter(n => !String(n).includes('/')).map(n => '@' + String(n).replace(/^@/, '').trim()).filter(h => h.length > 1))];
     const styleLock = [args.style_lock || '', handles.length ? `Use these characters/references in every item: ${handles.join(', ')}` : ''].filter(Boolean).join('. ');
     const job = agent.runAgentJob({ ...agentOptions({ ...args, style_lock: styleLock }, media), items, bulk, kind, keywords: raw.slice(0, 120) });
-    return { mode_used: 'agent', ...(await awaitJobs([job], args.wait_seconds ?? 8)), poll: `deepx_job_status {"job_id":"${job.job_id}"}` };
+    return { mode_used: 'agent', ...(await awaitJobs([job], args.wait_seconds ?? 8)), poll: `flow_get_job_status {"job_id":"${job.job_id}"}` };
   })();
 }
 
@@ -647,13 +646,13 @@ async function deepxStatus() {
   let flow = null, agentState = null;
   const login = await loginCheck({ force: true });
   if (!login.logged_in) return { plugin: PLUGIN_ID, version: PLUGIN_VERSION, ready: false, ...login };
-  try { flow = await engineExecute('flow_status', {}); } catch (e) { flow = { error: e.message }; }
+  try { flow = await engineExecute('flow_get_tab_status', {}); } catch (e) { flow = { error: e.message }; }
   try { agentState = await agent.status(); } catch (e) { agentState = { error: e.message }; }
   if (flow?.logged_in && flow?.project_id && !flow?.settings && !agentState?.found) {
     const deadline = Date.now() + 2500;
     while (Date.now() < deadline) {
       await sleep(250);
-      try { flow = await engineExecute('flow_status', {}); } catch (_) {}
+      try { flow = await engineExecute('flow_get_tab_status', {}); } catch (_) {}
       try { agentState = await agent.status(); } catch (_) {}
       if (flow?.settings || agentState?.found || agentState?.active) break;
     }
@@ -671,7 +670,7 @@ async function deepxStatus() {
 
 const KNOWLEDGE_EXTRA = `
 
-## DeepX Google Flow Studio (AntiGem plugin) — modes
+## Google Flow Studio (AntiGem plugin) — modes
 
 | | Agent Mode | Standard mode (without Agent) |
 | --- | --- | --- |
@@ -680,7 +679,7 @@ const KNOWLEDGE_EXTRA = `
 | Best for | Big batches, storyboards, when Google blocks standard mode | Exact model/ratio/count control, per-item media IDs & files |
 | Block fallback | — | "Unusual activity / extension / captcha" error → automatic switch to Agent Mode |
 
-Always ask the user which mode before a generation (deepx_generate returns ASK_GENERATION_MODE when generation_mode is missing).
+Always ask the user which mode before a generation (flow_generate_media_smart returns ASK_GENERATION_MODE when generation_mode is missing).
 
 Agent image models: ${AGENT_IMAGE_MODELS.join(', ')}. Agent video models: ${AGENT_VIDEO_MODELS.join(', ')}.
 Standard image models: ${IMAGE_MODELS.join(', ')}. Standard video models: ${VIDEO_MODELS.join(', ')}.
@@ -688,12 +687,11 @@ Standard image models: ${IMAGE_MODELS.join(', ')}. Standard video models: ${VIDE
 
 async function execute(tool, args = {}) {
   switch (tool) {
-    case 'deepx_generate': return deepxGenerate(args);
-    case 'deepx_status': return deepxStatus();
-    case 'deepx_check_login': return loginCheck({ force: true });
-    case 'deepx_get_options':
-    case 'flow_get_options': return { content: [{ type: 'text', text: getDeepXKnowledgeMarkdown() + KNOWLEDGE_EXTRA }] };
-    case 'deepx_job_status': {
+    case 'flow_generate_media_smart': return deepxGenerate(args);
+    case 'flow_get_connection_status': return deepxStatus();
+    case 'flow_check_google_login': return loginCheck({ force: true });
+    case 'flow_get_model_and_prompt_guide': return { content: [{ type: 'text', text: getDeepXKnowledgeMarkdown() + KNOWLEDGE_EXTRA }] };
+    case 'flow_get_job_status': {
       const ids = [...(args.job_ids || []), ...(args.job_id ? [args.job_id] : [])];
       if (!ids.length) throw new Error('job_id or job_ids required');
       const sel = ids.map(id => { const j = jobs.get(id); if (!j) throw new Error('Unknown job_id (jobs reset when the plugin reloads): ' + id); return j; });
@@ -701,18 +699,18 @@ async function execute(tool, args = {}) {
       const out = sel.map(snapshotWithChildren);
       return out.length === 1 ? out[0] : out;
     }
-    case 'deepx_cancel_job': case 'deepx_cancel': {
+    case 'flow_cancel_generation_job': {
       const id = args.job_id || args.batch_id;
-      const res = await engineExecute('flow_cancel', id ? { job_id: id } : {});
+      const res = await engineExecute('flow_cancel_generation_job', id ? { job_id: id } : {});
       for (const j of jobs.values()) if (j.mode === 'agent' && j.status === 'running' && (!id || j.job_id === id || j.fallback_from?.includes(id))) { j.abort.abort(); j.status = 'cancelled'; j.stage = 'cancelled'; res.cancelled = (res.cancelled || 0) + 1; }
       return res;
     }
-    case 'flow_agent_status': case 'deepx_flow_agent_status': return agent.status();
-    case 'flow_agent_toggle': case 'deepx_flow_agent_toggle': {
+    case 'flow_get_agent_mode_status': return agent.status();
+    case 'flow_set_agent_mode_enabled': {
       const m = args.mode != null ? normMode(args.mode) : null;
       return agent.toggle(args.active ?? args.enable ?? (m ? m === 'agent' : null));
     }
-    case 'flow_agent_configure': case 'deepx_flow_agent_configure': {
+    case 'flow_configure_agent_mode_settings': {
       const media = args.media_type === 'image' ? 'image' : args.media_type === 'video' ? 'video' : (args.image_model && !args.video_model ? 'image' : args.video_model && !args.image_model ? 'video' : null);
       return agent.configure({
         mediaType: media,
@@ -723,34 +721,33 @@ async function execute(tool, args = {}) {
         agentImageModel: (media !== 'video' || args.image_model) ? (args.image_model || media === 'image' ? agentImageModel(args.image_model) : null) : null
       });
     }
-    case 'flow_agent_set_instructions': case 'deepx_flow_agent_set_instructions': return agent.setInstructions(args.instructions_text || args.text, args.title);
-    case 'flow_agent_open_chat': case 'deepx_flow_agent_open_chat': return agent.openChat();
-    case 'flow_search_assets': case 'deepx_search_assets': return agent.searchAssets(args.query || args.description || args.text, { projectId: args.project_id, limit: args.limit, waitMs: args.wait_ms, clear: args.clear_after });
-    case 'flow_agent_approve_all': case 'deepx_flow_agent_approve_all': return agent.approveAll(args.keywords);
-    case 'flow_agent_dispatch': case 'deepx_flow_agent_dispatch': return agentQueueFromArgs(args, 'agent_dispatch');
-    case 'flow_agent_batch_queue': case 'deepx_flow_agent_batch_queue': return agentQueueFromArgs(args, 'agent_batch_queue');
-    case 'deepx_upscale_media': {
+    case 'flow_set_agent_custom_instructions': return agent.setInstructions(args.instructions_text || args.text, args.title);
+    case 'flow_open_agent_chat_panel': return agent.openChat();
+    case 'flow_search_project_assets': return agent.searchAssets(args.query || args.description || args.text, { projectId: args.project_id, limit: args.limit, waitMs: args.wait_ms, clear: args.clear_after });
+    case 'flow_approve_agent_credit_prompts': return agent.approveAll(args.keywords);
+    case 'flow_run_agent_mode_storyboard': return agentQueueFromArgs(args, 'agent_dispatch');
+    case 'flow_run_agent_mode_bulk_queue': return agentQueueFromArgs(args, 'agent_batch_queue');
+    case 'flow_upscale_latest_media': {
       let id = args.media_id, type = args.type;
-      if (!id) { const last = await engineExecute('flow_get_last_media', { count: 1, type: args.type }); const m = last?.[0]; id = m?.media_id || m?.mediaId; type = type || m?.type; }
+      if (!id) { const last = await engineExecute('flow_get_latest_project_media', { count: 1, type: args.type }); const m = last?.[0]; id = m?.media_id || m?.mediaId; type = type || m?.type; }
       if (!id) throw new Error('No media found to upscale; pass media_id.');
       if (!type) { try { const tabId = await client.tab(); type = (await client.media(tabId, id))?.type; } catch (_) {} }
       const video = type === 'video';
       const q = String(args.quality || (video ? '1080p' : '2K'));
       return engineExecute(video ? 'flow_upscale_video' : 'flow_upscale_image', { media_id: id, resolution: video ? (/4k/i.test(q) ? '4K' : '1080p') : (/4k/i.test(q) ? '4K' : '2K'), wait_seconds: args.wait_seconds });
     }
-    case 'deepx_extract_last_frame': return engineExecute('flow_extract_frame', { media_id: args.media_id, upload: args.upload !== false, project_id: args.project_id });
-    case 'deepx_set_zoom': { const tabId = await client.tab(); await chrome.tabs.setZoom(tabId, Number(args.zoom_factor) || 0.8); return { success: true, zoom: await chrome.tabs.getZoom(tabId) }; }
-    case 'deepx_get_zoom': { const tabId = await client.tab(); return { zoom: await chrome.tabs.getZoom(tabId) }; }
-    case 'deepx_reload_tab': { const tabId = await client.tab(); await chrome.tabs.reload(tabId); client.readyTab = null; return { reloaded: true, tabId }; }
-    case 'deepx_doctor': {
+    case 'flow_set_tab_zoom': { const tabId = await client.tab(); await chrome.tabs.setZoom(tabId, Number(args.zoom_factor) || 0.8); return { success: true, zoom: await chrome.tabs.getZoom(tabId) }; }
+    case 'flow_get_tab_zoom': { const tabId = await client.tab(); return { zoom: await chrome.tabs.getZoom(tabId) }; }
+    case 'flow_reload_browser_tab': { const tabId = await client.tab(); await chrome.tabs.reload(tabId); client.readyTab = null; return { reloaded: true, tabId }; }
+    case 'flow_diagnose_extension_health': {
       const out = { plugin: PLUGIN_ID, version: PLUGIN_VERSION, apis: { antigem: !!chrome.antigem, automation: !!chrome.antigem?.automation, scripting: !!chrome.scripting, debugger: !!chrome.debugger } };
       try { const tabId = await client.tab(); out.tab_id = tabId; out.ui = await client.js(tabId, 's.ui()'); out.agent = await agent.page(tabId, 'status'); out.block_notices = (await agent.blockScan(tabId, { texts: [] }))?.all || []; } catch (e) { out.error = e.message; }
       out.standard_mode_blocked_recently = recentlyBlocked() ? lastBlock : null;
       out.jobs = { total: jobs.size, running: [...jobs.values()].filter(j => j.status === 'running').map(j => ({ job_id: j.job_id, kind: j.kind || j.type, stage: j.stage })) };
       return out;
     }
-    case 'deepx_get_master_instructions': return { title: 'DeepX Master Autopilot Director', instructions: DEFAULT_MASTER_AGENT_INSTRUCTIONS };
-    case 'deepx_detect_entities': return detectProtagonistEntities(args.raw_input || args.script_text || '', args.protagonist_override || null);
+    case 'flow_get_default_agent_instructions': return { title: 'ShortVideo Flow Autopilot Director', instructions: DEFAULT_MASTER_AGENT_INSTRUCTIONS };
+    case 'flow_detect_script_characters': return detectProtagonistEntities(args.raw_input || args.script_text || '', args.protagonist_override || null);
     default: return engineExecute(tool, args);
   }
 }

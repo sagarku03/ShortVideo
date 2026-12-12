@@ -1,9 +1,9 @@
 // DeepX Google Flow Agent Mode engine for AntiGem.
 // Ported from the DeepX Chrome extension: agent pill toggle, 100% autopilot settings,
 // persistent custom instructions, credit auto-approval, question auto-resolver and the
-// 24-item back-to-back batch queue. Page DOM work lives in deepx-agent-page.js (MAIN world).
+// 24-item back-to-back batch queue. Page DOM work lives in flow_agent_dom_helper.js (MAIN world).
 
-import { isQuotaLimitError, nextFallbackImageModel } from './flow-client.js';
+import { isQuotaLimitError, nextFallbackImageModel } from './flow_browser_client.js';
 
 export const AGENT_MAX_PER_PART = 24;
 export const AGENT_PAGE_VERSION = 19;
@@ -210,7 +210,7 @@ export function createDeepXAgent({ chrome, client, jobs, awaitJobs }) {
     }, [key, method, args, AGENT_PAGE_VERSION]);
     let res = await call();
     if (res && res.__missing) {
-      await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['deepx-agent-page.js'] });
+      await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['flow_agent_dom_helper.js'] });
       res = await call();
     }
     if (!res?.done) {

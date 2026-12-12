@@ -3,12 +3,12 @@
 
 Usage: python3 tools/build_classic_bundle.py <output.js>
 The bundle defines self.DeepXFlow = { configureDeepX, deepxExecute, deepxGenerate, loginCheck, mcpListener, ... }.
-deepx-agent-page.js and page-helpers.js are injected into pages and must be copied next to the bundle.
+flow_agent_dom_helper.js and flow_composer_dom_helper.js are injected into pages and must be copied next to the bundle.
 """
 import os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ORDER = ["constants", "flow-client", "storyboard-analyzer", "deepx-agent", "flow-workflows", "deepx-knowledge", "deepx-core"]
+ORDER = ["flow_rpc_constants", "flow_browser_client", "flow_script_storyboard_parser", "flow_agent_controller", "flow_batch_workflows", "flow_models_guide", "flow_mcp_router"]
 IMPORT_RE = re.compile(r"^import\s*\{([^}]*)\}\s*from\s*['\"]\./([\w.-]+)\.js['\"];?\s*$", re.M)
 EXPORT_DECL = re.compile(r"^export\s+(async\s+function|function|const|let|class)\s+([A-Za-z_$][\w$]*)", re.M)
 EXPORT_LIST = re.compile(r"^export\s*\{([^}]*)\};?\s*$", re.M)
@@ -59,7 +59,7 @@ def main():
              "(function () {\n'use strict';\nconst __m = {};\n"]
     for n in ORDER:
         parts.append(convert(n, open(os.path.join(HERE, n + ".js"), encoding="utf-8").read()))
-    parts.append("self.DeepXFlow = Object.assign({}, __m['deepx-core'], { __modules: __m });\n})();\n")
+    parts.append("self.DeepXFlow = Object.assign({}, __m['flow_mcp_router'], { __modules: __m });\n})();\n")
     open(out, "w", encoding="utf-8").write("".join(parts))
     print("wrote", out)
 

@@ -1,17 +1,17 @@
 # DeepX Google Flow Studio (AntiGem plugin) — v1.2.6
 
 ## What's new in v1.2.6 (Standard Mode Overhaul & Nov 2026 Model Alignment)
-- **Standard Mode speed & reliability**: `page-helpers.js` v25 + `deepx-agent-page.js` v12 + `FlowClient` add modern toggle/icon-ratio selectors, 3–15s duration slider control, 3-tier paste fallback, chip clearing fallback, 1.8s missed-tap recovery (`dom_click` → `Enter`), `@mention` auto-reference attachment, orderly `download_folder` file output, and `remodifyPromptForSafety` safety retry.
-- **Nov 2026 Flow alignment**: `Omni Flash 1.2` default, `Omni Extend` rule in `flow_extend_video` (`Veo Extend` retired Nov 5, 2026), reference preservation in Agent Mode & `flow_chain_scene`, `asset_name`/`auto_attach` on uploads, and `hindi_2d_documentary` `style_preset`.
+- **Standard Mode speed & reliability**: `flow_composer_dom_helper.js` v25 + `flow_agent_dom_helper.js` v12 + `FlowClient` add modern toggle/icon-ratio selectors, 3–15s duration slider control, 3-tier paste fallback, chip clearing fallback, 1.8s missed-tap recovery (`dom_click` → `Enter`), `@mention` auto-reference attachment, orderly `download_folder` file output, and `remodifyPromptForSafety` safety retry.
+- **Nov 2026 Flow alignment**: `Omni Flash 1.2` default, `Omni Extend` rule in `flow_extend_omni_video` (`Veo Extend` retired Nov 5, 2026), reference preservation in Agent Mode & `flow_chain_next_video_scene`, `asset_name`/`auto_attach` on uploads, and `hindi_2d_documentary` `style_preset`.
 
 ## What's new in v1.2.6 (Bidirectional Agent ↔ Standard Mode Switching)
-- **Reliable Agent ↔ Standard switching**: `deepx-agent-page.js` + `page-helpers.js` + `FlowClient.ensureStandardMode` detect spark switches, legacy Agent pills, and expanded Agent side panels accurately; close side panels before turning Agent off; invalidate stale settings caches; exclude Standard `Settings trigger` from Agent settings; and serialize interactive `deepx_flow_agent_*` calls.
+- **Reliable Agent ↔ Standard switching**: `flow_agent_dom_helper.js` + `flow_composer_dom_helper.js` + `FlowClient.ensureStandardMode` detect spark switches, legacy Agent pills, and expanded Agent side panels accurately; close side panels before turning Agent off; invalidate stale settings caches; exclude Standard `Settings trigger` from Agent settings; and serialize interactive `flow_*agent*` / `flow_set_agent_*` calls.
 - **v1.2.4 engine**: Instant verified paste, ~1.5s send confirmation, and parallel order-preserving downloads (`8` concurrent).
 
 ## What's new in v1.2.0 (Google Flow Nov 2026 update)
 - **Agent spark switch**: Agent Mode now flips Flow's new spark switch inside the prompt box (next to the generate button). The old Agent pill still works.
-- **Quick answers**: Agent replies now show above the prompt box. DeepX opens **Use side panel** automatically when an approval or question is waiting; new `deepx_flow_agent_open_chat` tool.
-- **Semantic asset search**: new `deepx_search_assets` returns exact matches (name/prompt) first, then Flow's similar results (color, subject, mood).
+- **Quick answers**: Agent replies now show above the prompt box. DeepX opens **Use side panel** automatically when an approval or question is waiting; new `flow_open_agent_chat_panel` tool.
+- **Semantic asset search**: new `flow_search_project_assets` returns exact matches (name/prompt) first, then Flow's similar results (color, subject, mood).
 - Knowledge updated for Flow's faster Agent model and improved Tool Builder.
 
 The DeepX Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. There is no side panel, popup, WebSocket bridge or setup script. Every feature is an MCP tool plus a skill, so any AntiGem user can install it and generate straight from chat.
@@ -20,12 +20,12 @@ The DeepX Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. There 
 
 | Feature | How it works |
 | --- | --- |
-| **Mode question before every generation** | `deepx_generate` refuses to generate until the user picks **Agent Mode** or **Standard (without Agent)**. It returns `ASK_GENERATION_MODE`, and the model shows it as one multiple-choice card. |
+| **Mode question before every generation** | `flow_generate_media_smart` refuses to generate until the user picks **Agent Mode** or **Standard (without Agent)**. It returns `ASK_GENERATION_MODE`, and the model shows it as one multiple-choice card. |
 | **Agent Mode 24-per-part queue** | Any number of prompts (or "100 images of X", "1 to 1000 …") is split into parts of **≤24** and pasted into Google Flow Agent **back-to-back**. Each part is sent with a trusted touch, credit cards are auto-approved and Agent questions are auto-answered. |
 | **Automatic block fallback** | If standard generation hits Google's **"unusual activity" / extension / captcha** block, unsent prompts are cancelled and every blocked prompt is re-sent through Agent Mode. For the next 15 minutes, standard requests route straight to Agent Mode. This also covers the legacy `deepx_generate_*` and `flow_generate_*` tools. |
 | **Google login check** | Before any generation the engine checks that a Google account is signed in to Flow in the AntiGem browser. If not, it returns `LOGIN_REQUIRED` with one message for the user and generates nothing. |
-| **Shared engine** | The same engine (`deepx-core.js`) is built into the 2D Video Editing Studio and Facebook Automation plugins (Facebook uses the classic `deepx-bundle.js` from `tools/build_classic_bundle.py`). |
-| **Background jobs** | Each AntiGem MCP call has a 180-second limit, so long work runs as jobs. Poll them with `deepx_job_status` and cancel with `deepx_cancel_job`. |
+| **Shared engine** | The same engine (`flow_mcp_router.js`) is built into the 2D Video Editing Studio and Facebook Automation plugins (Facebook uses the classic `deepx-bundle.js` from `tools/build_classic_bundle.py`). |
+| **Background jobs** | Each AntiGem MCP call has a 180-second limit, so long work runs as jobs. Poll them with `flow_get_job_status` and cancel with `flow_cancel_generation_job`. |
 
 ## Everything from DeepX, kept
 - Models: Nano Banana 2.1 / Pro / 2 Lite / Imagen 3, Omni Flash 1.2 / Omni 1.1 Flash / Veo 3.1 Quality / Fast / Lite.
@@ -38,16 +38,16 @@ The DeepX Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. There 
 ## Architecture
 
 ```
-worker.js              thin MCP listener
-deepx-core.js          DeepX layer: login check, mode question, standard runner, block watchdog, fallback, tools
+background_worker.js              thin MCP listener
+flow_mcp_router.js          DeepX layer: login check, mode question, standard runner, block watchdog, fallback, tools
 tools/build_classic_bundle.py  builds deepx-bundle.js for classic workers
-deepx-agent.js         Agent Mode engine (prepare, ≤24 part builder, paste+tap, idle wait, approvals, jobs)
-deepx-agent-page.js    MAIN-world Flow page helper (Agent spark switch / legacy pill, quick answers + side panel, settings, instructions, approvals, asset search, block detector)
-flow-client.js         AntiGem native Flow engine (tab, project, RPC, submit with request guard, collect)
-flow-workflows.js      Batch / storyboard / characters / references / chaining workflows
-page-helpers.js        Native Flow page helper (composer, settings, picker, capture guard)
-storyboard-analyzer.js DeepX storyboard architect (browser port)
-deepx-knowledge.js     DeepX options knowledge base
+flow_agent_controller.js         Agent Mode engine (prepare, ≤24 part builder, paste+tap, idle wait, approvals, jobs)
+flow_agent_dom_helper.js    MAIN-world Flow page helper (Agent spark switch / legacy pill, quick answers + side panel, settings, instructions, approvals, asset search, block detector)
+flow_browser_client.js         AntiGem native Flow engine (tab, project, RPC, submit with request guard, collect)
+flow_batch_workflows.js      Batch / storyboard / characters / references / chaining workflows
+flow_composer_dom_helper.js        Native Flow page helper (composer, settings, picker, capture guard)
+flow_script_storyboard_parser.js DeepX storyboard architect (browser port)
+flow_models_guide.js     DeepX options knowledge base
 ```
 
 Standard mode runs on AntiGem's native Flow engine, the same one used by the bundled `google_flow_mcp` and the 2D Video Editing Studio. Agent Mode is the DeepX engine, ported to AntiGem APIs: `chrome.scripting` MAIN world plus `chrome.antigem.automation` trusted touch.
@@ -60,4 +60,4 @@ Standard mode runs on AntiGem's native Flow engine, the same one used by the bun
 ## Example
 > **User:** Generate these 60 poster prompts in 9:16 …
 > **Assistant:** *(card)* Agent Mode or Standard mode (without Agent)? → **Agent Mode**
-> → `deepx_generate {prompts:[…60], generation_mode:"agent", media_type:"image", aspect_ratio:"9:16"}` → job `a1b2c3d4`, 3 parts (24 + 24 + 12) → poll → done.
+> → `flow_generate_media_smart {prompts:[…60], generation_mode:"agent", media_type:"image", aspect_ratio:"9:16"}` → job `a1b2c3d4`, 3 parts (24 + 24 + 12) → poll → done.

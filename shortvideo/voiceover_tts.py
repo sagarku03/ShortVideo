@@ -12,8 +12,8 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from .audio import align_phrases_to_audio, align_words_in_phrases, detect_speech_segments, split_script_into_phrases, tighten_pauses
-from .word_sync import resolve_env_secret, sync_phrases_with_groq
+from .audio_analysis import align_phrases_to_audio, align_words_in_phrases, detect_speech_segments, split_script_into_phrases, tighten_pauses
+from .word_timing_sync import resolve_env_secret, sync_phrases_with_groq
 
 
 def _tts_retry(max_retries: int = 2, base_delay: float = 1.2):
@@ -650,7 +650,7 @@ def synthesize_gemini_tts_wav(
     out_resolved.parent.mkdir(parents=True, exist_ok=True)
     out_resolved.write_bytes(wav_bytes)
 
-    from .audio import get_duration
+    from .audio_analysis import get_duration
 
     dur = get_duration(out_resolved)
     aligned_res = align_phrases_to_audio(out_resolved, plain_phrases)

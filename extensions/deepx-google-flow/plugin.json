@@ -1,13 +1,13 @@
 {
   "name": "deepx-google-flow",
-  "displayName": "DeepX Google Flow Studio (Nano Banana 3 + ShortVideo)",
+  "displayName": "Google Flow Studio (Nano Banana 2.1 + ShortVideo)",
   "version": "1.2.8",
-  "description": "DeepX Google Flow Studio & DeepX MCP (v1.2.7): the complete DeepX Flow extension as an AntiGem MCP plugin — no side panel. Instant 11ms fast-path execution, full Google Flow Agent panel recognition, checks Google login, asks Agent Mode vs Standard mode before every generation, reliable Agent <-> Standard switching; Agent Mode auto-splits big batches into ≤24-item parts pasted back-to-back with 100% autopilot approvals; Standard mode runs on AntiGem's native Flow engine and auto-switches to Agent Mode when Google shows an unusual-activity / extension block. Includes storyboard analyzer, characters, references, scene chaining, upscale, downloads and all deepx_* / flow_* tools. Google Flow Nov 2026 update — Agent panel detection, prompt box spark switch, quick answers with auto side panel, and semantic project asset search (exact + similar results).",
+  "description": "Bundled Google Flow Studio MCP plugin for @SochWhatIf ShortVideo: defaults to Nano Banana 2.1 (auto Nano Banana 2 Lite quota fallback), Standard & Agent modes, /asb/ chip tracking, TrustedHTML safety, and 61 deduplicated crystal-clear flow_* tools.",
   "logo": "assets/logo.png",
   "icon": "icon.png",
   "author": {
-    "name": "Dipesh Kr Yadav",
-    "url": "https://github.com/Dipeshkrydv"
+    "name": "Sagar Kumar",
+    "url": "https://github.com/sagarku03/ShortVideo"
   },
   "keywords": [
     "google-flow",
@@ -26,8 +26,8 @@
     "Make a 6-scene video storyboard from my script with consistent characters",
     "Generate 1 to 100 number designs as one cohesive collection"
   ],
-  "homepage": "https://github.com/Dipeshkrydv/antigem_plugins",
-  "repository": "https://github.com/Dipeshkrydv/antigem_plugins",
+  "homepage": "https://github.com/sagarku03/ShortVideo",
+  "repository": "https://github.com/sagarku03/ShortVideo",
   "license": "MIT",
-  "toolCount": 94
+  "toolCount": 61
 }

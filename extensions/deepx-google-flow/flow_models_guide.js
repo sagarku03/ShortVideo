@@ -195,13 +195,13 @@ export function getDeepXKnowledgeMarkdown() {
 
 ## Character Generation & Studio (@mentions)
 DeepX directly automates Google Flow's native Character Studio (\`/project/<id>/character\`):
-- **deepx_generate_character**: Takes \`character_name\` and \`prompt\` to generate character candidate cards in Flow's Character Studio using \`🍌 Nano Banana 2.1\` or \`Imagen 3\`, assign the official character handle (e.g. \`rohan_student\`), and save the character into the project library.
-- **deepx_upload_character**: Uploads a local image file and registers it as a named character (supports \`auto_attach\`).
+- **flow_generate_character_reference**: Takes \`character_name\` and \`prompt\` to generate character candidate cards in Flow's Character Studio using \`🍌 Nano Banana 2.1\` or \`Imagen 3\`, assign the official character handle (e.g. \`rohan_student\`), and save the character into the project library.
+- **flow_upload_character_reference**: Uploads a local image file and registers it as a named character (supports \`auto_attach\`).
 - **Reference in Prompts**: Once saved, reference characters using \`@character_name\` in subsequent image and video prompts (e.g. \`"@rohan_student studying at night with desk lamp"\`). DeepX automatically binds the character asset during generation.
 - **Safe Mode Routing**: When generating character images or portraits, always use \`mode: "textToImage"\` and image models (\`🍌 Nano Banana 2.1\` or \`Nano Banana 2 Lite\`). DeepX guards against accidental video generation.
 
 ## Storytelling Concatenation (isConcat)
-When \`isConcat: true\` is used during \`deepx_batch_generate\`, DeepX captures the ending frame of video \`N\` and supplies it as the \`start_frame\` (or Ingredients frame + preserved user references) for video \`N+1\`, ensuring seamless continuity across scenes.
+When \`isConcat: true\` is used during \`flow_batch_generate_standard\`, DeepX captures the ending frame of video \`N\` and supplies it as the \`start_frame\` (or Ingredients frame + preserved user references) for video \`N+1\`, ensuring seamless continuity across scenes.
 
 ## Google Flow Agent Mode Policy, Credit Economics & Autopilot Architecture
 Google Flow Agent Mode allows users to submit complete multi-scene concepts and storyboards in a single shot. DeepX gives you 100% autonomous autopilot control over the Agent:
@@ -210,7 +210,7 @@ Google Flow Agent Mode allows users to submit complete multi-scene concepts and 
 - **⚡ Omni Flash 1.2 (default since Nov 5 2026)**: Per-second billing, **3 credits/s at 720p**, **1 credit/s at 360p**. Clips 3–15s (10s on free plan). Omni Extend: 3–10s per extension at the same per-second rate, paid plans only.
 - **Veo 3.1 Lite**: **10 credits** per generation (**5** on Ultra). No extend.
 - **Veo 3.1 Fast, Veo 3.1 Quality, Omni Flash 1.1**: Retire **Dec 5 2026**. Do not pick them for new work.
-- **Veo Extend**: Retired **Nov 5 2026**. Extending requires Omni Flash 1.2 + Google AI Plus/Pro/Ultra. For older Veo clips, use \`flow_extract_frame\` + \`flow_generate_video\` with \`start_frame\`.
+- **Veo Extend**: Retired **Nov 5 2026**. Extending requires Omni Flash 1.2 + Google AI Plus/Pro/Ultra. For older Veo clips, use \`flow_extract_video_frame\` + \`flow_generate_videos_standard\` with \`start_frame\`.
 - **🍌 Nano Banana 2 Lite**: Default free image model. **🍌 Nano Banana 2.1**: Standard model. **🍌 Nano Banana Pro**: Default for Ultra.
 - Image cost scales with outputs (\`x1\` is cheapest/fastest). Daily free allowance: 50 credits/day. Plus 200/month, Pro 1,000, Ultra 10,000 / 25,000.
 
@@ -226,7 +226,7 @@ DeepX eliminates these pauses with a 2-tier defense:
 Agent Mode is not limited to a single model. DeepX allows programmatic control over:
 - **Video generation** section: default orientation (landscape/portrait), number of outputs, video model (Omni Flash 1.2 or Veo 3.1 Lite).
 - **Image generation** section: default aspect ratio, number of outputs, image model (🍌 Nano Banana 2.1, 🍌 Nano Banana Pro, 🍌 Nano Banana 2 Lite).
-- Configure via \`deepx_flow_agent_configure\`.
+- Configure via \`flow_configure_agent_mode_settings\`.
 
 ### Agent UI locations (Google help "Use the Google Flow Agent", Nov 2026)
 | Feature | Where to click |
@@ -244,7 +244,7 @@ Flow Agent supports persistent project guidelines:
 - DeepX opens the Agent instructions modal (\`article_spark\` button -> \`.instructions-container\`).
 - Injects custom directives (e.g. *"2D Documentary Realism, Chiaroscuro Lighting, Zero AI Morphing, Die-Cut Contours"*).
 - Directorial rules persist across all autonomous scene generations within the session.
-- Manage via UI or via \`deepx_flow_agent_set_instructions\`.
+- Manage via UI or via \`flow_set_agent_custom_instructions\`.
 
 ### 5. Character Consistency in Agent Mode
 - **@character Tagging**: Characters saved in Flow's Character Studio are automatically referenced using \`@handle\` (e.g. \`@sam_detective\`, \`@maya\`). Flow Agent binds the corresponding reference card across scenes.
@@ -252,16 +252,16 @@ Flow Agent supports persistent project guidelines:
 
 ### 6. Selecting & Disconnecting Flow Agent (Nov 2026 UI + v1.2.5 Mode Switch)
 - **Spark switch**: Google Flow Agent is now a **spark switch inside the prompt box, next to the generate button**. Flip it on at any time to brainstorm ideas, generate batches of images or videos, or organize the project. DeepX finds it automatically (older canvases with the \`button.agent-mode-chip\` pill still work).
-- **Quick answers above the prompt box**: Agent replies and updates appear right above the prompt box. "Read more" or "Use side panel" opens the full chat; DeepX opens the side panel automatically when an approval or question is waiting (\`deepx_flow_agent_open_chat\` does it on demand).
+- **Quick answers above the prompt box**: Agent replies and updates appear right above the prompt box. "Read more" or "Use side panel" opens the full chat; DeepX opens the side panel automatically when an approval or question is waiting (\`flow_open_agent_chat_panel\` does it on demand).
 - **Faster model**: Flow upgraded the Agent model for faster responses and better reliability on multi-step creative tasks; the Tool Builder (custom Flow Tools) improved coding quality and precise edits.
-- **Bidirectional Agent ↔ Standard Switching (v1.2.5)**: Switching back to Standard Mode closes any expanded Agent side panel (\`flow-agent-side-panel\` / \`.agent-panel-animation-container\`), deactivates the spark switch/Agent pill, invalidates stale settings caches, and waits cleanly for the Standard prompt box and \`Settings trigger\` before configuring or generating. \`deepx_flow_agent_status\` reports \`standard_trigger\`, \`sub_editor\`, and \`in_project\`.
-- **Disconnect / Exit Agent Mode**: toggle via \`deepx_flow_agent_toggle {active:false}\` (or automatic \`ensureStandardMode\` on any Standard generation) to restore the standard prompt box, settings trigger, and manual model selectors cleanly without page reloads.
+- **Bidirectional Agent ↔ Standard Switching (v1.2.5)**: Switching back to Standard Mode closes any expanded Agent side panel (\`flow-agent-side-panel\` / \`.agent-panel-animation-container\`), deactivates the spark switch/Agent pill, invalidates stale settings caches, and waits cleanly for the Standard prompt box and \`Settings trigger\` before configuring or generating. \`flow_get_agent_mode_status\` reports \`standard_trigger\`, \`sub_editor\`, and \`in_project\`.
+- **Disconnect / Exit Agent Mode**: toggle via \`flow_set_agent_mode_enabled {active:false}\` (or automatic \`ensureStandardMode\` on any Standard generation) to restore the standard prompt box, settings trigger, and manual model selectors cleanly without page reloads.
 
 ### 6b. Project Asset Search (Nov 2026)
 - Search inside a project by name, prompt text, **or by describing what the asset looks like or is about**.
 - **Exact matches show first** (name / prompt / metadata). **Similar results show second**: Flow matches on the image or video content itself (color, subject, mood). First pass from Google; quality of similar results is still improving.
-- Tool: \`deepx_search_assets\` {query} → \`exact[]\` + \`similar[]\`.
-- Toggle programmatically via \`deepx_flow_agent_toggle\`.
+- Tool: \`flow_search_project_assets\` {query} → \`exact[]\` + \`similar[]\`.
+- Toggle programmatically via \`flow_set_agent_mode_enabled\`.
 
 ### 7. Google Flow Agent 24-Item Hard Ceiling & Smart Auto-Chunking Architecture
 - **The Platform Limitation**: Google Flow Agent enforces a strict server-side ceiling:
@@ -278,7 +278,7 @@ Flow Agent supports persistent project guidelines:
      - DeepX monitors Flow Agent's state (detects when the \`stop\` button clears and Flow Agent is idle).
      - DeepX automatically dispatches Batch 2 (items 25–48), then Batch 3, etc.
      - Continues seamlessly on 100% Autopilot until all 1000 items are generated!
-  4. **Tools & Access**: Available via UI Side Panel, or programmatically via \`deepx_flow_agent_batch_queue\` / \`flow_agent_batch_queue\`.
+  4. **Tools & Access**: Available via UI Side Panel, or programmatically via \`flow_run_agent_mode_bulk_queue\`.
 
 ### 8. Interactive Question Auto-Resolver & The 5 Pillars of Scene Consistency
 - **Autonomous Question Handling**: During bulk generation or concept exploration, Google Flow Agent occasionally asks clarifying multiple-choice questions (e.g. *"What subject or topic would you like the 24 images to feature? (o) Numbers 1 to 24 ( ) Stickman Adventures ( ) Abstract Art Styles"* rendered in \`div.choice-container .option-row[role='radio']\`).
@@ -300,9 +300,9 @@ Flow Agent supports persistent project guidelines:
 
 ## Master Creative Director & Script Breakdown Protocol
 When a user pastes ANY raw input (rough prompt, full story, bullet points, Hindi / multilingual script, or commercial brief):
-- **deepx_analyze_and_breakdown_script**: Automatically decomposes raw text into an advanced cinematic multi-scene storyboard (#scene_01, #scene_02).
+- **flow_break_script_into_storyboard**: Automatically decomposes raw text into an advanced cinematic multi-scene storyboard (#scene_01, #scene_02).
 - **Universal Entity Isolation**: Detects vehicles (@tesla_roadster), animals (@golden_tiger), characters (@samurai_kaito, @rohan), and hero products (@auraring).
 - **Master Reference Ingestion**: Generates master reference prompts for Imagen 3 / 🍌 Nano Banana 2.1 or uploads local assets from \`assets/\`.
-- **Autonomous Production**: Feeds the resulting script to \`deepx_rapid_storyboard_autopilot\` for instant back-to-back video rendering, terminal frame grabbing, reference binding, and auto-download.
+- **Autonomous Production**: Feeds the resulting script to \`flow_run_storyboard_pipeline\` for instant back-to-back video rendering, terminal frame grabbing, reference binding, and auto-download.
 `;
 }

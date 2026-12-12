@@ -4,17 +4,17 @@ import json
 import sys
 from pathlib import Path
 
-from shortvideo.audio import (
+from shortvideo.audio_analysis import (
     align_phrases_to_audio,
     detect_speech_segments,
     load_caption_phrases,
     split_script_into_phrases,
     tighten_pauses,
 )
-from shortvideo.comments import mine_comments
-from shortvideo.diversity import audit_channel_compliance
-from shortvideo.factcheck import audit_script_loop
-from shortvideo.flow_bridge import (
+from shortvideo.comment_miner import mine_comments
+from shortvideo.channel_compliance_audit import audit_channel_compliance
+from shortvideo.script_fact_check import audit_script_loop
+from shortvideo.google_flow_bridge import (
     DEFAULT_FLOW_IMAGE_MODEL,
     call_bundled_flow_tool,
     generate_scenes_gemini_api,
@@ -23,7 +23,7 @@ from shortvideo.flow_bridge import (
     prepare_flow_job,
     sync_flow_media,
 )
-from shortvideo.growth import (
+from shortvideo.hook_retention_scoring import (
     analyze_retention,
     calculate_social_metrics,
     lint_packaging,
@@ -31,30 +31,30 @@ from shortvideo.growth import (
     score_hooks,
     score_script,
 )
-from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published
-from shortvideo.monetization import check_ad_suitability
-from shortvideo.orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
-from shortvideo.renderer import build_video, ffmpeg_preflight_info, validate_project
-from shortvideo.research import deep_research_topic
-from shortvideo.scroll_stop import check_scroll_stop
-from shortvideo.seo import (
+from shortvideo.published_history import check_topic_duplicate, list_published_videos, mark_video_published
+from shortvideo.ad_suitability_check import check_ad_suitability
+from shortvideo.episode_pipeline import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
+from shortvideo.video_renderer import build_video, ffmpeg_preflight_info, validate_project
+from shortvideo.web_research import deep_research_topic
+from shortvideo.scroll_stop_audit import check_scroll_stop
+from shortvideo.social_seo import (
     build_multiplatform_seo_pack,
     lint_facebook_post,
     lint_human_copy,
     lint_instagram_caption,
 )
-from shortvideo.templates import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
-from shortvideo.topics import discover_topics
-from shortvideo.visual_continuity import check_visual_continuity
-from shortvideo.voice import generate_cartesia_voiceover
-from shortvideo.word_sync import sync_phrases_with_groq
+from shortvideo.storyboard_planner import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
+from shortvideo.topic_discovery import discover_topics
+from shortvideo.scene_continuity import check_visual_continuity
+from shortvideo.voiceover_tts import generate_cartesia_voiceover
+from shortvideo.word_timing_sync import sync_phrases_with_groq
 from . import __version__
 
 PROTOCOL_VERSION = "2024-11-05"
 
 CORE_TOOLS = [
     {
-        "name": "shortvideo_get_playbook",
+        "name": "shortvideo_read_production_rules",
         "description": (
             "Return the ShortVideo 'What If Scenarios' 2D comic playbook: strict What-If niche lock, 5 narrative visual modes, "
             "<=35% hero-prop discipline rules, 360-degree anti-tripod camera ladder, 1080x1920 layout, and master style_lock."
@@ -62,7 +62,7 @@ CORE_TOOLS = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
-        "name": "shortvideo_analyze_audio",
+        "name": "shortvideo_analyze_voiceover_timing",
         "description": (
             "Analyze a voiceover audio file (.wav, .mp3, .m4a) using ffprobe and ffmpeg silencedetect "
             "to return exact duration and non-silent speech segments."
@@ -79,7 +79,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_tighten_audio",
+        "name": "shortvideo_trim_voiceover_silences",
         "description": (
             "Compress dead silence pauses above max_pause (default 0.20s) in a voiceover file "
             "and return the new exact duration and speech_segments."
@@ -96,7 +96,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_plan_continuity",
+        "name": "shortvideo_plan_scene_storyboard",
         "description": (
             "Generate a Film-Director 'What If Scenarios' Beat Sheet + 360-degree rotating-angle storyboard from voiceover: "
             "assigns Literal Action, Reaction, Cutaway, Metaphor, and Contrast intents, enforces <=35% hero-prop cap, "
@@ -139,7 +139,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_scaffold_project",
+        "name": "shortvideo_create_project_config",
         "description": (
             "Generate a generic project.json subdividing voiceover segments into 1.2s-2.5s sequential comic frames "
             "(zero zoom/pan/overlay effects) and optionally save it to disk."
@@ -180,7 +180,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_validate_project",
+        "name": "shortvideo_validate_project_config",
         "description": "Validate project.json before rendering: checks schema, audio path, pacing stats, and strictly enforces unique non-repeated scene images per cut.",
         "inputSchema": {
             "type": "object",
@@ -192,7 +192,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_render_video",
+        "name": "shortvideo_render_mp4_video",
         "description": (
             "Render a mobile-player-safe 2K (1440x2560) 60fps H.264 High@L5.1 MP4 Short/Reel from project.json "
             "and save by default inside Download/ShortVideos/ (with synced .srt, _cover.png & SEO pack)."
@@ -211,7 +211,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_prepare_flow_job",
+        "name": "shortvideo_build_flow_image_prompts",
         "description": (
             "AntiGem Google Flow bridge: turn continuity_plan.json (or audio + worlds) into ready-to-dispatch "
             "anchor_job and multi-part scene_job payloads (Nano Banana 2.1 default, auto quota fallback -> Nano Banana 2 Lite) "
@@ -246,7 +246,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_sync_flow_media",
+        "name": "shortvideo_import_flow_scene_images",
         "description": (
             "AntiGem Google Flow bridge: validate, reorder, copy ~/flow-media downloads into sequential "
             "scenes/scene_NNN.png files, and safely clear ~/flow-media so subsequent batches never collide."
@@ -272,7 +272,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_score_hooks",
+        "name": "shortvideo_score_opening_hooks",
         "description": (
             "Score and rank opening video hooks (English, Hinglish, Hindi) against 21 What-If formulas, 5 retention properties "
             "(Specificity, Address, Stakes, Curiosity, Brevity), optional seamless loop_bridge, and 3-component Visual+Spoken+Header non-duplication."
@@ -292,7 +292,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_lint_packaging",
+        "name": "shortvideo_check_title_and_hook_fit",
         "description": (
             "Lint a video Title paired with Top Header, optional Instagram 125-char '...more' caption & 5-hashtag check, "
             "Facebook 40-80 char punch check, YouTube humanizer check, and 3-component Hook non-duplication."
@@ -314,7 +314,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_analyze_retention",
+        "name": "shortvideo_analyze_retention_csv",
         "description": (
             "Analyze a YouTube Studio audience-retention CSV export (plus optional .srt/.vtt/.json transcript) "
             "to isolate Hook Leak, steep drop Cliffs, and middle Slide bleed."
@@ -332,7 +332,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_rank_outliers",
+        "name": "shortvideo_rank_outlier_videos",
         "description": (
             "Rank collected niche videos by views/channel-median multiple (requiring >=4 videos per channel) "
             "and classify winning title formulas against the 21 hook formulas."
@@ -352,7 +352,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_audit_channel",
+        "name": "shortvideo_audit_channel_compliance",
         "description": (
             "Run pre-upload YouTube YPP anti-template and Reused Content compliance check across up to 10 recent sibling "
             "projects: inspects layout/BGM/caption/narrative diversity, Swap-the-Title similarity, script overlap, and AI persona risks."
@@ -373,7 +373,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_generate_voice",
+        "name": "shortvideo_generate_voiceover_audio",
         "description": (
             "Generate expressive phrase-by-phrase Cartesia AI narration WAV with natural punctuation pauses and "
             "sample-accurate timestamps JSON (reads CARTESIA_API_KEY env var unless api_key is passed; requires Pro+ for commercial use)."
@@ -398,7 +398,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_score_script",
+        "name": "shortvideo_score_narration_script",
         "description": (
             "Audit an entire What-If narration script before recording for tight high-retention Shorts (28-55s sweet spot / flex 25-66s, 75-190w), "
             "7-year-old simple everyday Hindi clarity, <=14w spoken syntax, dual re-hooks, and satisfied Peak-End conceptual loop."
@@ -416,7 +416,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_discover_topics",
+        "name": "shortvideo_find_whatif_topics",
         "description": (
             "3-way What-If topic tool: (A) evaluate an explicit user-provided 'topic', (B) auto-pick the #1 Trending-Hybrid/Evergreen/Outlier topic, "
             "or (C) suggest 10-20 MMR-diversified calibrated scored topics via Google Trends RSS, Wikimedia, and YouTube Suggest."
@@ -441,7 +441,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_research_topic",
+        "name": "shortvideo_research_topic_web",
         "description": (
             "MANDATORY pre-script 50+ source real-time deep web research tool anchored to TODAY's date. "
             "Searches Google News RSS (7d/30d), DuckDuckGo, Wikipedia full articles + primary citations, "
@@ -464,7 +464,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_fact_check_script",
+        "name": "shortvideo_fact_check_narration_script",
         "description": (
             "Run strict 50+ source multi-domain consensus, freshness & retention verification loop. "
             "Blocks unverified/contradicted stats, wrong years, stale data, and <50 source coverage. "
@@ -489,7 +489,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_episode_state",
+        "name": "shortvideo_manage_episode_progress",
         "description": (
             "Inspect or save checkpoint/resume progress inside an episode project folder so interrupted workflows "
             "resume cleanly from the next unfinished stage."
@@ -506,7 +506,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_generate_scenes",
+        "name": "shortvideo_generate_scenes_gemini_backup",
         "description": (
             "Headless backup scene generator using the official Gemini Interactions API (GEMINI_API_KEY) "
             "when browser Google Flow is unavailable, automatically running pre-render Visual QA checks."
@@ -524,7 +524,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_check_ad_suitability",
+        "name": "shortvideo_check_youtube_ad_safety",
         "description": (
             "Scan script, title, and header against YouTube Advertiser-Friendly Yellow-Icon risk categories, "
             "detect EDSA educational framing, recommend safe alternatives, and output Studio self-certification guidance."
@@ -541,7 +541,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_check_visual_continuity",
+        "name": "shortvideo_check_scene_color_consistency",
         "description": (
             "Audit sequential scenes using 64-bit dHash near-duplicate detection, 32-bin RGB palette histogram drift, "
             "exposure jumps, and optional FFmpeg eq palette harmonization."
@@ -559,7 +559,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_check_scroll_stop",
+        "name": "shortvideo_check_first_frame_contrast",
         "description": (
             "Simulate 0.5s mobile scroll-stop thumb strength: center-45% visual saliency, 216px thumbnail edge clarity, "
             "WCAG header text contrast, and YouTube Dark vs Instagram Light feed legibility."
@@ -576,7 +576,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_mine_comments",
+        "name": "shortvideo_mine_viewer_comments",
         "description": (
             "Mine audience comments (inline list, .json/.csv/.txt export, or YouTube Data API video_id) for viewer questions, "
             "Part-2 sequel demand, and myth objections into ranked What-If follow-up topic candidates."
@@ -595,7 +595,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_mark_published",
+        "name": "shortvideo_mark_video_published",
         "description": (
             "Record a rendered/finished video as PUBLISHED across Instagram, YouTube, and Facebook (all 3 platforms by default), "
             "write bilingual Hinglish/English duplicate-prevention fingerprints into registry/published_videos.json + /sdcard mirror, "
@@ -625,7 +625,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_list_published",
+        "name": "shortvideo_list_published_videos",
         "description": (
             "Return all tracked published & rendered videos from the persistent cross-install ledger "
             "(registry/published_videos.json + /sdcard + ~/.config), including per-platform Instagram/YouTube/Facebook counts."
@@ -639,7 +639,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_check_duplicate",
+        "name": "shortvideo_check_topic_already_published",
         "description": (
             "Check whether a candidate Hindi/Hinglish/English topic matches or overlaps any previously published or rendered "
             "channel video before starting script or image generation."
@@ -656,7 +656,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_prep_episode",
+        "name": "shortvideo_prepare_episode_pipeline",
         "description": (
             "Fast 1-call pre-Flow pipeline: runs duplicate gate, live fact-check, Cartesia Sonic-3.6 Hindi Rohan voiceover "
             "(or existing audio_path), 360-degree continuity plan, and strict-2D Google Flow Nano Banana 2.1 pre-chunked batch payloads."
@@ -691,7 +691,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_finish_episode",
+        "name": "shortvideo_finish_and_render_episode",
         "description": (
             "Fast 1-call post-Flow pipeline: syncs ~/flow-media in parallel, cleans dual corner watermarks, enforces "
             "NON_2D_STYLE strict-2D QA, scaffolds project.json, validates, runs scroll-stop/ad/channel audits, and renders 2K 60fps MP4."
@@ -719,7 +719,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_lint_social_seo",
+        "name": "shortvideo_generate_social_seo_pack",
         "description": (
             "Generate & lint unified YouTube Shorts (with GEO/AI Citation breakdown, chapters & 5 High-CTR Title Variants), "
             "Instagram Reels (125-char '...more' preview, <=5 specific tags, search terms in body), Facebook Reels (40-80 char punch, <=2 tags), "
@@ -741,7 +741,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_analyze_social_metrics",
+        "name": "shortvideo_calculate_post_engagement",
         "description": (
             "Calculate cross-platform Engagement Rate ((likes+comments+shares+saves)/reach), Save Rate, Share Rate & CTR "
             "across Instagram, YouTube Shorts & Facebook posts and persist winning platform/pillar stats into channel_memory.json."
@@ -761,7 +761,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_sync_word_timings",
+        "name": "shortvideo_generate_word_timings_vtt",
         "description": (
             "Generate strict 1-word-per-cue 3-digit millisecond (HH:MM:SS.mmm) WebVTT and script-aligned phrases.json "
             "using Groq Whisper (whisper-large-v3) + phonetic/numeric DP alignment so visual planning locks to exact word onsets."
@@ -820,24 +820,24 @@ def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
 
 def handle_tool_call(name: str, args: dict) -> dict:
     """Dispatch MCP tool invocation to shared shortvideo modules."""
-    if name == "shortvideo_get_playbook":
+    if name == "shortvideo_read_production_rules":
         return {"version": __version__, **get_playbook()}
 
-    if name == "shortvideo_analyze_audio":
+    if name == "shortvideo_analyze_voiceover_timing":
         return detect_speech_segments(
             args["audio_path"],
             args.get("noise_db", "-35dB"),
             float(args.get("min_silence", 0.15)),
         )
 
-    if name == "shortvideo_tighten_audio":
+    if name == "shortvideo_trim_voiceover_silences":
         return tighten_pauses(
             args["audio_path"],
             args["output_wav"],
             float(args.get("max_pause", 0.20)),
         )
 
-    if name == "shortvideo_plan_continuity":
+    if name == "shortvideo_plan_scene_storyboard":
         ana = detect_speech_segments(args["audio_path"])
         out_plan = args.get("output_plan_path")
         vtt_target = Path(out_plan).resolve().with_name("word_timings.vtt") if out_plan else Path(args["audio_path"]).resolve().with_name("word_timings.vtt")
@@ -865,7 +865,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             p.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return plan
 
-    if name == "shortvideo_scaffold_project":
+    if name == "shortvideo_create_project_config":
         ana = detect_speech_segments(args["audio_path"])
         timed_phrases = _resolve_timed_phrases(args["audio_path"], args)
         plan_path = args.get("plan_path")
@@ -934,12 +934,12 @@ def handle_tool_call(name: str, args: dict) -> dict:
             p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return cfg
 
-    if name == "shortvideo_validate_project":
+    if name == "shortvideo_validate_project_config":
         res = validate_project(Path(args["config_path"]).resolve())
         res["ffmpeg_preflight"] = ffmpeg_preflight_info()
         return res
 
-    if name == "shortvideo_render_video":
+    if name == "shortvideo_render_mp4_video":
         return build_video(
             Path(args["config_path"]).resolve(),
             args.get("output_path"),
@@ -948,7 +948,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             fps_override=int(args["fps"]) if args.get("fps") is not None else None,
         )
 
-    if name == "shortvideo_prepare_flow_job":
+    if name == "shortvideo_build_flow_image_prompts":
         if args.get("plan_path"):
             plan = load_plan_dict(Path(args["plan_path"]))
         elif args.get("audio_path"):
@@ -975,7 +975,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             p.write_text(json.dumps(job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return job
 
-    if name == "shortvideo_sync_flow_media":
+    if name == "shortvideo_import_flow_scene_images":
         return sync_flow_media(
             Path(args["scenes_dir"]),
             flow_dir=Path(args["flow_dir"]) if args.get("flow_dir") else None,
@@ -991,7 +991,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             strict_2d=bool(args.get("strict_2d", True)),
         )
 
-    if name == "shortvideo_score_hooks":
+    if name == "shortvideo_score_opening_hooks":
         return score_hooks(
             args["hooks"],
             mode=args.get("mode", "shorts"),
@@ -1001,7 +1001,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             visual_prompt=args.get("visual_prompt"),
         )
 
-    if name == "shortvideo_lint_packaging":
+    if name == "shortvideo_check_title_and_hook_fit":
         return lint_packaging(
             args["title"],
             header_text=args.get("header_text"),
@@ -1013,7 +1013,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             visual_prompt=args.get("visual_prompt"),
         )
 
-    if name == "shortvideo_analyze_retention":
+    if name == "shortvideo_analyze_retention_csv":
         return analyze_retention(
             Path(args["csv_path"]).resolve(),
             transcript_path=Path(args["transcript_path"]).resolve() if args.get("transcript_path") else None,
@@ -1021,20 +1021,20 @@ def handle_tool_call(name: str, args: dict) -> dict:
             short_form=bool(args.get("short_form", True)),
         )
 
-    if name == "shortvideo_rank_outliers":
+    if name == "shortvideo_rank_outlier_videos":
         source = Path(args["json_path"]).resolve() if args.get("json_path") else args.get("videos")
         if source is None:
             raise ValueError("Either videos array or json_path is required")
         return rank_outliers(source, min_multiple=float(args.get("min_multiple", 1.5)))
 
-    if name == "shortvideo_audit_channel":
+    if name == "shortvideo_audit_channel_compliance":
         return audit_channel_compliance(
             Path(args["config_path"]).resolve(),
             projects_dir=Path(args["projects_dir"]).resolve() if args.get("projects_dir") else None,
             reference_transcripts=args.get("reference_transcripts"),
         )
 
-    if name == "shortvideo_generate_voice":
+    if name == "shortvideo_generate_voiceover_audio":
         return generate_cartesia_voiceover(
             args["script_text"],
             Path(args["output_wav"]),
@@ -1049,7 +1049,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             sync_groq_words=bool(args.get("sync_groq_words", True)),
         )
 
-    if name == "shortvideo_score_script":
+    if name == "shortvideo_score_narration_script":
         return score_script(
             args["script_text"],
             wpm=float(args.get("wpm", 170.0)),
@@ -1057,7 +1057,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             mode=args.get("mode", "shorts"),
         )
 
-    if name == "shortvideo_discover_topics":
+    if name == "shortvideo_find_whatif_topics":
         return discover_topics(
             mode=args.get("mode", "auto"),
             geo=args.get("geo", "IN"),
@@ -1073,7 +1073,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             agent_sources=args.get("agent_sources"),
         )
 
-    if name == "shortvideo_research_topic":
+    if name == "shortvideo_research_topic_web":
         res = deep_research_topic(
             topic=args["topic"],
             focus_claims=args.get("focus_claims"),
@@ -1086,7 +1086,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         res.pop("_evidence_texts", None)
         return res
 
-    if name == "shortvideo_fact_check_script":
+    if name == "shortvideo_fact_check_narration_script":
         return audit_script_loop(
             args["script_text"],
             topic=args.get("topic"),
@@ -1100,13 +1100,13 @@ def handle_tool_call(name: str, args: dict) -> dict:
             agent_sources=args.get("agent_sources"),
         )
 
-    if name == "shortvideo_episode_state":
+    if name == "shortvideo_manage_episode_progress":
         ep_dir = Path(args["episode_dir"]).resolve()
         if args.get("mark_stage"):
             return save_episode_checkpoint(ep_dir, args["mark_stage"], artifacts=args.get("artifacts"))
         return inspect_episode_state(ep_dir)
 
-    if name == "shortvideo_generate_scenes":
+    if name == "shortvideo_generate_scenes_gemini_backup":
         plan_obj = load_plan_dict(Path(args["plan_path"]).resolve())
         return generate_scenes_gemini_api(
             plan_obj,
@@ -1115,7 +1115,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             model=args.get("model", "gemini-nano-banana-2.1"),
         )
 
-    if name == "shortvideo_check_ad_suitability":
+    if name == "shortvideo_check_youtube_ad_safety":
         return check_ad_suitability(
             script_text=args.get("script_text"),
             title=args.get("title"),
@@ -1123,7 +1123,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
         )
 
-    if name == "shortvideo_check_visual_continuity":
+    if name == "shortvideo_check_scene_color_consistency":
         return check_visual_continuity(
             scenes_dir=Path(args["scenes_dir"]).resolve() if args.get("scenes_dir") else None,
             config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
@@ -1132,7 +1132,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             in_place=bool(args.get("in_place", False)),
         )
 
-    if name == "shortvideo_check_scroll_stop":
+    if name == "shortvideo_check_first_frame_contrast":
         return check_scroll_stop(
             config_path=Path(args["config_path"]).resolve() if args.get("config_path") else None,
             image_path=Path(args["image_path"]).resolve() if args.get("image_path") else None,
@@ -1140,7 +1140,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             layout_theme=str(args.get("layout_theme", "cinema_dark")),
         )
 
-    if name == "shortvideo_mine_comments":
+    if name == "shortvideo_mine_viewer_comments":
         return mine_comments(
             comments=args.get("comments"),
             comments_path=Path(args["comments_path"]).resolve() if args.get("comments_path") else None,
@@ -1150,7 +1150,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             top_n=int(args.get("top_n", 10)),
         )
 
-    if name == "shortvideo_mark_published":
+    if name == "shortvideo_mark_video_published":
         return mark_video_published(
             topic=args.get("topic"),
             title=args.get("title"),
@@ -1163,17 +1163,17 @@ def handle_tool_call(name: str, args: dict) -> dict:
             sync_git=bool(args.get("sync_git", True)),
         )
 
-    if name == "shortvideo_list_published":
+    if name == "shortvideo_list_published_videos":
         return list_published_videos(status=str(args.get("status", "all")))
 
-    if name == "shortvideo_check_duplicate":
+    if name == "shortvideo_check_topic_already_published":
         return check_topic_duplicate(
             args["topic"],
             title=str(args.get("title", "")),
             include_rendered=bool(args.get("include_rendered", True)),
         )
 
-    if name == "shortvideo_prep_episode":
+    if name == "shortvideo_prepare_episode_pipeline":
         return prep_episode(
             Path(args["episode_dir"]),
             topic=args["topic"],
@@ -1198,7 +1198,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             api_key=args.get("api_key"),
         )
 
-    if name == "shortvideo_finish_episode":
+    if name == "shortvideo_finish_and_render_episode":
         return finish_episode(
             Path(args["episode_dir"]),
             line1_text=args.get("line1_text"),
@@ -1216,7 +1216,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             output_path=args.get("output_path"),
         )
 
-    if name == "shortvideo_lint_social_seo":
+    if name == "shortvideo_generate_social_seo_pack":
         cfg = {}
         out_vid = Path("output.mp4")
         if args.get("config_path"):
@@ -1238,7 +1238,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             pack["custom_fb_lint"] = lint_facebook_post(args["caption_fb"])
         return pack
 
-    if name == "shortvideo_analyze_social_metrics":
+    if name == "shortvideo_calculate_post_engagement":
         rows = args.get("posts")
         if rows is None and args.get("json_path"):
             loaded = json.loads(Path(args["json_path"]).resolve().read_text(encoding="utf-8"))
@@ -1247,7 +1247,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             raise ValueError("Provide posts array or json_path.")
         return calculate_social_metrics(rows, persist_memory=bool(args.get("persist_memory", True)))
 
-    if name == "shortvideo_sync_word_timings":
+    if name == "shortvideo_generate_word_timings_vtt":
         audio_p = Path(args["audio_path"]).resolve()
         if args.get("phrases_path"):
             base_phrases = load_caption_phrases(args["phrases_path"])

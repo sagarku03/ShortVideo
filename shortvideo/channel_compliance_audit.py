@@ -238,7 +238,7 @@ def choose_varied_presets(
 
 
 def _title_from_cfg(cfg: dict) -> str:
-    from .seo import _extract_title_lines_text
+    from .social_seo import _extract_title_lines_text
 
     return _extract_title_lines_text(cfg)
 

@@ -20,6 +20,6 @@ When the first block appears:
 4. The parent job shows `fallback_job_id`, and the scenes show `rerouted_to_agent` → `done_in_agent_mode`.
 5. For 15 minutes, new `generation_mode:"standard"` requests go straight to Agent Mode (`note` explains why).
 
-Legacy tools (`deepx_generate_image`, `deepx_generate_video`, `deepx_batch_generate`, `deepx_rapid_batch_dispatch`, `flow_generate_*`, `flow_batch_generate`) have the same watchdog: a blocked job gets `fallback: {mode:"agent", job_id}`. Poll that job.
+Legacy tools (`flow_generate_images_standard`, `flow_generate_videos_standard`, `flow_batch_generate_standard`, `flow_batch_generate_standard`, `flow_generate_*`, `flow_batch_generate_standard`) have the same watchdog: a blocked job gets `fallback: {mode:"agent", job_id}`. Poll that job.
 
 Set `auto_fallback:false` only if the user explicitly refuses Agent Mode.

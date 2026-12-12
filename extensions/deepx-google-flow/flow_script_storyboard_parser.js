@@ -702,14 +702,14 @@ export function analyzeAndBreakdownScript(args) {
   const presentLocalEntities = entities.filter(e => e.localAssetExists);
 
   if (presentLocalEntities.length > 0) {
-    actionPlan.push(`Upload local asset references: ${presentLocalEntities.map(e => `${e.name} (${e.localFileName})`).join(", ")} via deepx_upload_asset.`);
+    actionPlan.push(`Upload local asset references: ${presentLocalEntities.map(e => `${e.name} (${e.localFileName})`).join(", ")} via flow_upload_local_media.`);
   }
 
   if (missingLocalEntities.length > 0) {
-    actionPlan.push(`Generate master reference card(s) for ${missingLocalEntities.map(e => `@${e.handle}`).join(", ")} via deepx_generate_image or deepx_generate_character before triggering video render.`);
+    actionPlan.push(`Generate master reference card(s) for ${missingLocalEntities.map(e => `@${e.handle}`).join(", ")} via flow_generate_images_standard or flow_generate_character_reference before triggering video render.`);
   }
 
-  actionPlan.push(`Execute complete autonomous video storyboard via deepx_rapid_storyboard_autopilot with hero_references: [${heroReferences.map(h => `'${h}'`).join(", ")}].`);
+  actionPlan.push(`Execute complete autonomous video storyboard via flow_run_storyboard_pipeline with hero_references: [${heroReferences.map(h => `'${h}'`).join(", ")}].`);
 
   return {
     success: true,

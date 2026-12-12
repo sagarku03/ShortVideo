@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Offline test for deepx-agent-page.js against a mock of the Nov 2026 Google Flow UI.
+<!-- Offline test for flow_agent_dom_helper.js against a mock of the Nov 2026 Google Flow UI.
      Run: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
           --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom tools/test-flow-ui.html | grep RESULT -->
 <html><head><meta charset="utf-8"><style>button,div,input,img{min-width:10px;min-height:10px;display:inline-block}</style></head>
@@ -41,7 +41,7 @@
       setTimeout(() => { g.insertAdjacentHTML('beforeend', '<flow-grid-tile-container data-tile-id="sim1" aria-label="sunset road"><video poster="data:,"></video></flow-grid-tile-container><flow-grid-tile-container data-tile-id="sim2" aria-label="crimson coupe"><img src="data:," alt="coupe"></flow-grid-tile-container>'); }, 600);
     });
   </script>
-  <script src="../deepx-agent-page.js"></script>
+  <script src="../flow_agent_dom_helper.js"></script>
   <script>
     (async () => {
       const A = window.__deepxAgent, r = {};

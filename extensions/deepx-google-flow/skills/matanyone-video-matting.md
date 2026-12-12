@@ -5,7 +5,7 @@ description: "Generates consistent character and object video generations optimi
 
 # MatAnyone Consistent Character Video Matting Skill
 
-> **DeepX Google Flow Studio plugin (v1.2.6):** write prompts with this skill, then generate with `deepx_generate`. Ask the user *Agent Mode or Standard mode (without Agent)?* first. Agent Mode auto-splits >24 prompts into parts of ≤24; Standard mode cleanly exits Agent Mode automatically and auto-switches to Agent Mode on Google 'unusual activity' blocks.
+> **DeepX Google Flow Studio plugin (v1.2.6):** write prompts with this skill, then generate with `flow_generate_media_smart`. Ask the user *Agent Mode or Standard mode (without Agent)?* first. Agent Mode auto-splits >24 prompts into parts of ≤24; Standard mode cleanly exits Agent Mode automatically and auto-switches to Agent Mode on Google 'unusual activity' blocks.
 
 Based on the consistent appearance memory and object matting principles from `pq-yang/MatAnyone`.
 

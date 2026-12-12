@@ -46,8 +46,8 @@ def build_cover_frame(
     theme: dict | None = None,
 ) -> Path:
     """Create a 4:5-center-safe high-contrast cover frame thumbnail scaled to target video width (2K default)."""
-    from .qa import trim_uniform_outer_border
-    from .renderer import H, W, _even, build_static_header
+    from .image_quality_check import trim_uniform_outer_border
+    from .video_renderer import H, W, _even, build_static_header
 
     cw = int(width or W)
     ch = int(height or H)
@@ -89,7 +89,7 @@ def build_cover_frame(
         canvas.paste(panel, (px, py))
 
     if watermark:
-        from .renderer import _draw_translucent_watermark
+        from .video_renderer import _draw_translucent_watermark
         wm_sz = max(16, int(round(28 * scale)))
         wm_path = sub_font_path or bold_font_path
         try:
@@ -112,7 +112,7 @@ def build_publish_pack(
     out_json: Path | None = None,
 ) -> dict:
     """Build multi-platform YouTube Shorts, Instagram Reels & Facebook Reels SEO bundle alongside rendered MP4."""
-    from .seo import build_multiplatform_seo_pack
+    from .social_seo import build_multiplatform_seo_pack
 
     return build_multiplatform_seo_pack(
         cfg,

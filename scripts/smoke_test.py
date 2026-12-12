@@ -57,29 +57,29 @@ def test_mcp_stdio(
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_get_playbook", "arguments": {}}},
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_continuity", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5, "script_text": "First spoken clause happens now. Second visual beat follows right after."}}},
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_prepare_flow_job", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}, {"handle": "pilot", "description": "airline pilot", "kind": "character"}, {"handle": "comic_ink", "description": "bold black outline palette", "kind": "style"}]}}},
-        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_sync_flow_media", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1, "expected_count": 2, "clean_corner_badge": True}}},
-        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Isliye ek chhoti si chook poore itihaas ko badal deti hai — par phir socho!"}}},
-        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_lint_packaging", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
-        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
-        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outliers", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
-        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "shortvideo_validate_project", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
-        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
-        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_discover_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
-        {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
-        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_episode_state", "arguments": {"episode_dir": str(cfg_path.parent)}}},
-        {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "shortvideo_check_ad_suitability", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "shortvideo_check_visual_continuity", "arguments": {"config_path": str(cfg_path), "harmonize": True, "out_dir": str(cfg_path.parent / "harmonized_scenes")}}},
-        {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "shortvideo_check_scroll_stop", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "shortvideo_mine_comments", "arguments": {"comments_path": str(comments_json), "top_n": 5}}},
-        {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "shortvideo_list_published", "arguments": {"status": "all"}}},
-        {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "shortvideo_check_duplicate", "arguments": {"topic": "Agar insan 500 saal tak jinda rahe"}}},
-        {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "shortvideo_lint_social_seo", "arguments": {"config_path": str(cfg_path)}}},
-        {"jsonrpc": "2.0", "id": 25, "method": "tools/call", "params": {"name": "shortvideo_analyze_social_metrics", "arguments": {"persist_memory": False, "posts": [{"platform": "instagram", "pillar": "technology", "views": 1000, "likes": 50, "comments": 10, "shares": 20, "saves": 20}]}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "shortvideo_read_production_rules", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shortvideo_plan_scene_storyboard", "arguments": {"audio_path": str(wav_path), "worlds": ["World A", "World B"], "target_frame_sec": 0.5, "script_text": "First spoken clause happens now. Second visual beat follows right after."}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "shortvideo_build_flow_image_prompts", "arguments": {"plan_path": str(plan_path), "anchors": [{"handle": "hero", "description": "boy in jacket", "kind": "character"}, {"handle": "pilot", "description": "airline pilot", "kind": "character"}, {"handle": "comic_ink", "description": "bold black outline palette", "kind": "style"}]}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "shortvideo_import_flow_scene_images", "arguments": {"scenes_dir": str(synced_dir), "flow_dir": str(flow_dir), "start_index": 1, "expected_count": 2, "clean_corner_badge": True}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "shortvideo_score_opening_hooks", "arguments": {"hooks": ["1849 mein aapka sabse keemti heera kyun chheen liya gaya?", "Guys hello today basically video"], "closing_line": "Isliye ek chhoti si chook poore itihaas ko badal deti hai — par phir socho!"}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "shortvideo_check_title_and_hook_fit", "arguments": {"title": "Why 1849 Changed India Forever?", "header_text": "1849 KOHINOOR"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "shortvideo_analyze_retention_csv", "arguments": {"csv_path": str(retention_csv), "duration": 60.0}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "shortvideo_rank_outlier_videos", "arguments": {"json_path": str(outliers_json), "min_multiple": 1.5}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "shortvideo_validate_project_config", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "shortvideo_render_mp4_video", "arguments": {"config_path": str(cfg_path), "output_path": str(out_mp4)}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "shortvideo_audit_channel_compliance", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_narration_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_find_whatif_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
+        {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_narration_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
+        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_manage_episode_progress", "arguments": {"episode_dir": str(cfg_path.parent)}}},
+        {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "shortvideo_check_youtube_ad_safety", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "shortvideo_check_scene_color_consistency", "arguments": {"config_path": str(cfg_path), "harmonize": True, "out_dir": str(cfg_path.parent / "harmonized_scenes")}}},
+        {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "shortvideo_check_first_frame_contrast", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "shortvideo_mine_viewer_comments", "arguments": {"comments_path": str(comments_json), "top_n": 5}}},
+        {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "shortvideo_list_published_videos", "arguments": {"status": "all"}}},
+        {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "shortvideo_check_topic_already_published", "arguments": {"topic": "Agar insan 500 saal tak jinda rahe"}}},
+        {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "shortvideo_generate_social_seo_pack", "arguments": {"config_path": str(cfg_path)}}},
+        {"jsonrpc": "2.0", "id": 25, "method": "tools/call", "params": {"name": "shortvideo_calculate_post_engagement", "arguments": {"persist_memory": False, "posts": [{"platform": "instagram", "pillar": "technology", "views": 1000, "likes": 50, "comments": 10, "shares": 20, "saves": 20}]}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -93,38 +93,38 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 25, f"Expected 25 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 127, f"Expected 127 unified tools (33 ShortVideo + 94 DeepX Flow), got {len(tool_names)}"
+    assert len(tool_names) == 94, f"Expected 94 unified tools (33 ShortVideo + 61 Google Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
-        "shortvideo_research_topic",
-        "shortvideo_prep_episode",
-        "deepx_generate",
-        "deepx_job_status",
-        "deepx_flow_agent_status",
-        "flow_rename_media",
-        "shortvideo_finish_episode",
-        "shortvideo_discover_topics",
-        "shortvideo_mark_published",
-        "shortvideo_list_published",
-        "shortvideo_check_duplicate",
-        "shortvideo_fact_check_script",
-        "shortvideo_episode_state",
-        "shortvideo_generate_scenes",
-        "shortvideo_check_ad_suitability",
-        "shortvideo_check_visual_continuity",
-        "shortvideo_check_scroll_stop",
-        "shortvideo_mine_comments",
-        "shortvideo_score_hooks",
-        "shortvideo_score_script",
-        "shortvideo_lint_packaging",
-        "shortvideo_analyze_retention",
-        "shortvideo_rank_outliers",
-        "shortvideo_plan_continuity",
-        "shortvideo_prepare_flow_job",
-        "shortvideo_sync_flow_media",
-        "shortvideo_render_video",
-        "shortvideo_audit_channel",
-        "shortvideo_generate_voice",
+        "shortvideo_research_topic_web",
+        "shortvideo_prepare_episode_pipeline",
+        "flow_generate_media_smart",
+        "flow_get_job_status",
+        "flow_get_agent_mode_status",
+        "flow_rename_project_media",
+        "shortvideo_finish_and_render_episode",
+        "shortvideo_find_whatif_topics",
+        "shortvideo_mark_video_published",
+        "shortvideo_list_published_videos",
+        "shortvideo_check_topic_already_published",
+        "shortvideo_fact_check_narration_script",
+        "shortvideo_manage_episode_progress",
+        "shortvideo_generate_scenes_gemini_backup",
+        "shortvideo_check_youtube_ad_safety",
+        "shortvideo_check_scene_color_consistency",
+        "shortvideo_check_first_frame_contrast",
+        "shortvideo_mine_viewer_comments",
+        "shortvideo_score_opening_hooks",
+        "shortvideo_score_narration_script",
+        "shortvideo_check_title_and_hook_fit",
+        "shortvideo_analyze_retention_csv",
+        "shortvideo_rank_outlier_videos",
+        "shortvideo_plan_scene_storyboard",
+        "shortvideo_build_flow_image_prompts",
+        "shortvideo_import_flow_scene_images",
+        "shortvideo_render_mp4_video",
+        "shortvideo_audit_channel_compliance",
+        "shortvideo_generate_voiceover_audio",
     ):
         assert req_name in tool_names, f"Missing tool: {req_name}"
 
@@ -155,7 +155,7 @@ def test_mcp_stdio(
     assert fjob["bundled_flow_extension"]["ready_for_nano_banana_3"] is True, fjob["bundled_flow_extension"]
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_ingredient_chip_fix"] is True, fjob["bundled_flow_extension"]
     assert fjob["bundled_flow_extension"]["bundled_repo"]["has_trusted_html_fix"] is True, fjob["bundled_flow_extension"]
-    assert fjob["deepx_mcp_sequence"] and any(s["tool"] == "deepx_generate" and s["args"]["image_model"] == "Nano Banana 2.1" for s in fjob["deepx_mcp_sequence"]), fjob["deepx_mcp_sequence"]
+    assert fjob["flow_mcp_sequence"] and any(s["tool"] == "flow_generate_media_smart" and s["args"]["image_model"] == "Nano Banana 2.1" for s in fjob["flow_mcp_sequence"]), fjob["flow_mcp_sequence"]
     # Verify bundled antigem-plugins.json + deepx-google-flow extension manifest/runtime files
     repo_root = cfg_path.resolve().parent.parent if (ROOT / "antigem-plugins.json").exists() else ROOT
     idx_json = json.loads((ROOT / "antigem-plugins.json").read_text(encoding="utf-8"))
@@ -166,7 +166,7 @@ def test_mcp_stdio(
     import http.server
     import os
     import threading
-    from shortvideo.flow_bridge import call_bundled_flow_tool
+    from shortvideo.google_flow_bridge import call_bundled_flow_tool
 
     captured_req = {}
 
@@ -196,9 +196,9 @@ def test_mcp_stdio(
     try:
         os.environ["SHORTVIDEO_FLOW_MCP_URL"] = f"http://127.0.0.1:{srv.server_port}/mcp?extension=deepx-google-flow"
         os.environ["ANTIGEM_DEVICE_ID"] = "test-device-123"
-        proxy_res = call_bundled_flow_tool("deepx_get_options", {"media_type": "image"})
+        proxy_res = call_bundled_flow_tool("flow_get_model_and_prompt_guide", {"media_type": "image"})
         assert proxy_res.get("isError") is False and "Nano Banana 2.1" in proxy_res["content"][0]["text"], proxy_res
-        assert captured_req["device"] == "test-device-123" and captured_req["body"]["params"]["name"] == "deepx_get_options"
+        assert captured_req["device"] == "test-device-123" and captured_req["body"]["params"]["name"] == "flow_get_model_and_prompt_guide"
     finally:
         srv.shutdown()
         srv.server_close()
@@ -308,8 +308,8 @@ def test_mcp_stdio(
     assert sm_mcp["by_platform"]["instagram"]["engagement_rate_pct"] == 10.0, sm_mcp
 
     # Verify Yellow-Icon warning branch + AUDIENCE_DEMAND comment integration into discover_topics
-    from shortvideo.monetization import check_ad_suitability
-    from shortvideo.topics import discover_topics
+    from shortvideo.ad_suitability_check import check_ad_suitability
+    from shortvideo.topic_discovery import discover_topics
 
     risky_ads = check_ad_suitability(
         script_text="In this gruesome bloodbath gore slaughter, how people died.",
@@ -327,11 +327,11 @@ def test_mcp_stdio(
     assert any(c["lane"] == "AUDIENCE_DEMAND" for c in comm_topics["candidates"]), comm_topics
 
     # Unit checks for 3-way topic routing, Visual QA grid detector, De-esser EQ, riser SFX, subtle_drift & channel memory
-    from shortvideo.factcheck import audit_script_loop
-    from shortvideo.growth import check_loop_bridge, score_script
-    from shortvideo.memory import load_channel_memory, record_outlier_learning, record_retention_learning
-    from shortvideo.qa import inspect_scene_image
-    from shortvideo.renderer import (
+    from shortvideo.script_fact_check import audit_script_loop
+    from shortvideo.hook_retention_scoring import check_loop_bridge, score_script
+    from shortvideo.analytics_memory import load_channel_memory, record_outlier_learning, record_retention_learning
+    from shortvideo.image_quality_check import inspect_scene_image
+    from shortvideo.video_renderer import (
         _find_caption_state,
         _parse_ffmpeg_progress_line,
         build_video,
@@ -339,9 +339,9 @@ def test_mcp_stdio(
         detect_h264_encoder,
         validate_project,
     )
-    from shortvideo.sfx import build_voice_fx_filter, synthesize_sfx_preset
-    from shortvideo.topics import _trend_to_whatif_candidate, discover_topics, score_topic_candidate
-    from shortvideo.voice import format_storytelling_script
+    from shortvideo.sound_effects import build_voice_fx_filter, synthesize_sfx_preset
+    from shortvideo.topic_discovery import _trend_to_whatif_candidate, discover_topics, score_topic_candidate
+    from shortvideo.voiceover_tts import format_storytelling_script
 
     # Test Visual QA (#7): blank image rejection & 2x2 grid detection
     blank_png = cfg_path.parent / "blank_bad.png"
@@ -362,9 +362,9 @@ def test_mcp_stdio(
 
     # Test SFX riser/pop/tick, Peak-Alignment, Devanagari Akshara Weights, Devanagari VF Font & Reddit Seed Routing
     assert "equalizer=f=6500" in build_voice_fx_filter("clarity")
-    from shortvideo.sfx import find_audio_peak_sec, resolve_sfx_clips
-    from shortvideo.audio import _word_spoken_weight, count_word_syllables
-    from shortvideo.renderer import DEVANAGARI_FONT_CANDIDATES, find_font
+    from shortvideo.sound_effects import find_audio_peak_sec, resolve_sfx_clips
+    from shortvideo.audio_analysis import _word_spoken_weight, count_word_syllables
+    from shortvideo.video_renderer import DEVANAGARI_FONT_CANDIDATES, find_font
 
     riser_wav = cfg_path.parent / "riser.wav"
     pop_wav = cfg_path.parent / "pop.wav"
@@ -392,7 +392,7 @@ def test_mcp_stdio(
     mem_loaded = load_channel_memory(memory_path=mem_file)
     assert mem_loaded["outlier_runs"] == 1 and mem_loaded["retention_runs"] == 1
 
-    from shortvideo.ledger import check_topic_duplicate, list_published_videos, mark_video_published, record_rendered_video
+    from shortvideo.published_history import check_topic_duplicate, list_published_videos, mark_video_published, record_rendered_video
 
     iso_ledger = cfg_path.parent / "published_videos.json"
     rec_res = record_rendered_video(
@@ -448,8 +448,8 @@ def test_mcp_stdio(
     assert ut_res.get("deep_research") and ut_res["deep_research"]["sources_checked_count"] >= 50, ut_res.get("deep_research")
 
     # Verify strict 50+ source enforcement + consensus contradiction/metric catching
-    from shortvideo.factcheck import extract_atomic_claims
-    from shortvideo.research import verify_claims_against_sources
+    from shortvideo.script_fact_check import extract_atomic_claims
+    from shortvideo.web_research import verify_claims_against_sources
 
     fc_low_src = audit_script_loop("Aap sochte ho Moon par 95% oxygen hai.", topic="Moon oxygen", min_sources=50, agent_sources=[{"title": "One doc", "url": "https://example.com", "snippet": "Moon has exosphere"}])
     # Real live research should gather >= 50 sources; verify deterministic consensus guard directly as well:
@@ -473,7 +473,7 @@ def test_mcp_stdio(
     )
     assert fc_bad["loop_status"] == "RETRY_REQUIRED" and not fc_bad["approved_for_voice"] and fc_bad["blocking_issues"]
 
-    from shortvideo.voice import DEFAULT_ROHAN_VOICE_ID, format_storytelling_script
+    from shortvideo.voiceover_tts import DEFAULT_ROHAN_VOICE_ID, format_storytelling_script
 
     assert DEFAULT_ROHAN_VOICE_ID == "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
     hi_voice_res = format_storytelling_script("Kya hoga agar chand ruk jaye? Lekin asli tabahi tab hogi! Socho phir.", style="storyteller", model_id="sonic-3.6", language="hi")
@@ -532,13 +532,13 @@ def test_mcp_stdio(
     assert len(weak_res["long_sentences_gt_14w"]) == 1 and weak_res["list_fatigue_detected"] and weak_res["swipe_risk_zones"]
 
     # Regression check: repeated scene filenames, identical image bytes, sync bleed, MM-SS.mmm, Voice FX + SFX + diversity + voice stitcher
-    from shortvideo.audio import align_words_in_phrases
-    from shortvideo.diversity import audit_channel_compliance, choose_varied_presets
-    from shortvideo.flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
-    from shortvideo.templates import build_continuity_plan, build_project_scaffold
-    from shortvideo.triggers import extract_visual_triggers
-    from shortvideo.voice import parse_cartesia_sse_events, stitch_phrase_wavs
-    from shortvideo.watermark import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
+    from shortvideo.audio_analysis import align_words_in_phrases
+    from shortvideo.channel_compliance_audit import audit_channel_compliance, choose_varied_presets
+    from shortvideo.google_flow_bridge import clean_ai_corner_badge, discover_timestamped_scenes, parse_timestamp_filename, sync_flow_media
+    from shortvideo.storyboard_planner import build_continuity_plan, build_project_scaffold
+    from shortvideo.visual_triggers import extract_visual_triggers
+    from shortvideo.voiceover_tts import parse_cartesia_sse_events, stitch_phrase_wavs
+    from shortvideo.watermark_remover import batch_clean_watermarks, generate_sparkle_alpha, remove_corner_watermark
 
     assert parse_timestamp_filename("00-02.500.png") == 2.5
     assert parse_timestamp_filename("01-15.250.png") == 75.25
@@ -716,7 +716,7 @@ def test_mcp_stdio(
     assert any("Reused Content Risk" in e for e in reused_audit["errors"]), reused_audit
 
     # Multi-layout paper_comic + cosmic_ambient + full_bleed_panel (4:5) render tests (no boxed captions, no header kicker pill)
-    from shortvideo.diversity import CAPTION_STYLES
+    from shortvideo.channel_compliance_audit import CAPTION_STYLES
     assert "boxed_comic" not in CAPTION_STYLES and all(v.get("box_bg") is None for v in CAPTION_STYLES.values())
     paper_cfg = json.loads(cfg_path.read_text())
     paper_cfg["layout_theme"] = "paper_comic"
@@ -729,7 +729,7 @@ def test_mcp_stdio(
     assert (cfg_path.parent / "paper_out.mp4").stat().st_size > 10000
 
     # Verify build_static_header omits kicker pill even if caller passes header_kicker
-    from shortvideo.renderer import build_static_header, _smart_title_case
+    from shortvideo.video_renderer import build_static_header, _smart_title_case
     assert _smart_title_case("500 SAAL JIYENGE") == "500 Saal Jiyenge"
     assert _smart_title_case("IF INDIA'S UPI") == "If India's UPI"
     assert _smart_title_case("Toh Kya Hoga?! ⚡") == "Toh Kya Hoga?! ⚡"
@@ -737,18 +737,18 @@ def test_mcp_stdio(
     hdr_b = build_static_header([[{"text": "500 Saal Jiyenge", "color": "WHITE"}], [{"text": "Toh Kya Hoga?! ⚡", "color": "YELLOW"}]], None, header_kicker="WHAT IF KICKER")
     assert hdr_a.size == hdr_b.size and hdr_a.tobytes() == hdr_b.tobytes()
 
-    from shortvideo.flow_bridge import prepare_flow_job
+    from shortvideo.google_flow_bridge import prepare_flow_job
     flow_def = prepare_flow_job({"keyframes": []})
     assert flow_def["scene_job"]["image_model"] == "Nano Banana 2.1", flow_def["scene_job"]
 
-    from shortvideo.topics import discover_topics
+    from shortvideo.topic_discovery import discover_topics
     top_chk = discover_topics(topic="What if humans lived 500 years?", include_live_trends=False)
     sel_t = top_chk["selected_topic"]
     assert any(c.islower() for c in sel_t["line1"]) and any(c.islower() for c in sel_t["line2"]), sel_t
     assert hdr_a.tobytes() == hdr_b.tobytes(), "Top kicker pill must be completely omitted"
 
     # Verify load_caption_phrases reads raw list JSON files cleanly
-    from shortvideo.audio import load_caption_phrases
+    from shortvideo.audio_analysis import load_caption_phrases
     list_caps = cfg_path.parent / "phrases_list.json"
     list_caps.write_text(json.dumps([{"start": 0.0, "end": 1.2, "text": "Test phrase"}]), encoding="utf-8")
     assert load_caption_phrases(list_caps)[0]["text"] == "Test phrase"
@@ -826,7 +826,7 @@ def test_mcp_stdio(
         for xx in range(512):
             if xx < 430:
                 spx[xx, yy] = (150, 210, 220)
-    from shortvideo.watermark import _subpixel_alpha_np
+    from shortvideo.watermark_remover import _subpixel_alpha_np
     s_alpha = _subpixel_alpha_np(36, 0.0, 0.0, exp_p=0.72, slope=16.0)
     for dy in range(36):
         for dx in range(36):
@@ -851,7 +851,7 @@ def test_mcp_stdio(
     assert dist_info is not None and abs(dist_info["x"] - 412) <= 6 and dist_clean.getpixel((435, 430))[0] < 65, dist_info
 
     # In-place check_visual_continuity FFmpeg harmonize test
-    from shortvideo.visual_continuity import check_visual_continuity
+    from shortvideo.scene_continuity import check_visual_continuity
     vc_in = check_visual_continuity(config_path=cfg_path, harmonize=True, in_place=True)
     assert vc_in["scene_count"] >= 2
 
@@ -915,23 +915,23 @@ def test_mcp_stdio(
     assert Image.open(fx_res["cover_path"]).size == (1440, 2560)
     assert (cfg_path.parent / "fx_out.mp4").stat().st_size > 10000
 
-    from shortvideo.sfx import build_bgm_silence_vacuum_filter
+    from shortvideo.sound_effects import build_bgm_silence_vacuum_filter
     vac = build_bgm_silence_vacuum_filter([{"cue_at": 6.5, "vacuum_drop": True}], 0.65)
     assert "between(t,6.320,6.480)" in vac, vac
 
-    from shortvideo.growth import score_script
+    from shortvideo.hook_retention_scoring import score_script
     tight_34s = " ".join(["Agar kal subah duniya ki saari bijli band ho jaye toh kya hoga?"] * 9)
     sc_34 = score_script(tight_34s)
     assert sc_34["dimensions"]["PACING_DURATION"] == 100, sc_34
 
-    from shortvideo.flow_bridge import is_quota_limit_error, next_fallback_image_model
+    from shortvideo.google_flow_bridge import is_quota_limit_error, next_fallback_image_model
     assert next_fallback_image_model("Nano Banana 3") == "Nano Banana 2.1"
     assert next_fallback_image_model("Nano Banana 2.1") == "Nano Banana 2 Lite"
     assert next_fallback_image_model("Nano Banana 2 Lite") is None
     assert is_quota_limit_error("RESOURCE_EXHAUSTED: daily quota limit reached (429)")
     assert not is_quota_limit_error("Safety policy violation detected")
 
-    from shortvideo.renderer import get_default_output_dir, resolve_render_output_path
+    from shortvideo.video_renderer import get_default_output_dir, resolve_render_output_path
     auto_out = resolve_render_output_path(fx_cfg_path, None)
     assert auto_out.parent == get_default_output_dir() and auto_out.parent.name == "ShortVideos", auto_out
     probe_out = subprocess.check_output(
@@ -945,7 +945,7 @@ def test_mcp_stdio(
     assert "width=1440" in probe_out and "height=2560" in probe_out and "pix_fmt=yuv420p" in probe_out and "r_frame_rate=60/1" in probe_out and "codec_name=aac" in probe_out, probe_out
 
     # Verify Devanagari caption + width clamp safe-zone render (#1, #2)
-    from shortvideo.renderer import _render_caption_group
+    from shortvideo.video_renderer import _render_caption_group
     test_cap_im = Image.new("RGB", (1080, 1920), (0, 0, 0))
     _render_caption_group(
         test_cap_im,
@@ -1010,7 +1010,7 @@ def main():
                 sys.executable,
                 "-m",
                 "shortvideo",
-                "scaffold",
+                "create-project",
                 "--audio",
                 str(wav_path),
                 "--scenes-dir",
@@ -1031,7 +1031,7 @@ def main():
         assert cfg["watermark"] == "@SochWhatIf"
         assert all("motion" not in s and "overlay" not in s for s in cfg["scenes"])
         assert len(cfg["scenes"]) >= 2
-        print(f"[PASS] CLI scaffold verified ({len(cfg['scenes'])} clean 0.4-0.8s frames)")
+        print(f"[PASS] CLI create-project verified ({len(cfg['scenes'])} clean 0.4-0.8s frames)")
 
         plan_path = tmp / "plan.json"
         subprocess.run(
@@ -1039,7 +1039,7 @@ def main():
                 sys.executable,
                 "-m",
                 "shortvideo",
-                "plan",
+                "plan-storyboard",
                 "--audio",
                 str(wav_path),
                 "--world",
@@ -1099,9 +1099,9 @@ def main():
 
         # Verify strict 2D guard rejects noisy photorealistic textures and banned style prompts, and Android canonical URI helper
         import numpy as np
-        from shortvideo.qa import inspect_scene_image
-        from shortvideo.flow_bridge import _enforce_2d_prompt
-        from shortvideo.renderer import _to_android_canonical_path
+        from shortvideo.image_quality_check import inspect_scene_image
+        from shortvideo.google_flow_bridge import _enforce_2d_prompt
+        from shortvideo.video_renderer import _to_android_canonical_path
 
         rng = np.random.default_rng(7)
         photo_like = np.clip(
@@ -1123,7 +1123,7 @@ def main():
         assert _to_android_canonical_path(Path("/sdcard/Download/ShortVideos/test.mp4")) == "/storage/emulated/0/Download/ShortVideos/test.mp4"
 
         # Verify 1-call prep_episode -> .wm_cleaned cache -> finish_episode fast autopilot preserves full output quality
-        from shortvideo.orchestrator import finish_episode, prep_episode
+        from shortvideo.episode_pipeline import finish_episode, prep_episode
 
         auto_ep = tmp / "auto_fast_ep"
         auto_flow = tmp / "auto_flow_dl"
@@ -1169,11 +1169,11 @@ def main():
         print(f"[PASS] Strict RULES.md 2D guard & fast prep/finish autopilot verified ({n_auto} scenes, {fin_res['render']['render_sec']}s)")
 
         # Verify SSRF protection, syndication dedupe, BM25, 5-tier verdicts, trend parsing, pHash/wHash, clause split & FFmpeg preflight
-        from shortvideo.audio import build_speech_gap_duck_filter, split_script_into_phrases
-        from shortvideo.research import _bm25_score_docs, _wire_story_signature, validate_public_url, verify_claims_against_sources
-        from shortvideo.renderer import ffmpeg_preflight_info, resolve_render_output_path
-        from shortvideo.topics import _parse_traffic_min
-        from shortvideo.visual_continuity import compute_phash, compute_whash
+        from shortvideo.audio_analysis import build_speech_gap_duck_filter, split_script_into_phrases
+        from shortvideo.web_research import _bm25_score_docs, _wire_story_signature, validate_public_url, verify_claims_against_sources
+        from shortvideo.video_renderer import ffmpeg_preflight_info, resolve_render_output_path
+        from shortvideo.topic_discovery import _parse_traffic_min
+        from shortvideo.scene_continuity import compute_phash, compute_whash
 
         for bad_url in (
             "file:///etc/passwd",
@@ -1241,8 +1241,8 @@ def main():
             pass
 
         # Verify viral Shorts voiceover optimizations: en-IN Hinglish normalization, phonetic cleanup, no period-slapping, speed & compressor
-        from shortvideo.sfx import build_voice_fx_filter
-        from shortvideo.voice import VOICE_STYLE_PRESETS, _build_cartesia_payload, format_storytelling_script, normalize_hinglish_for_tts
+        from shortvideo.sound_effects import build_voice_fx_filter
+        from shortvideo.voiceover_tts import VOICE_STYLE_PRESETS, _build_cartesia_payload, format_storytelling_script, normalize_hinglish_for_tts
         norm_tts = normalize_hinglish_for_tts("Aaj ₹115 petrol aur UPI 2x KHATAM ho gaya ⚡")
         assert "115 rupaye" in norm_tts and "U-P-I" in norm_tts and "2 guna" in norm_tts and "khatam" in norm_tts and "⚡" not in norm_tts, norm_tts
         hi_fmt = format_storytelling_script(
@@ -1268,9 +1268,9 @@ def main():
         assert "acompressor=" in build_voice_fx_filter("clarity") and "acompressor=" in build_voice_fx_filter("warm_story")
 
         # Verify Multi-Platform SEO (YT Shorts GEO + IG 125-char + FB punch + 5 Title Variants + Humanizer + 3-Component Hook + Social Metrics + YT OSS)
-        from shortvideo.growth import calculate_social_metrics, check_three_component_hook
-        from shortvideo.memory import load_outlier_swipe_bank, save_outlier_swipe_bank
-        from shortvideo.seo import (
+        from shortvideo.hook_retention_scoring import calculate_social_metrics, check_three_component_hook
+        from shortvideo.analytics_memory import load_outlier_swipe_bank, save_outlier_swipe_bank
+        from shortvideo.social_seo import (
             build_multiplatform_seo_pack,
             expand_seo_seed_keywords,
             generate_title_variants,
@@ -1278,19 +1278,19 @@ def main():
             lint_human_copy,
             lint_instagram_caption,
         )
-        from shortvideo.youtube_oss import extract_youtube_video_id, vtt_to_clean_text, ytdlp_base_args
+        from shortvideo.youtube_ytdlp import extract_youtube_video_id, vtt_to_clean_text, ytdlp_base_args
 
         seeds = expand_seo_seed_keywords("Agar Duniya Mein 7 Din Bijli Band Ho Jaye?", "7 Din Bina Bijli?")
         assert len(seeds) >= 5 and any("bijli" in s for s in seeds) and any("7 din" in s for s in seeds), seeds
 
-        from shortvideo.flow_bridge import _translate_for_builtin_google_flow
+        from shortvideo.google_flow_bridge import _translate_for_builtin_google_flow
         tr_name, tr_args = _translate_for_builtin_google_flow(
-            "deepx_generate",
+            "flow_generate_media_smart",
             {"prompts": ["Scene A"], "prompt_ref_map": [["hero"]], "image_model": "Nano Banana 2.1", "aspect_ratio": "3:4"},
         )
         assert tr_name == "flow_batch_generate" and tr_args["model"] == "Nano Banana 2.1" and tr_args["items"][0]["references"] == ["hero"], tr_args
-        assert _translate_for_builtin_google_flow("deepx_job_status", {"job_id": "j1", "wait_seconds": 30})[0] == "flow_get_job"
-        assert _translate_for_builtin_google_flow("deepx_flow_agent_status", {})[0] == "flow_status"
+        assert _translate_for_builtin_google_flow("flow_get_job_status", {"job_id": "j1", "wait_seconds": 30})[0] == "flow_get_job"
+        assert _translate_for_builtin_google_flow("flow_get_agent_mode_status", {})[0] == "flow_status"
 
         hum = lint_human_copy("Let's delve into\u200b this! #viral #fyp #WhatIfHindi")
         assert not hum["passed"] and hum["invisible_chars"] == 1 and "delve into" in hum["slop_hits"] and "#viral" in hum["filler_hashtags"], hum
@@ -1338,8 +1338,8 @@ def main():
         vtt_txt = vtt_to_clean_text("WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n<c>Hello</c> world\n\n00:00:01.500 --> 00:00:03.000\nHello world\n")
         assert vtt_txt == "Hello world", vtt_txt
 
-        from shortvideo.templates import build_continuity_plan
-        from shortvideo.word_sync import align_groq_words_to_phrases, format_vtt_ts, phrases_to_word_vtt
+        from shortvideo.storyboard_planner import build_continuity_plan
+        from shortvideo.word_timing_sync import align_groq_words_to_phrases, format_vtt_ts, phrases_to_word_vtt
 
         assert format_vtt_ts(49.18) == "00:00:49.180" and format_vtt_ts(0.06) == "00:00:00.060"
         sample_phrases = [
@@ -1372,13 +1372,13 @@ def main():
 
         from mcp_server.server import CORE_TOOLS
         core_names = {t["name"] for t in CORE_TOOLS}
-        assert {"shortvideo_lint_social_seo", "shortvideo_analyze_social_metrics", "shortvideo_sync_word_timings"} <= core_names, core_names
+        assert {"shortvideo_generate_social_seo_pack", "shortvideo_calculate_post_engagement", "shortvideo_generate_word_timings_vtt"} <= core_names, core_names
 
         # Audit regression guards (Devanagari triggers, decimal sentence split, retention->memory keys, string title_lines SEO, ledger/IP safety)
-        from shortvideo.triggers import clean_token as _trig_clean
-        from shortvideo.growth import _split_sentences_decimal_safe as _split_dec
-        from shortvideo.memory import record_retention_learning
-        from shortvideo.research import validate_public_url as _val_url
+        from shortvideo.visual_triggers import clean_token as _trig_clean
+        from shortvideo.hook_retention_scoring import _split_sentences_decimal_safe as _split_dec
+        from shortvideo.analytics_memory import record_retention_learning
+        from shortvideo.web_research import validate_public_url as _val_url
 
         assert _trig_clean("दिल्ली!") == "दिल्ली" and _trig_clean("पानी?") == "पानी"
         assert len(_split_dec("Agar 2.5 crore log 6.6% kam ho jayein? Toh asar padega.")) == 2

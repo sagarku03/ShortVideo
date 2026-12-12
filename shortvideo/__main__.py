@@ -1,4 +1,4 @@
-"""CLI entrypoint for ShortVideo (playbook, analyze, tighten, scaffold, validate, render)."""
+"""CLI entrypoint for ShortVideo (rules, audio, storyboard, render, research, publishing)."""
 
 import argparse
 import json
@@ -6,31 +6,31 @@ import shutil
 from pathlib import Path
 
 from . import __version__
-from .audio import (
+from .audio_analysis import (
     align_phrases_to_audio,
     detect_speech_segments,
     load_caption_phrases,
     split_script_into_phrases,
     tighten_pauses,
 )
-from .comments import mine_comments
-from .diversity import audit_channel_compliance
-from .factcheck import audit_script_loop
-from .flow_bridge import generate_scenes_gemini_api, inspect_bundled_flow_extension, load_plan_dict, prepare_flow_job, sync_flow_media
-from .growth import HOOK_FORMULAS, analyze_retention, calculate_social_metrics, lint_packaging, rank_outliers, score_hooks, score_script
-from .ledger import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
-from .monetization import check_ad_suitability
-from .orchestrator import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
-from .renderer import build_video, validate_project
-from .research import deep_research_topic
-from .scroll_stop import check_scroll_stop
-from .seo import build_multiplatform_seo_pack
-from .templates import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
-from .topics import discover_topics
-from .visual_continuity import check_visual_continuity
-from .voice import format_storytelling_script, generate_cartesia_voiceover
-from .watermark import batch_clean_watermarks
-from .word_sync import sync_phrases_with_groq
+from .comment_miner import mine_comments
+from .channel_compliance_audit import audit_channel_compliance
+from .script_fact_check import audit_script_loop
+from .google_flow_bridge import generate_scenes_gemini_api, inspect_bundled_flow_extension, load_plan_dict, prepare_flow_job, sync_flow_media
+from .hook_retention_scoring import HOOK_FORMULAS, analyze_retention, calculate_social_metrics, lint_packaging, rank_outliers, score_hooks, score_script
+from .published_history import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
+from .ad_suitability_check import check_ad_suitability
+from .episode_pipeline import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
+from .video_renderer import build_video, validate_project
+from .web_research import deep_research_topic
+from .scroll_stop_audit import check_scroll_stop
+from .social_seo import build_multiplatform_seo_pack
+from .storyboard_planner import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
+from .topic_discovery import discover_topics
+from .scene_continuity import check_visual_continuity
+from .voiceover_tts import format_storytelling_script, generate_cartesia_voiceover
+from .watermark_remover import batch_clean_watermarks
+from .word_timing_sync import sync_phrases_with_groq
 
 
 def main():
@@ -38,22 +38,22 @@ def main():
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("playbook", help="Print the clean sequential playbook and master style_lock JSON")
+    sub.add_parser("rules", help="Print the clean sequential production rules playbook and master style_lock JSON")
 
-    p_ana = sub.add_parser("analyze", help="Extract duration and speech segments from voiceover audio")
+    p_ana = sub.add_parser("analyze-audio", help="Extract duration and speech segments from voiceover audio")
     p_ana.add_argument("--audio", required=True)
     p_ana.add_argument("--noise-db", default="-35dB")
     p_ana.add_argument("--min-silence", type=float, default=0.15)
     p_ana.add_argument("--out")
 
-    p_tig = sub.add_parser("tighten", help="Compress long silence pauses in voiceover for tighter pacing")
+    p_tig = sub.add_parser("trim-silences", help="Compress long silence pauses in voiceover for tighter pacing")
     p_tig.add_argument("--audio", required=True)
     p_tig.add_argument("--out", required=True)
     p_tig.add_argument("--max-pause", type=float, default=0.20)
     p_tig.add_argument("--noise-db", default="-35dB")
     p_tig.add_argument("--min-silence", type=float, default=0.22)
 
-    p_plan = sub.add_parser("plan", help="Generate a locked-world, frame-to-frame chained keyframe storyboard plan")
+    p_plan = sub.add_parser("plan-storyboard", help="Generate a locked-world, frame-to-frame chained keyframe storyboard plan")
     p_plan.add_argument("--audio", required=True)
     p_plan.add_argument("--world", action="append", dest="worlds", help="Locked world description (pass 2-3 times)")
     p_plan.add_argument("--frame-sec", type=float, default=1.65, help="Target seconds per frame (1.2-2.5 medium comprehension pacing, default 1.65)")
@@ -64,7 +64,7 @@ def main():
     p_plan.add_argument("--seed", default=None, help="Optional topic seed for non-repeating preset selection")
     p_plan.add_argument("--out")
 
-    p_scaf = sub.add_parser("scaffold", help="Generate a 1.2s-2.5s medium-paced sequential project.json aligned to voiceover audio")
+    p_scaf = sub.add_parser("create-project", help="Create a 1.2s-2.5s medium-paced sequential project.json aligned to voiceover audio")
     p_scaf.add_argument("--audio", required=True)
     p_scaf.add_argument("--scenes-dir", required=True)
     p_scaf.add_argument("--line1", default="Hook Line One")
@@ -92,10 +92,10 @@ def main():
     p_scaf.add_argument("--canonical-key", default=None, help="Optional persistent canonical duplicate key")
     p_scaf.add_argument("--out", required=True)
 
-    p_val = sub.add_parser("validate", help="Validate project.json before rendering")
+    p_val = sub.add_parser("validate-project", help="Validate project.json before rendering")
     p_val.add_argument("--config", required=True)
 
-    p_ren = sub.add_parser("render", help="Render mobile-safe 9:16 2K 60fps MP4 from project.json (defaults to Download/ShortVideos)")
+    p_ren = sub.add_parser("render-video", help="Render mobile-safe 9:16 2K 60fps MP4 from project.json (defaults to Download/ShortVideos)")
     p_ren.add_argument("--config", required=True)
     p_ren.add_argument("--output", default=None, help="Output MP4 file path (omit or pass filename to save in /sdcard/Download/ShortVideos/)")
     p_ren.add_argument("--quality", choices=["720p", "1080p", "1080p_hq", "2k", "4k"], default=None, help="Optional resolution override (default project/2k)")
@@ -103,12 +103,12 @@ def main():
     p_ren.add_argument("--max-duration", type=float, default=None)
     p_ren.add_argument("--clean-badge", action="store_true", help="Remove corner AI sparkle watermarks on render")
 
-    p_fprep = sub.add_parser("flow-prep", help="Prepare ready-to-dispatch Google Flow job payloads from continuity_plan.json")
+    p_fprep = sub.add_parser("build-flow-prompts", help="Build ready-to-dispatch Google Flow image prompt payloads from continuity_plan.json")
     p_fprep.add_argument("--plan", required=True)
     p_fprep.add_argument("--project-id", default=None)
     p_fprep.add_argument("--out", default=None)
 
-    p_fsync = sub.add_parser("flow-sync", help="Validate, number, and move ~/flow-media downloads into scenes/ safely")
+    p_fsync = sub.add_parser("import-flow-scenes", help="Validate, number, and move ~/flow-media downloads into scenes/ safely")
     p_fsync.add_argument("--scenes-dir", required=True)
     p_fsync.add_argument("--flow-dir", default=None)
     p_fsync.add_argument("--start-index", type=int, default=1)
@@ -119,7 +119,7 @@ def main():
     p_fsync.add_argument("--clean-badge", action="store_true", help="Clean faint corner AI sparkle badge during sync")
     p_fsync.add_argument("--keep-source", action="store_true")
 
-    p_hooks = sub.add_parser("hooks", help="Score EN/Hinglish opening hooks against 21 viral hook formulas")
+    p_hooks = sub.add_parser("score-hooks", help="Score EN/Hinglish opening hooks against 21 viral hook formulas")
     p_hooks.add_argument("--hook", action="append", dest="hooks", help="Hook line to score (pass multiple times)")
     p_hooks.add_argument("--file", default=None, help="Text file with one hook per line")
     p_hooks.add_argument("--mode", choices=["shorts", "long"], default="shorts")
@@ -134,7 +134,7 @@ def main():
     p_script.add_argument("--closing", default=None, help="Optional closing line override")
     p_script.add_argument("--mode", choices=["shorts", "long"], default="shorts")
 
-    p_top = sub.add_parser("topics", help="Autonomously discover & rank Trending-Hybrid, Evergreen, and Outlier What-If topics")
+    p_top = sub.add_parser("find-topics", help="Autonomously find & rank Trending-Hybrid, Evergreen, and Outlier What-If topics")
     p_top.add_argument("--mode", choices=["auto", "trending", "evergreen", "outliers", "comments"], default="auto")
     p_top.add_argument("--geo", default="IN", help="Google Trends country code (default IN)")
     p_top.add_argument("--count", type=int, default=5)
@@ -155,20 +155,20 @@ def main():
     p_fc.add_argument("--dossier", default=None, help="Optional research_dossier.json path")
     p_fc.add_argument("--offline", action="store_true")
 
-    p_rs = sub.add_parser("research", help="Run real-time 50+ source multi-engine deep web research anchored to today's date")
+    p_rs = sub.add_parser("research-topic", help="Run real-time 50+ source multi-engine deep web research anchored to today's date")
     p_rs.add_argument("--topic", required=True, help="Topic or question to research")
     p_rs.add_argument("--min-sources", type=int, default=50)
     p_rs.add_argument("--max-pages", type=int, default=28)
     p_rs.add_argument("--geo", default="IN")
     p_rs.add_argument("--out", default=None, help="Optional JSON dossier output path")
 
-    p_pkg = sub.add_parser("package", help="Lint video Title + Top Header + IG/FB captions")
+    p_pkg = sub.add_parser("check-title-fit", help="Check video Title + Top Header + IG/FB captions compatibility")
     p_pkg.add_argument("--title", required=True)
     p_pkg.add_argument("--header", default=None)
     p_pkg.add_argument("--caption-ig", default=None)
     p_pkg.add_argument("--caption-fb", default=None)
 
-    p_seo = sub.add_parser("seo-pack", help="Generate & lint multi-platform YouTube Shorts + IG Reels + FB Reels SEO bundle")
+    p_seo = sub.add_parser("generate-seo-pack", help="Generate & lint multi-platform YouTube Shorts + IG Reels + FB Reels SEO bundle")
     p_seo.add_argument("--config", default=None, help="Optional episode project.json")
     p_seo.add_argument("--topic", default=None)
     p_seo.add_argument("--title", default=None)
@@ -182,27 +182,27 @@ def main():
     p_smm.add_argument("--json", required=True, help="JSON file containing list of post metrics")
     p_smm.add_argument("--no-memory", action="store_true")
 
-    p_ret = sub.add_parser("retention", help="Analyze YouTube Studio retention CSV export for Hook Leak, Cliffs & Slide")
+    p_ret = sub.add_parser("analyze-retention", help="Analyze YouTube Studio retention CSV export for Hook Leak, Cliffs & Slide")
     p_ret.add_argument("--csv", required=True)
     p_ret.add_argument("--transcript", default=None)
     p_ret.add_argument("--duration", type=float, default=None)
     p_ret.add_argument("--long", action="store_true", help="Use 30s long-form hook cutoff instead of 5s Shorts cutoff")
 
-    p_out = sub.add_parser("outliers", help="Rank collected niche videos by channel-median multiple")
+    p_out = sub.add_parser("rank-outliers", help="Rank collected niche videos by channel-median multiple")
     p_out.add_argument("--json", required=True)
     p_out.add_argument("--min", type=float, default=1.5)
 
-    p_cwm = sub.add_parser("clean-wm", help="Detect & remove corner AI sparkle watermarks in a directory via multi-shape NCC + reverse alpha")
+    p_cwm = sub.add_parser("clean-watermarks", help="Detect & remove corner AI sparkle watermarks in a directory via multi-shape NCC + reverse alpha")
     p_cwm.add_argument("--dir", required=True, help="Directory of PNG/JPG images")
     p_cwm.add_argument("--threshold", type=float, default=0.43)
     p_cwm.add_argument("--dry-run", action="store_true")
 
-    p_aud = sub.add_parser("audit", help="Run YPP 10-video diversity, Reused-content overlap & monetization compliance audit")
+    p_aud = sub.add_parser("audit-channel", help="Run YPP 10-video diversity, Reused-content overlap & monetization compliance audit")
     p_aud.add_argument("--config", required=True, help="Path to project.json")
     p_aud.add_argument("--projects-dir", default=None, help="Optional parent folder containing past *_project directories")
     p_aud.add_argument("--ref", action="append", dest="refs", help="Optional competitor/source transcript file or text to test Reused overlap")
 
-    p_voi = sub.add_parser("voice", help="Generate expressive phrase-timed Cartesia AI narration WAV + aligned phrases JSON")
+    p_voi = sub.add_parser("generate-voice", help="Generate expressive phrase-timed Cartesia AI narration WAV + aligned phrases JSON")
     p_voi.add_argument("--script", required=True, help="Script text file path or inline text")
     p_voi.add_argument("--out", required=True, help="Output WAV path")
     p_voi.add_argument("--out-phrases", default=None, help="Optional path to save sample-accurate aligned phrases JSON")
@@ -215,7 +215,7 @@ def main():
     p_voi.add_argument("--no-groq-sync", action="store_true", help="Disable Groq Whisper 3-digit ms word alignment")
     p_voi.add_argument("--api-key", default=None, help="Cartesia API key (or set CARTESIA_API_KEY env var)")
 
-    p_ws = sub.add_parser("word-sync", help="Generate 3-digit ms 1-word-per-cue WebVTT + aligned phrases.json via Groq Whisper STT")
+    p_ws = sub.add_parser("sync-words", help="Generate 3-digit ms 1-word-per-cue WebVTT + aligned phrases.json via Groq Whisper STT")
     p_ws.add_argument("--audio", required=True, help="Input WAV or MP3 audio path")
     p_ws.add_argument("--script", default=None, help="Optional script file path or inline text to preserve exact spelling")
     p_ws.add_argument("--phrases", default=None, help="Optional existing phrases.json/.srt/.vtt")
@@ -228,30 +228,30 @@ def main():
     p_vf.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
     p_vf.add_argument("--model-id", default="sonic-3.6")
 
-    p_ep = sub.add_parser("episode-state", help="Inspect or update checkpoint/resume state inside an episode directory")
+    p_ep = sub.add_parser("episode-progress", help="Inspect or update checkpoint/resume state inside an episode directory")
     p_ep.add_argument("--dir", required=True, help="Episode directory path")
     p_ep.add_argument("--mark-stage", default=None, help="Optional stage name to checkpoint as done")
 
-    p_gs = sub.add_parser("gen-scenes", help="Headless Gemini API scene generator fallback from continuity_plan.json")
+    p_gs = sub.add_parser("generate-scenes-gemini", help="Headless Gemini API scene generator fallback from continuity_plan.json")
     p_gs.add_argument("--plan", required=True)
     p_gs.add_argument("--scenes-dir", required=True)
     p_gs.add_argument("--model", default="gemini-nano-banana-2.1")
     p_gs.add_argument("--api-key", default=None)
 
-    p_ads = sub.add_parser("check-ads", help="Scan script + title/header for YouTube Yellow-Icon ad-suitability triggers & EDSA framing")
+    p_ads = sub.add_parser("check-ad-safety", help="Scan script + title/header for YouTube Yellow-Icon ad-suitability triggers & EDSA framing")
     p_ads.add_argument("--script", default=None, help="Script file path or inline script text")
     p_ads.add_argument("--title", default=None)
     p_ads.add_argument("--header", default=None)
     p_ads.add_argument("--config", default=None, help="Optional project.json path")
 
-    p_vc = sub.add_parser("check-continuity", help="Audit dHash similarity, 32-bin RGB palette drift, and optionally FFmpeg-harmonize scenes")
+    p_vc = sub.add_parser("check-scene-colors", help="Audit dHash similarity, 32-bin RGB palette drift, and optionally FFmpeg-harmonize scenes")
     p_vc.add_argument("--scenes-dir", default=None)
     p_vc.add_argument("--config", default=None)
     p_vc.add_argument("--harmonize", action="store_true", help="Apply FFmpeg eq brightness/contrast/saturation normalization to outlier scenes")
     p_vc.add_argument("--out-dir", default=None)
     p_vc.add_argument("--in-place", action="store_true")
 
-    p_ss = sub.add_parser("check-scroll", help="Simulate 0.5s scroll-stop saliency, WCAG header contrast, and Dark/Light UI readability")
+    p_ss = sub.add_parser("check-first-frame", help="Simulate 0.5s scroll-stop saliency, WCAG header contrast, and Dark/Light UI readability")
     p_ss.add_argument("--config", default=None)
     p_ss.add_argument("--image", default=None, help="Optional Scene 1 or Cover image path")
     p_ss.add_argument("--line1", default=None)
@@ -277,7 +277,7 @@ def main():
     p_mp.add_argument("--notes", default=None)
     p_mp.add_argument("--no-push", action="store_true", help="Update ledger locally without git push")
 
-    p_lg = sub.add_parser("ledger", help="List tracked published and rendered videos from cross-platform persistent ledger")
+    p_lg = sub.add_parser("list-published", help="List tracked published and rendered videos from cross-platform persistent ledger")
     p_lg.add_argument("--status", default="all", choices=["all", "published", "rendered", "archived"])
 
     p_cd = sub.add_parser("check-duplicate", help="Check if a Hinglish/Hindi/English topic overlaps a previously published video")
@@ -287,7 +287,7 @@ def main():
     p_sm = sub.add_parser("sync-memory", help="Sync merged persistent published ledger to GitHub ([skip ci], no version bump)")
     p_sm.add_argument("--no-push", action="store_true")
 
-    p_pe = sub.add_parser("prep-episode", help="One-shot duplicate guard + fact-check + Rohan TTS + plan + strict-2D Flow batch jobs")
+    p_pe = sub.add_parser("prepare-episode", help="One-shot duplicate guard + fact-check + Rohan TTS + plan + strict-2D Flow batch jobs")
     p_pe.add_argument("--dir", required=True)
     p_pe.add_argument("--topic", required=True)
     p_pe.add_argument("--script", required=True, help="Script text or file path")
@@ -300,7 +300,7 @@ def main():
     p_pe.add_argument("--phrases", default=None)
     p_pe.add_argument("--no-web", action="store_true")
 
-    p_fe = sub.add_parser("finish-episode", help="One-shot Flow sync + dual badge clean + 2D QA + scaffold + validate + 2K render")
+    p_fe = sub.add_parser("finish-episode", help="One-shot Flow sync + dual badge clean + 2D QA + project config + validate + 2K render")
     p_fe.add_argument("--dir", required=True)
     p_fe.add_argument("--line1", default=None)
     p_fe.add_argument("--line2", default=None)
@@ -314,18 +314,18 @@ def main():
 
     args = parser.parse_args()
 
-    if args.cmd == "playbook":
+    if args.cmd == "rules":
         print(json.dumps(get_playbook(), indent=2, ensure_ascii=False))
-    elif args.cmd == "analyze":
+    elif args.cmd == "analyze-audio":
         res = detect_speech_segments(args.audio, args.noise_db, args.min_silence)
         txt = json.dumps(res, indent=2, ensure_ascii=False)
         if args.out:
             Path(args.out).write_text(txt + "\n", encoding="utf-8")
         print(txt)
-    elif args.cmd == "tighten":
+    elif args.cmd == "trim-silences":
         res = tighten_pauses(args.audio, args.out, args.max_pause, args.noise_db, args.min_silence)
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "plan":
+    elif args.cmd == "plan-storyboard":
         ana = detect_speech_segments(args.audio)
         timed_phrases = None
         vtt_path = None
@@ -363,7 +363,7 @@ def main():
             out_p.parent.mkdir(parents=True, exist_ok=True)
             out_p.write_text(txt + "\n", encoding="utf-8")
         print(txt)
-    elif args.cmd == "scaffold":
+    elif args.cmd == "create-project":
         ana = detect_speech_segments(args.audio)
         timed_phrases = None
         if args.captions:
@@ -434,7 +434,7 @@ def main():
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(json.dumps({
-            "scaffold": str(out_p),
+            "project_config": str(out_p),
             "scenes": len(cfg["scenes"]),
             "duration": cfg["duration"],
             "layout_theme": cfg.get("layout_theme"),
@@ -442,9 +442,9 @@ def main():
             "bgm_mood": cfg.get("bgm_mood"),
             "narrative_mode": cfg.get("narrative_mode"),
         }, indent=2))
-    elif args.cmd == "validate":
+    elif args.cmd == "validate-project":
         print(json.dumps(validate_project(Path(args.config).resolve()), indent=2))
-    elif args.cmd == "render":
+    elif args.cmd == "render-video":
         res = build_video(
             Path(args.config).resolve(),
             args.output,
@@ -454,7 +454,7 @@ def main():
             fps_override=args.fps,
         )
         print(json.dumps(res, indent=2))
-    elif args.cmd == "flow-prep":
+    elif args.cmd == "build-flow-prompts":
         job = prepare_flow_job(load_plan_dict(Path(args.plan)), project_id=args.project_id)
         txt = json.dumps(job, indent=2, ensure_ascii=False)
         if args.out:
@@ -462,7 +462,7 @@ def main():
             out_p.parent.mkdir(parents=True, exist_ok=True)
             out_p.write_text(txt + "\n", encoding="utf-8")
         print(txt)
-    elif args.cmd == "flow-sync":
+    elif args.cmd == "import-flow-scenes":
         res = sync_flow_media(
             Path(args.scenes_dir),
             flow_dir=Path(args.flow_dir) if args.flow_dir else None,
@@ -475,7 +475,7 @@ def main():
             strict_conflicts=args.strict_conflicts,
         )
         print(json.dumps(res, indent=2))
-    elif args.cmd == "hooks":
+    elif args.cmd == "score-hooks":
         lines = list(args.hooks or [])
         if args.file:
             lines.extend(l.strip() for l in Path(args.file).read_text(encoding="utf-8").splitlines() if l.strip())
@@ -486,7 +486,7 @@ def main():
     elif args.cmd == "score-script":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(score_script(raw_script, wpm=args.wpm, closing_line=args.closing, mode=args.mode), indent=2, ensure_ascii=False))
-    elif args.cmd == "topics":
+    elif args.cmd == "find-topics":
         res = discover_topics(
             mode=args.mode,
             geo=args.geo,
@@ -512,7 +512,7 @@ def main():
             research_dossier_path=args.dossier,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "research":
+    elif args.cmd == "research-topic":
         res = deep_research_topic(
             topic=args.topic,
             min_sources=args.min_sources,
@@ -522,10 +522,10 @@ def main():
         )
         res.pop("_evidence_texts", None)
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "package":
+    elif args.cmd == "check-title-fit":
         print(json.dumps(lint_packaging(args.title, args.header, caption_ig=args.caption_ig, caption_fb=args.caption_fb), indent=2, ensure_ascii=False))
-    elif args.cmd == "seo-pack":
-        from .seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
+    elif args.cmd == "generate-seo-pack":
+        from .social_seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
 
         cfg = json.loads(Path(args.config).resolve().read_text(encoding="utf-8")) if args.config else {}
         if args.topic:
@@ -547,7 +547,7 @@ def main():
         loaded = json.loads(Path(args.json).resolve().read_text(encoding="utf-8"))
         rows = loaded.get("posts", loaded) if isinstance(loaded, dict) else loaded
         print(json.dumps(calculate_social_metrics(rows, persist_memory=not args.no_memory), indent=2, ensure_ascii=False))
-    elif args.cmd == "retention":
+    elif args.cmd == "analyze-retention":
         res = analyze_retention(
             Path(args.csv).resolve(),
             transcript_path=Path(args.transcript).resolve() if args.transcript else None,
@@ -555,12 +555,12 @@ def main():
             short_form=not args.long,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "outliers":
+    elif args.cmd == "rank-outliers":
         print(json.dumps(rank_outliers(Path(args.json).resolve(), min_multiple=args.min), indent=2, ensure_ascii=False))
-    elif args.cmd == "clean-wm":
+    elif args.cmd == "clean-watermarks":
         res = batch_clean_watermarks(Path(args.dir).resolve(), threshold=args.threshold, dry_run=args.dry_run)
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "audit":
+    elif args.cmd == "audit-channel":
         ref_texts = []
         for r in args.refs or []:
             rp = Path(r)
@@ -571,7 +571,7 @@ def main():
             reference_transcripts=ref_texts or None,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "voice":
+    elif args.cmd == "generate-voice":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         res = generate_cartesia_voiceover(
             raw_script,
@@ -587,7 +587,7 @@ def main():
             sync_groq_words=not args.no_groq_sync,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "word-sync":
+    elif args.cmd == "sync-words":
         audio_p = Path(args.audio).resolve()
         if args.phrases:
             base_phrases = load_caption_phrases(args.phrases)
@@ -611,17 +611,17 @@ def main():
     elif args.cmd == "voice-format":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(format_storytelling_script(raw_script, style=args.style, model_id=args.model_id), indent=2, ensure_ascii=False))
-    elif args.cmd == "episode-state":
+    elif args.cmd == "episode-progress":
         if args.mark_stage:
             res = save_episode_checkpoint(Path(args.dir), args.mark_stage)
         else:
             res = inspect_episode_state(Path(args.dir))
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "gen-scenes":
+    elif args.cmd == "generate-scenes-gemini":
         plan_obj = load_plan_dict(Path(args.plan))
         res = generate_scenes_gemini_api(plan_obj, Path(args.scenes_dir), api_key=args.api_key, model=args.model)
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "check-ads":
+    elif args.cmd == "check-ad-safety":
         raw_script = (Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script) if args.script else None
         res = check_ad_suitability(
             script_text=raw_script,
@@ -630,7 +630,7 @@ def main():
             config_path=Path(args.config).resolve() if args.config else None,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "check-continuity":
+    elif args.cmd == "check-scene-colors":
         res = check_visual_continuity(
             scenes_dir=Path(args.scenes_dir).resolve() if args.scenes_dir else None,
             config_path=Path(args.config).resolve() if args.config else None,
@@ -639,7 +639,7 @@ def main():
             in_place=args.in_place,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "check-scroll":
+    elif args.cmd == "check-first-frame":
         t_lines = [x for x in (args.line1, args.line2) if x] or None
         res = check_scroll_stop(
             config_path=Path(args.config).resolve() if args.config else None,
@@ -676,13 +676,13 @@ def main():
             sync_git=not args.no_push,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "ledger":
+    elif args.cmd == "list-published":
         print(json.dumps(list_published_videos(status=args.status), indent=2, ensure_ascii=False))
     elif args.cmd == "check-duplicate":
         print(json.dumps(check_topic_duplicate(args.topic, title=args.title), indent=2, ensure_ascii=False))
     elif args.cmd == "sync-memory":
         print(json.dumps(sync_ledger_to_github(push=not args.no_push), indent=2, ensure_ascii=False))
-    elif args.cmd == "prep-episode":
+    elif args.cmd == "prepare-episode":
         raw_sc = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         res = prep_episode(
             Path(args.dir),

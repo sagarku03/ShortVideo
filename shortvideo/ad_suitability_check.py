@@ -127,7 +127,7 @@ def _load_text_inputs(
     if config_path and Path(config_path).exists():
         cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
         if not hdr:
-            from .seo import _extract_title_lines_text
+            from .social_seo import _extract_title_lines_text
 
             hdr = _extract_title_lines_text(cfg)
         if not ttl:

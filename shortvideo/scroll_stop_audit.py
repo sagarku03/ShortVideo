@@ -79,7 +79,7 @@ def check_scroll_stop(
     layout_theme: str = "cinema_dark",
 ) -> dict:
     """Simulate 0.5s mobile scroll-stop power, Dark/Light UI feed contrast, and title readability."""
-    from shortvideo.renderer import LAYOUT_THEMES, SAFE_TEXT_MAX_W
+    from shortvideo.video_renderer import LAYOUT_THEMES, SAFE_TEXT_MAX_W
 
     target_img: Path | None = Path(image_path).resolve() if image_path else None
     lines = list(title_lines or [])
@@ -124,7 +124,7 @@ def check_scroll_stop(
     if cfg is not None:
         raw_tl = cfg.get("title_lines") or []
         if len(raw_tl) >= 2 and isinstance(raw_tl[1], list) and raw_tl[1] and isinstance(raw_tl[1][0], dict):
-            from shortvideo.renderer import parse_color
+            from shortvideo.video_renderer import parse_color
 
             c_str = str(raw_tl[1][0].get("color", "")).strip()
             if c_str:

@@ -20,12 +20,12 @@ from collections import OrderedDict, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, features as _pil_features
 
-from .audio import build_speech_gap_duck_filter, get_duration
-from .diversity import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
-from .publish import build_cover_frame, build_publish_pack, generate_srt_from_phrases
-from .qa import audit_visual_assets, trim_uniform_outer_border
-from .sfx import build_bgm_silence_vacuum_filter, build_voice_fx_filter, resolve_sfx_clips
-from .watermark import is_watermark_cleaned
+from .audio_analysis import build_speech_gap_duck_filter, get_duration
+from .channel_compliance_audit import BGM_MOODS, CAPTION_STYLES, LAYOUT_THEMES
+from .publish_bundle import build_cover_frame, build_publish_pack, generate_srt_from_phrases
+from .image_quality_check import audit_visual_assets, trim_uniform_outer_border
+from .sound_effects import build_bgm_silence_vacuum_filter, build_voice_fx_filter, resolve_sfx_clips
+from .watermark_remover import is_watermark_cleaned
 
 _FONT_TLS = threading.local()
 
@@ -396,7 +396,7 @@ def build_static_header(
                         color = YELLOW
                     else:
                         color = parse_color(token.get("color", "WHITE"))
-                        from .templates import _wcag_on_black
+                        from .storyboard_planner import _wcag_on_black
                         if _wcag_on_black(color) < 5.5:
                             color = YELLOW
                     bbox = draw.textbbox((0, 0), text, font=font)
@@ -752,7 +752,7 @@ def load_scene_images(
     target_h: int = SQUARE_SIZE,
 ):
     """Preload and resize unique scene images in parallel cleanly, skipping redundant already-cleaned badges."""
-    from .flow_bridge import clean_ai_corner_badge
+    from .google_flow_bridge import clean_ai_corner_badge
 
     unique_names: list[str] = []
     seen: set[str] = set()
@@ -1079,12 +1079,12 @@ def validate_project(config_path: Path) -> dict:
     if cross_phrase_bleed_cuts:
         warnings.append(
             f"{cross_phrase_bleed_cuts} scene cut(s) bleed across a spoken phrase boundary (>0.12s). "
-            "Re-align scenes with script-aware plan_continuity/scaffold so visuals switch cleanly on spoken boundaries."
+            "Re-align scenes with script-aware plan-storyboard/create-project so visuals switch cleanly on spoken boundaries."
         )
     if trigger_drift_warnings:
         warnings.append(
             f"{trigger_drift_warnings} trigger-locked scene cut(s) drift >0.15s from trigger_time. "
-            "Re-run plan_continuity with exact word timestamps so visual cuts snap cleanly onto trigger onsets."
+            "Re-run plan-storyboard with exact word timestamps so visual cuts snap cleanly onto trigger onsets."
         )
 
     cfg_dur = cfg.get("duration")
@@ -1995,7 +1995,7 @@ def build_video(
 
     ledger_info = {"recorded": False}
     try:
-        from .ledger import record_rendered_video
+        from .published_history import record_rendered_video
 
         ledger_info = record_rendered_video(config_path=config_path, output_path=resolved_output)
     except Exception as exc:

@@ -39,7 +39,7 @@ def fetch_youtube_comments(
     timeout: float = 8.0,
 ) -> list[dict]:
     """Fetch top-level comments via YouTube Data API v3, falling back cleanly to zero-key yt-dlp."""
-    from .youtube_oss import extract_youtube_video_id, fetch_youtube_comments_ytdlp
+    from .youtube_ytdlp import extract_youtube_video_id, fetch_youtube_comments_ytdlp
 
     vid = extract_youtube_video_id(video_id) or video_id.strip()
     key = api_key or os.environ.get("YOUTUBE_API_KEY")
@@ -60,7 +60,7 @@ def fetch_youtube_comments(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception:
-        from .youtube_oss import fetch_youtube_comments_ytdlp
+        from .youtube_ytdlp import fetch_youtube_comments_ytdlp
 
         return fetch_youtube_comments_ytdlp(video_id, max_comments=max_results, timeout=max(30.0, timeout))
 

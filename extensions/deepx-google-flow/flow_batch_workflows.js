@@ -1,7 +1,7 @@
 // Flow workflows adapted from the Chrome flow_mcp bridge. All page work uses the shared WebView APIs.
-import { analyzeAndBreakdownScript, setLocalAssetIndex } from './storyboard-analyzer.js';
-import { IMAGE_MODELS, VIDEO_MODELS } from './flow-client.js';
-import { remodifyPromptForSafety } from './deepx-agent.js';
+import { analyzeAndBreakdownScript, setLocalAssetIndex } from './flow_script_storyboard_parser.js';
+import { IMAGE_MODELS, VIDEO_MODELS } from './flow_browser_client.js';
+import { remodifyPromptForSafety } from './flow_agent_controller.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const handleOf=value=>String(value||'').replace(/^[@#]/,'').trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu,'_');
 const safeName=value=>String(value||'output').replace(/[\\/:*?"<>|]/g,'_').replace(/^\.+/,'').slice(0,120)||'output';
@@ -62,7 +62,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
   }
   async function registerCharacter(name,id,projectId,extra={}) {
     const handle=handleOf(name);if(!handle)throw new Error('character_name is required');
-    if(id)await execute('flow_rename_media',{media_id:id,title:handle});
+    if(id)await execute('flow_rename_project_media',{media_id:id,title:handle});
     client.libraryCache.delete(projectId);
     return remember({handle,name:handle,media_id:id,project_id:projectId,mentionSyntax:'@'+handle,...extra});
   }
@@ -137,7 +137,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
       const runScene=async(index)=>{
         parent.abort.signal.throwIfAborted();const item=typeof prompts[index]==='string'?{prompt:prompts[index]}:prompts[index];
         let parameters={...args,...item};if(item.references?.length===0&&!args.no_references)parameters.references=args.hero_references||args.references||[];parent.scenes[index].status='running';
-        if(args.is_concat&&previous){const frame=await execute('flow_extract_frame',{media_id:previous,upload:true,project_id:args.project_id});const userRefs=parameters.no_references?[]:(parameters.references?.length?parameters.references:(parameters.hero_references||[]));const canStackRefs=userRefs.length>0&&!String(videoModel(parameters.model)).includes('Quality');if(canStackRefs){const mergedRefs=[frame.media_id,...userRefs.filter(r=>r&&r!==frame.media_id)];parameters={...parameters,references:mergedRefs,hero_references:userRefs,start_frame:undefined};}else{parameters={...parameters,references:[],hero_references:[],start_frame:frame.media_id};}}
+        if(args.is_concat&&previous){const frame=await execute('flow_extract_video_frame',{media_id:previous,upload:true,project_id:args.project_id});const userRefs=parameters.no_references?[]:(parameters.references?.length?parameters.references:(parameters.hero_references||[]));const canStackRefs=userRefs.length>0&&!String(videoModel(parameters.model)).includes('Quality');if(canStackRefs){const mergedRefs=[frame.media_id,...userRefs.filter(r=>r&&r!==frame.media_id)];parameters={...parameters,references:mergedRefs,hero_references:userRefs,start_frame:undefined};}else{parameters={...parameters,references:[],hero_references:[],start_frame:frame.media_id};}}
         let child,error;
         const safetyRe=/safety|policy|violat|prohibited|sensitive|inappropriate|guideline|harmful|nsfw|content moderation|prompt.*(?:flag|reject)/i;
         const explicitRetries=args.max_retries==null?0:Math.min(3,Math.max(0,args.max_retries));
@@ -159,17 +159,16 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
     });
   }
   async function call(tool,args={}) {
-    const canonical={deepx_status:'flow_status',deepx_get_options:'flow_get_options',deepx_generate_video:'generate_video',deepx_generate_image:'generate_image',deepx_batch_generate:'flow_batch_generate',deepx_rapid_batch_dispatch:'flow_batch_generate',deepx_analyze_and_breakdown_script:'flow_analyze_script',deepx_rapid_storyboard_autopilot:'flow_storyboard',deepx_auto_character_pipeline:'flow_character_pipeline',deepx_check_status:'flow_video_status',deepx_upload_asset:'flow_upload_media',deepx_list_characters:'flow_list_characters',deepx_download_media:'flow_download_media',deepx_cancel_job:'flow_cancel',deepx_rename_project:'flow_rename_project',deepx_open_new_project:'flow_create_project',deepx_rename_character:'flow_rename_character',deepx_upload_character:'flow_upload_character',deepx_generate_character:'flow_generate_character',deepx_attach_library_reference:'flow_attach_references',deepx_attach_references_batch:'flow_attach_references',deepx_auto_chain_scene:'flow_chain_scene',deepx_eval_script:'flow_eval_script'}[tool]||tool;
-    if(canonical==='generate_video'||canonical==='generate_image')return execute(canonical==='generate_video'?'flow_generate_video':'flow_generate_image',{...generation(args,canonical==='generate_video'),wait_seconds:args.wait_seconds??(args.wait_for_completion?45:0)});
-    if(tool==='deepx_check_status')return execute('flow_video_status',{media_ids:[args.media_id],download:args.download!==false});
-    if(tool==='deepx_upload_asset'){const uploaded=await execute('flow_upload_media',{file_paths:[args.file_path],project_id:args.project_id});const title=args.asset_name||args.file_name;if(title){await execute('flow_rename_media',{media_id:uploaded[0].media_id,title});client.libraryCache.clear();uploaded[0].title=title;uploaded[0].asset_name=title;}if(args.auto_attach){await call('flow_attach_references',{project_id:args.project_id,references:[uploaded[0].media_id]});uploaded[0].attached=true;}return uploaded;}
-    if(tool==='deepx_cancel_job')return execute('flow_cancel',{job_id:args.batch_id||args.job_id});
-    if(tool==='deepx_rename_project'){const tab=await client.tab();return execute('flow_rename_project',{project_id:args.project_id||(await client.js(tab,'s.ui()')).projectId,title:args.new_name});}
-    if(canonical!==tool&&['flow_status','flow_create_project'].includes(canonical))return execute(canonical,args);
-    if(canonical==='flow_get_options')return {image_models:IMAGE_MODELS,video_models:VIDEO_MODELS,image_aspects:['1:1','16:9','9:16','4:3','3:4'],video_aspects:['16:9','9:16'],omni:{durations:[3,4,5,6,7,8,9,10,11,12,13,14,15],resolutions:['360p','720p','1080p'],can_extend:true,default_model:'Omni Flash 1.2'},omni_1_1:{durations:[4,5,6,8,10],resolutions:['360p','720p'],retiring_on:'2026-12-05'},veo:{durations:[4,6,8],duration:8,resolution:'720p',resolutions:['720p','1080p'],can_extend:false,extend_retired:'2026-11-05'},count:[1,2,3,4],references:'Media IDs, local paths or registered @handles; ingredients and start/end frames are separate modes',batch_limit:500,caching:'Settings fingerprint and 30-second tab readiness cache; warm text-only requests fill and send directly',character_modes:['native_studio','named_reference_asset'],dry_run:'Build and validate generation requests without sending to Google'};
-    if(canonical==='flow_analyze_script')return analyze(args);
-    if(canonical==='flow_batch_generate'){const rapid=tool==='deepx_rapid_batch_dispatch';const image=args.mode==='textToImage'||/banana|imagen/i.test(args.model||'');return batch({...args,...(rapid?{auto_breakdown:args.auto_breakdown!==false,mode:image?'textToImage':'textToVideo',rapid_dispatch:true}:{})});}
-    if(canonical==='flow_storyboard')return workflow('storyboard',args,async parent=>{
+    if(tool==='flow_check_video_render_status'){const ids=[...(args.media_ids||[]),...(args.media_id?[args.media_id]:[])];if(!ids.length)throw new Error('media_ids or media_id required');return execute('flow_check_video_render_status',{media_ids:ids,download:args.download!==false});}
+    if(tool==='flow_upload_local_media'){
+      if(args.file_paths?.length)return execute('flow_upload_local_media',args);
+      const uploaded=await execute('flow_upload_local_media',{file_paths:[args.file_path],project_id:args.project_id});const title=args.asset_name||args.file_name;if(title){await execute('flow_rename_project_media',{media_id:uploaded[0].media_id,title});client.libraryCache.clear();uploaded[0].title=title;uploaded[0].asset_name=title;}if(args.auto_attach){await call('flow_attach_prompt_references',{project_id:args.project_id,references:[uploaded[0].media_id]});uploaded[0].attached=true;}return uploaded;
+    }
+    if(tool==='flow_rename_project'){const tab=await client.tab();const pid=args.project_id||(await client.js(tab,'s.ui()')).projectId;const title=args.title||args.new_name;if(!title)throw new Error('title or new_name required');return execute('flow_rename_project',{project_id:pid,title});}
+    if(tool==='flow_get_model_and_prompt_guide')return {image_models:IMAGE_MODELS,video_models:VIDEO_MODELS,image_aspects:['1:1','16:9','9:16','4:3','3:4'],video_aspects:['16:9','9:16'],omni:{durations:[3,4,5,6,7,8,9,10,11,12,13,14,15],resolutions:['360p','720p','1080p'],can_extend:true,default_model:'Omni Flash 1.2'},omni_1_1:{durations:[4,5,6,8,10],resolutions:['360p','720p'],retiring_on:'2026-12-05'},veo:{durations:[4,6,8],duration:8,resolution:'720p',resolutions:['720p','1080p'],can_extend:false,extend_retired:'2026-11-05'},count:[1,2,3,4],references:'Media IDs, local paths or registered @handles; ingredients and start/end frames are separate modes',batch_limit:500,caching:'Settings fingerprint and 30-second tab readiness cache; warm text-only requests fill and send directly',character_modes:['native_studio','named_reference_asset'],dry_run:'Build and validate generation requests without sending to Google'};
+    if(tool==='flow_break_script_into_storyboard')return analyze(args);
+    if(tool==='flow_batch_generate_standard'){const rapid=Boolean(args.rapid_dispatch);const image=args.mode==='textToImage'||/banana|imagen/i.test(args.model||'');return batch({...args,...(rapid?{auto_breakdown:args.auto_breakdown!==false,mode:image?'textToImage':'textToVideo',rapid_dispatch:true}:{})});}
+    if(tool==='flow_run_storyboard_pipeline')return workflow('storyboard',args,async parent=>{
       const analysis=args.auto_breakdown===false?null:await analyze(args);parent.analysis=analysis;
       const scenes=args.prompts||args.items||(analysis?analysis.storyboard.map(s=>({prompt:s.prompt,references:s.references||[]})):String(args.script_text||args.raw_input||'').split(/\n\s*\n/).filter(Boolean));
       if(!scenes.length)throw new Error('Storyboard has no scenes');
@@ -179,20 +178,20 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
       if(!args.no_references)for(const name of hero){parent.abort.signal.throwIfAborted();if(Object.values(available).some(c=>c.handle===handleOf(name)&&c.media_id))continue;
         const entity=entities.find(e=>e.handle===handleOf(name));if(!entity)continue;
         parent.stage='preparing character '+entity.handle;
-        if(entity.localAssetPath){const entry=await call('flow_upload_character',{file_path:entity.localAssetPath,character_name:entity.handle,project_id:args.project_id});parent.characters.push(entry);}
+        if(entity.localAssetPath){const entry=await call('flow_upload_character_reference',{file_path:entity.localAssetPath,character_name:entity.handle,project_id:args.project_id});parent.characters.push(entry);}
         else{const child=await childGeneration({...args,prompt:entity.referencePrompt,model:args.image_model||'Nano Banana 2.1',references:[],count:1},false,parent,budget);parent.files.push(...child.files);if(!args.dry_run)parent.characters.push(await registerCharacter(entity.handle,child.media_ids[0],child.project_id,{type:entity.type||'reference_asset'}));}
       }
       if(args.dry_run&&parent.child_job_ids.length){parent.next_stage={scenes:scenes.length,hero_references:hero,requires_generated_reference_ids:true};return;}
       const result=await batch({...args,prompts:scenes,hero_references:hero,references:hero,is_concat:args.is_concat??true,auto_breakdown:false,_budget:budget,wait_seconds:0});const child=jobs.get(result.job_id);await settle(child,parent);parent.files.push(...child.files);parent.media_ids.push(...child.media_ids);parent.scenes=child.scenes;
     });
-    if(canonical==='flow_chain_scene'){
+    if(tool==='flow_chain_next_video_scene'){
       let previous=args.previous_media_id||args.media_id;
-      if(!previous){const recent=await execute('flow_get_last_media',{type:'video',count:1});previous=recent[0]?.media_id||recent[0]?.mediaId;}
+      if(!previous){const recent=await execute('flow_get_latest_project_media',{type:'video',count:1});previous=recent[0]?.media_id||recent[0]?.mediaId;}
       if(!previous)throw new Error('No previous video found; provide previous_media_id');
       return batch({...args,prompts:[args.prompt||args.next_prompt],previous_media_id:previous,is_concat:true});
     }
-    if(canonical==='flow_list_characters')return characters(args);
-    if(canonical==='flow_generate_character'){
+    if(tool==='flow_list_saved_characters')return characters(args);
+    if(tool==='flow_generate_character_reference'){
       if(!args.character_name||!args.prompt)throw new Error('character_name and prompt are required');
       return workflow('generate_character',args,async parent=>{
         if(args.native_studio!==false){await studio(args,parent);return;}
@@ -201,14 +200,14 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
         else parent.request_sent=child.request_sent;
       });
     }
-    if(canonical==='flow_upload_character'){
+    if(tool==='flow_upload_character_reference'){
       if(!args.file_path||!args.character_name)throw new Error('file_path and character_name are required');
-      const uploaded=await execute('flow_upload_media',{file_paths:[args.file_path],project_id:args.project_id});const tab=await client.tab();const entry=await registerCharacter(args.character_name,uploaded[0].media_id,(await client.js(tab,'s.ui()')).projectId,{type:'reference_asset'});if(args.auto_attach){await call('flow_attach_references',{project_id:args.project_id,references:[uploaded[0].media_id]});entry.attached=true;}return entry;
+      const uploaded=await execute('flow_upload_local_media',{file_paths:[args.file_path],project_id:args.project_id});const tab=await client.tab();const entry=await registerCharacter(args.character_name,uploaded[0].media_id,(await client.js(tab,'s.ui()')).projectId,{type:'reference_asset'});if(args.auto_attach){await call('flow_attach_prompt_references',{project_id:args.project_id,references:[uploaded[0].media_id]});entry.attached=true;}return entry;
     }
-    if(canonical==='flow_rename_character'){
+    if(tool==='flow_rename_character_reference'){
       const old=handleOf(args.old_name),name=handleOf(args.new_name);if(!old||!name)throw new Error('old_name and new_name are required');
       const data=await registry(),tab=await client.tab(),project=args.project_id||(await client.js(tab,'s.ui()')).projectId;const entry=data[project+':'+old];
-      if(entry&&entry.type!=='native_character'){if(entry.media_id)await execute('flow_rename_media',{media_id:entry.media_id,title:name});delete data[project+':'+old];return remember({...entry,handle:name,name,mentionSyntax:'@'+name});}
+      if(entry&&entry.type!=='native_character'){if(entry.media_id)await execute('flow_rename_project_media',{media_id:entry.media_id,title:name});delete data[project+':'+old];return remember({...entry,handle:name,name,mentionSyntax:'@'+name});}
       return client.exclusive(async()=>{await client.begin(tab);try{
         await client.evaluate(tab,oldName=>{
           const tile=[...document.querySelectorAll('flow-character-tile,[data-character-name],.character-tile')].find(t=>(t.getAttribute('data-character-name')||t.innerText.split('\n')[0]).trim().toLowerCase()===oldName.toLowerCase());
@@ -222,23 +221,22 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
         },[args.old_name,name]),5000,50).catch(()=>{throw new Error('Character rename dialog did not become ready');});
         if(entry){delete data[project+':'+old];await remember({...entry,handle:name,name,mentionSyntax:'@'+name});}return result;}finally{await client.end(tab);}});
     }
-    if(canonical==='flow_character_pipeline'){
+    if(tool==='flow_run_character_asset_pipeline'){
       return workflow('character_pipeline',args,async parent=>{
         const analysis=args.characters?.length?null:await analyze(args);const entities=args.characters?.length?args.characters:(analysis.entities||[]).map(e=>({name:e.handle,prompt:e.referencePrompt,local_path:e.localAssetPath}));if(!entities.length)throw new Error('No entities found; provide characters explicitly');
         parent.characters=[];const budget=args.max_credits==null?null:{limit:args.max_credits,used:0};
         for(let i=0;i<entities.length;i++){parent.abort.signal.throwIfAborted();const entity=entities[i];parent.stage=`character ${i+1}/${entities.length}`;
-          let character;if(entity.local_path)character=await call('flow_upload_character',{file_path:entity.local_path,character_name:entity.name,project_id:args.project_id});
+          let character;if(entity.local_path)character=await call('flow_upload_character_reference',{file_path:entity.local_path,character_name:entity.name,project_id:args.project_id});
           else{const child=await childGeneration({...args,prompt:entity.prompt,model:args.image_model||'Nano Banana 2.1',count:1,references:[]},false,parent,budget);parent.files.push(...child.files);parent.media_ids.push(...(child.media_ids||[]));if(!args.dry_run)character=await registerCharacter(entity.name,child.media_ids[0],child.project_id,{prompt:entity.prompt,type:entity.type||'reference_asset'});}
           if(character)parent.characters.push(character);
         }
         if(args.video_scenes?.length){if(args.dry_run){parent.next_stage={video_scenes:args.video_scenes.length,requires_generated_reference_ids:true};return;}const scenes=args.video_scenes.map(s=>({prompt:s.action_prompt,references:['@'+handleOf(s.character_name)]}));const result=await batch({...args,model:args.video_model||'Omni Flash 1.2',items:scenes,prompts:scenes,is_concat:args.is_concat!==false,_budget:budget,wait_seconds:0});const child=jobs.get(result.job_id);await settle(child,parent);parent.files.push(...child.files);parent.media_ids.push(...child.media_ids);parent.scenes=child.scenes;}
       });
     }
-    if(canonical==='flow_attach_references')return client.exclusive(async()=>{
+    if(tool==='flow_attach_prompt_references')return client.exclusive(async()=>{
       const tab=await client.tab();await client.begin(tab);try{const project=await client.project(tab,args.project_id);if(args.clear_stale)await client.clear(tab);const values=args.references||args.asset_names||[args.asset_name].filter(Boolean);if(!values.length)throw new Error('references or asset_name is required');const library=await client.contents(tab,project,true);for(const value of values){let id=await client.referenceResolver(value);const inLibrary=library.find(m=>m.mediaId===id);if(!inLibrary&&id===value&&!/^[a-zA-Z0-9_-]{20,}$/.test(value)&&!value.includes('/')){const matches=library.filter(m=>handleOf(m.title)===handleOf(value));if(matches.length!==1)throw new Error('Reference name is missing or ambiguous; use its media ID: '+value);id=matches[0].mediaId;}else if(!inLibrary)id=await client.resolveReference(tab,id);const media=library.find(m=>m.mediaId===id)||await client.media(tab,id);await client.attach(tab,id,media.title||id,args.slot||null);}return {project_id:project,media_ids:await client.js(tab,'s.chipIds()')};}finally{await client.end(tab);}});
-    if(canonical==='flow_download_media'){
+    if(tool==='flow_download_media_files'){
       if(Array.isArray(args.media_ids)&&args.media_ids.length){
-        // v1.2.4 bulk download: all media in parallel (8 at a time), saved with ordered zero-padded names 001_, 002_ ... in the given order.
         const tab=await client.tab();const ids=args.media_ids.map(String);const folder=String(args.folder||args.download_folder||'flow-media').replace(/^~\//,'').replace(/^\/+|\/+$/g,'');
         if(folder.split('/').includes('..'))throw new Error('Download folder cannot contain ..');
         const pad=Math.max(2,String(ids.length+(args.start_index||0)).length,ids.length>=100?3:2);const prefix=safeName(args.prefix||'');
@@ -247,7 +245,7 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
       }
       if(!args.media_id&&!args.url)throw new Error('media_id, media_ids or url is required');const tab=await client.tab();const file=args.media_id?await client.file(tab,args.media_id):{...(await chrome.antigem.download({url:args.url,path:`~/${args.folder||'flow-media'}/${safeName(args.filename||'download.mp4')}`,reuse:true})),type:args.url.includes('.mp4')?'video':'image'};return (await downloadFiles([file],{filename:args.filename,download_folder:args.folder||args.download_folder},0))[0];
     }
-    if(canonical==='flow_eval_script'){
+    if(tool==='flow_run_page_javascript'){
       const script=args.script||args.expression||args.code;if(typeof script!=='string'||!script.trim())throw new Error('script is required');const tab=await client.tab();return client.exclusive(()=>client.evaluate(tab,source=>(0,eval)(source),[script]));
     }
     return {__unhandled:true};

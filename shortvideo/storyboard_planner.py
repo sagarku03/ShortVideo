@@ -320,29 +320,29 @@ PLAYBOOK = {
     "monetization_safety_rules": [
         "Use 18-38 director-planned 360-degree 3:4 keyframes (1.2s-2.5s readable pacing) WITH subtle panel-only micro-motion (subtle_drift) so visuals never trigger YouTube's dead-still slideshow / Inauthentic Content rejection.",
         "Pass the 10-Video Diversity Test: rotate layout_theme, caption_style, bgm_mood, narrative_mode, and title structure automatically across consecutive videos.",
-        "Never paraphrase competitor transcripts (Reused Content risk); write from fresh independent facts/angles and check with shortvideo_audit_channel.",
+        "Never paraphrase competitor transcripts (Reused Content risk); write from fresh independent facts/angles and check with shortvideo_audit_channel_compliance.",
         "Use expressive varied neural or human voiceover + Voice EQ/SFX/BGM ducking; maintain paid Cartesia Pro ($5/mo+) commercial license when monetizing.",
         "Stylized 2D cartoon comics typically do not require YouTube's realistic AI disclosure box, but always disclose realistic synthetic people/events.",
     ],
     "packaging_and_seo_rules": [
-        "Start every video with shortvideo_discover_topics (mode='auto') to pick the #1 Trending-Hybrid, Evergreen, or Outlier topic and avoid repeating past projects.",
-        "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_hooks before recording.",
-        "Lint Video Title + Top Header together via shortvideo_lint_packaging so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
-        "Audit full script before TTS via shortvideo_score_script (28-55s tight high-retention sweet spot / flex 25-66s, simple 7-year-old Hindi, <=14w/sentence, re-hooks & infinite loop).",
+        "Start every video with shortvideo_find_whatif_topics (mode='auto') to pick the #1 Trending-Hybrid, Evergreen, or Outlier topic and avoid repeating past projects.",
+        "Test 5 opening hook options against the 21 bilingual EN/Hinglish Hook Formulas via shortvideo_score_opening_hooks before recording.",
+        "Lint Video Title + Top Header together via shortvideo_check_title_and_hook_fit so the title fits mobile feeds (<=40 chars) and does NOT copy-paste the Top Header words verbatim.",
+        "Audit full script before TTS via shortvideo_score_narration_script (28-55s tight high-retention sweet spot / flex 25-66s, simple 7-year-old Hindi, <=14w/sentence, re-hooks & infinite loop).",
         "Put the primary search keyword phrase cleanly inside the first 2 lines of the YouTube/Reel description; keep tags focused and <=15 disambiguation terms.",
-        "Post-publish: when user confirms uploading across Instagram, YouTube, and Facebook, IMMEDIATELY call shortvideo_mark_published to commit registry/published_videos.json with [skip ci] (never bumping version) so future sessions & fresh installs never repeat published topics; also analyze retention.csv via shortvideo_analyze_retention.",
+        "Post-publish: when user confirms uploading across Instagram, YouTube, and Facebook, IMMEDIATELY call shortvideo_mark_video_published to commit registry/published_videos.json with [skip ci] (never bumping version) so future sessions & fresh installs never repeat published topics; also analyze retention.csv via shortvideo_analyze_retention_csv.",
     ],
     "autonomous_autopilot_pipeline": [
-        "HARDCORE WEB RESEARCH RULE: NEVER write any script from AI model memory alone. Before scripting, run BOTH the agent's native web search tool (search_web/WebSearch) AND shortvideo_research_topic (min_sources>=50), anchoring to TODAY's date, reading full web pages, prioritizing recent 7d/30d sources for changeable facts, and verifying consensus across >=2 independent authoritative domains.",
-        "Case A (User gives exact topic): Pass topic=... into shortvideo_discover_topics to run 50+ source TODAY-dated research & duplicate warning; never silently swap user's topic.",
-        "Case B (User gives NO topic): Run shortvideo_discover_topics(mode='auto') — picks #1 fresh Trending-Hybrid/Evergreen/Outlier topic skipping history + runs 50+ source deep research on the winner.",
-        "Case C (User asks for 10-20 suggestions): Run shortvideo_discover_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, zero published duplicates).",
-        "Stage 1 — Iterative 50+ Source Fact-Check + Script Loop: Write crisp 28-55s (flexible 25-66s, <=14w/sentence, simple everyday Hindi) ABT script with 0-2s pattern-interrupt hook & infinite conceptual loop using ONLY verified consensus facts, then loop shortvideo_fact_check_script (min_sources=50 multi-domain consensus + freshness + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
-        "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voice (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
-        "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_continuity.",
-        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_prepare_flow_job(image_model='Nano Banana 2.1') -> Google Flow ('Nano Banana 2.1', aspect_ratio='3:4' ONLY) -> shortvideo_sync_flow_media(clean_corner_badge=True).",
-        "Stage 5 — Auto-Preset Scaffold, Audit & Render: shortvideo_scaffold_project(auto) -> shortvideo_validate_project -> shortvideo_audit_channel -> shortvideo_render_video (auto-locks topic locally as 'rendered').",
-        "Stage 6 — Post-Upload Publish Memory Sync: As soon as user confirms uploading the video (across Instagram, YouTube & Facebook), call shortvideo_mark_published to lock status='published' into registry/published_videos.json + /sdcard mirror and git push with [skip ci] (zero VERSION bump).",
+        "HARDCORE WEB RESEARCH RULE: NEVER write any script from AI model memory alone. Before scripting, run BOTH the agent's native web search tool (search_web/WebSearch) AND shortvideo_research_topic_web (min_sources>=50), anchoring to TODAY's date, reading full web pages, prioritizing recent 7d/30d sources for changeable facts, and verifying consensus across >=2 independent authoritative domains.",
+        "Case A (User gives exact topic): Pass topic=... into shortvideo_find_whatif_topics to run 50+ source TODAY-dated research & duplicate warning; never silently swap user's topic.",
+        "Case B (User gives NO topic): Run shortvideo_find_whatif_topics(mode='auto') — picks #1 fresh Trending-Hybrid/Evergreen/Outlier topic skipping history + runs 50+ source deep research on the winner.",
+        "Case C (User asks for 10-20 suggestions): Run shortvideo_find_whatif_topics(count=15 or 20) returning MMR-diversified calibrated scores (S/A/B tiers, zero published duplicates).",
+        "Stage 1 — Iterative 50+ Source Fact-Check + Script Loop: Write crisp 28-55s (flexible 25-66s, <=14w/sentence, simple everyday Hindi) ABT script with 0-2s pattern-interrupt hook & infinite conceptual loop using ONLY verified consensus facts, then loop shortvideo_fact_check_narration_script (min_sources=50 multi-domain consensus + freshness + retention gate) Check->Fix->Re-Check until loop_status == 'APPROVED_FINAL'.",
+        "Stage 2 — Rohan Hindi Sonic-3.6 Voiceover: Run shortvideo_generate_voiceover_audio (voice_id=DEFAULT_ROHAN_VOICE_ID, model_id='sonic-3.6', continuous natural punctuation, NO English emotion tags on Hindi) for crisp aligned phrases JSON.",
+        "Stage 3 — Director Beat Sheet: Plan 1.2s-2.5s unique 360-degree keyframes via shortvideo_plan_scene_storyboard.",
+        "Stage 4 — Visual Generation & Clean Sync: Run shortvideo_build_flow_image_prompts(image_model='Nano Banana 2.1') -> Google Flow ('Nano Banana 2.1', aspect_ratio='3:4' ONLY) -> shortvideo_import_flow_scene_images(clean_corner_badge=True).",
+        "Stage 5 — Auto-Preset Project Config, Audit & Render: shortvideo_create_project_config(auto) -> shortvideo_validate_project_config -> shortvideo_audit_channel_compliance -> shortvideo_render_mp4_video (auto-locks topic locally as 'rendered').",
+        "Stage 6 — Post-Upload Publish Memory Sync: As soon as user confirms uploading the video (across Instagram, YouTube & Facebook), call shortvideo_mark_video_published to lock status='published' into registry/published_videos.json + /sdcard mirror and git push with [skip ci] (zero VERSION bump).",
     ],
     "cartesia_sonic3_voice_rules": [
         "Always use Hindi Rohan ('4877b818-c7fe-4c89-b1cf-eadf8e23da72') with model_id='sonic-3.6' in continuous full-script mode so vocal prosody and Hindi diction stay sharp across all ~40-70s sentences.",
@@ -371,7 +371,7 @@ def _snap_30fps(t: float) -> float:
 
 def _estimate_words_for_phrase(text: str, start: float, end: float) -> list[dict]:
     """Build proportional fallback word timings when native Cartesia/Whisper/RMS words are absent."""
-    from .audio import _word_spoken_weight
+    from .audio_analysis import _word_spoken_weight
 
     tokens = [w for w in text.split() if w.strip()]
     if not tokens:
@@ -440,7 +440,7 @@ def _split_span_on_triggers(
     explicit_triggers: list[str] | None = None,
 ) -> list[dict]:
     """Partition [span_start, span_end] on trigger-word onsets using research-backed medium comprehension pacing."""
-    from .triggers import extract_visual_triggers
+    from .visual_triggers import extract_visual_triggers
 
     p_start = float(ph["start"])
     p_end = max(p_start + 0.05, float(ph["end"]))
@@ -681,7 +681,7 @@ def build_continuity_plan(
     word_timestamp_source: str | None = None,
 ) -> dict:
     """Create a phrase- and trigger-locked film-director shot list with 5 modes, 3-bucket refs, and 360° angles."""
-    from .diversity import NARRATIVE_MODES, choose_varied_presets
+    from .channel_compliance_audit import NARRATIVE_MODES, choose_varied_presets
 
     resolved_duration, slots, aligned_phrases = _subdivide_speech_spans(
         speech_segments,
@@ -911,9 +911,9 @@ def build_project_scaffold(
     canonical_key: str | None = None,
 ) -> dict:
     """Create a phrase-locked, anti-template project.json with auto-varied layouts, BGM moods, Voice EQ, and SFX."""
-    from .diversity import NARRATIVE_MODES, choose_varied_presets
-    from .flow_bridge import discover_timestamped_scenes
-    from .renderer import _smart_title_case
+    from .channel_compliance_audit import NARRATIVE_MODES, choose_varied_presets
+    from .google_flow_bridge import discover_timestamped_scenes
+    from .video_renderer import _smart_title_case
 
     resolved_duration, slots, out_phrases = _subdivide_speech_spans(
         speech_segments,

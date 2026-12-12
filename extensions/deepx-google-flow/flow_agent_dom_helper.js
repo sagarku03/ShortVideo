@@ -1,6 +1,6 @@
 // DeepX Agent Mode page helper (MAIN world). Ported from the DeepX Chrome extension
 // (service-worker.js agent functions + content-script-isolated.js autopilot watcher).
-// Injected lazily by deepx-agent.js through chrome.scripting.executeScript({files}).
+// Injected lazily by flow_agent_controller.js through chrome.scripting.executeScript({files}).
 //
 // Flow UI map (Google help "Use the Google Flow Agent", support.google.com/flow/answer/17093911, Nov 2026):
 //   Agent on/off ........ prompt box -> "Agent" (select again to turn off; prompt box changes when on)

@@ -234,7 +234,7 @@ def main():
 
     try:
         hyd_res = subprocess.run(
-            [str(py), "-c", "import json; from shortvideo.ledger import hydrate_ledger_on_install; print(json.dumps(hydrate_ledger_on_install()))"],
+            [str(py), "-c", "import json; from shortvideo.published_history import hydrate_ledger_on_install; print(json.dumps(hydrate_ledger_on_install()))"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

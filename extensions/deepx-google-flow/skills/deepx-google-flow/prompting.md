@@ -6,4 +6,4 @@
 - Collections (numbers, letters, posters): one shared style sentence (`style_lock`), same background, palette, typography and light, so there is no drift between parts.
 - Shorts/Reels: `aspect_ratio:"9:16"`. YouTube: `16:9`. Thumbnails: `16:9` image, bold subject, big readable text.
 - Hindi/multilingual scripts are fine. The analyzer detects Devanagari scene markers (`दृश्य 1`, `सीन 1`).
-- Call `deepx_get_options` for the full model and limits matrix.
+- Call `flow_get_model_and_prompt_guide` for the full model and limits matrix.

@@ -362,7 +362,7 @@ def generate_title_variants(
     script_text: str = "",
 ) -> list[dict]:
     """Generate 5 distinct High-CTR Hinglish title variants across 5 psychological angles, scored by lint_packaging."""
-    from .growth import lint_packaging
+    from .hook_retention_scoring import lint_packaging
 
     subj = _extract_topic_subject(topic, base_title)
     num_match = re.search(r"\b(\d+(?:[.,]\d+)?\s?(?:sec|second|din|day|days|saal|year|years|%|x|km|ghante|hafte)?)\b", f"{topic} {base_title} {script_text}", re.I)

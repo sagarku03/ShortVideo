@@ -1,4 +1,4 @@
-import { RPC, HELPER_VERSION } from './constants.js';
+import { RPC, HELPER_VERSION } from './flow_rpc_constants.js';
 export const IMAGE_MODELS = ['Nano Banana 2.1', 'Nano Banana 2 Lite', 'Nano Banana Pro', 'Nano Banana 3'];
 export const IMAGE_QUOTA_CHAIN = ['Nano Banana 2.1', 'Nano Banana 2 Lite'];
 export const VIDEO_MODELS = ['Omni Flash 1.2', 'Omni 1.1 Flash', 'Veo 3.1 - Lite', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality'];
@@ -27,7 +27,7 @@ export class FlowClient {
     const fn = new Function(`const s=window.__agFlow;if(!s||s.v!==${HELPER_VERSION})return {__missing:true};return (${expression})`);
     const result = await this.evaluate(tabId, fn);
     if (!result?.__missing) return result;
-    await this.chrome.scripting.executeScript({ target:{ tabId }, world:'MAIN', files:['page-helpers.js'] });
+    await this.chrome.scripting.executeScript({ target:{ tabId }, world:'MAIN', files:['flow_composer_dom_helper.js'] });
     return this.evaluate(tabId, fn);
   }
   async tab() {

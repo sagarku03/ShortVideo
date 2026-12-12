@@ -723,7 +723,7 @@ def mark_video_published(
     # Also update channel_memory.json summary counter safely
     if ledger_path is None:
         try:
-            from .memory import load_channel_memory, _save_channel_memory
+            from .analytics_memory import load_channel_memory, _save_channel_memory
 
             mem = load_channel_memory()
             mem["published_videos_count"] = sum(1 for v in videos if v.get("status") == "published")
@@ -802,7 +802,7 @@ def hydrate_ledger_on_install() -> dict:
         except Exception:
             pass
     try:
-        from .memory import load_channel_memory, _save_channel_memory
+        from .analytics_memory import load_channel_memory, _save_channel_memory
 
         mem = load_channel_memory()
         mem["published_videos_count"] = sum(1 for v in out_data["videos"] if v.get("status") == "published")

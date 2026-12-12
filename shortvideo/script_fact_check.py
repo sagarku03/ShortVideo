@@ -6,8 +6,8 @@ import json
 import re
 from pathlib import Path
 
-from .growth import _split_sentences_decimal_safe, score_script
-from .research import deep_research_topic, verify_claims_against_sources
+from .hook_retention_scoring import _split_sentences_decimal_safe, score_script
+from .web_research import deep_research_topic, verify_claims_against_sources
 
 _METRIC_CLAIM_RE = re.compile(
     r"(?:"
@@ -299,7 +299,7 @@ def audit_script_loop(
         loop_status = "APPROVED_FINAL"
         loop_instruction = (
             "Script passed 50+ source multi-domain factual consensus + freshness + retention checks with zero blocking issues. "
-            "Proceed to expressive Sonic-3 narration (shortvideo_generate_voice)."
+            "Proceed to expressive Sonic-3 narration (shortvideo_generate_voiceover_audio)."
         )
     elif iteration >= max_iterations:
         loop_status = "MAX_ITERATIONS_REACHED"
@@ -311,7 +311,7 @@ def audit_script_loop(
         loop_status = "RETRY_REQUIRED"
         loop_instruction = (
             f"Iteration {iteration}/{max_iterations}: Fix EVERY item in correction_steps below, then RE-CALL "
-            f"shortvideo_fact_check_script(..., iteration={iteration + 1}) until loop_status == 'APPROVED_FINAL'."
+            f"shortvideo_fact_check_narration_script(..., iteration={iteration + 1}) until loop_status == 'APPROVED_FINAL'."
         )
 
     correction_steps = list(dict.fromkeys(blocking_issues + retention_res.get("fixes", []) + warnings))

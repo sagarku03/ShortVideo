@@ -595,7 +595,7 @@ def lint_packaging(
         "good": good,
     }
     if caption_ig is not None or caption_fb is not None or description_yt is not None:
-        from .seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
+        from .social_seo import lint_facebook_post, lint_human_copy, lint_instagram_caption
 
         plat_lints = {}
         if caption_ig is not None:
@@ -730,7 +730,7 @@ def analyze_retention(
         "said_at_cliffs": said_at_cliffs,
     }
     try:
-        from .memory import record_retention_learning
+        from .analytics_memory import record_retention_learning
         record_retention_learning(report)
     except Exception:
         pass
@@ -788,7 +788,7 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
         "skipped_thin_channels": skipped_thin,
     }
     try:
-        from .memory import record_outlier_learning, save_outlier_swipe_bank
+        from .analytics_memory import record_outlier_learning, save_outlier_swipe_bank
         record_outlier_learning(out_report)
         bank = save_outlier_swipe_bank(out_report, min_multiple=max(2.0, float(min_multiple)))
         out_report["swipe_bank_count"] = bank.get("count", 0)
@@ -1097,7 +1097,7 @@ def calculate_social_metrics(posts: list[dict], persist_memory: bool = True) -> 
     }
     if persist_memory:
         try:
-            from .memory import record_post_metrics
+            from .analytics_memory import record_post_metrics
             record_post_metrics(report)
         except Exception:
             pass

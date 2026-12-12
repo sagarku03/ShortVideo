@@ -119,14 +119,14 @@ def inspect_episode_state(episode_dir: Path) -> dict:
     pct = round((len(completed) / len(STAGES_ORDER)) * 100)
 
     resume_hints = {
-        "topic_selected": "Run shortvideo_discover_topics (or record user topic) and save checkpoint.",
-        "script_fact_checked": "Write 45-66s (flexible 40-70s) simple Hindi script and loop shortvideo_fact_check_script until APPROVED_FINAL.",
-        "voice_generated": "Run shortvideo_generate_voice -> voice.wav + phrases.json.",
-        "plan_ready": "Run shortvideo_plan_continuity -> continuity_plan.json.",
-        "scenes_synced": "Run shortvideo_prepare_flow_job + scene generation -> shortvideo_sync_flow_media(clean_corner_badge=True).",
-        "project_scaffolded": "Run shortvideo_scaffold_project -> project.json.",
-        "validated_and_audited": "Run shortvideo_validate_project + shortvideo_audit_channel.",
-        "rendered_and_packaged": "Run shortvideo_render_video -> MP4 + .srt + _cover.png + _publish_pack.json.",
+        "topic_selected": "Run shortvideo_find_whatif_topics (or record user topic) and save checkpoint.",
+        "script_fact_checked": "Write 45-66s (flexible 40-70s) simple Hindi script and loop shortvideo_fact_check_narration_script until APPROVED_FINAL.",
+        "voice_generated": "Run shortvideo_generate_voiceover_audio -> voice.wav + phrases.json.",
+        "plan_ready": "Run shortvideo_plan_scene_storyboard -> continuity_plan.json.",
+        "scenes_synced": "Run shortvideo_build_flow_image_prompts + scene generation -> shortvideo_import_flow_scene_images(clean_corner_badge=True).",
+        "project_scaffolded": "Run shortvideo_create_project_config -> project.json.",
+        "validated_and_audited": "Run shortvideo_validate_project_config + shortvideo_audit_channel_compliance.",
+        "rendered_and_packaged": "Run shortvideo_render_mp4_video -> MP4 + .srt + _cover.png + _publish_pack.json.",
         "done": "Episode complete! Ready to upload MP4 + SRT + Cover.",
     }
 
@@ -191,14 +191,14 @@ def prep_episode(
     api_key: str | None = None,
 ) -> dict:
     """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
-    from .audio import align_phrases_to_audio, detect_speech_segments, split_script_into_phrases
-    from .factcheck import audit_script_loop
-    from .flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
-    from .ledger import check_topic_duplicate
-    from .research import deep_research_topic
-    from .templates import build_continuity_plan
-    from .voice import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
-    from .word_sync import sync_phrases_with_groq
+    from .audio_analysis import align_phrases_to_audio, detect_speech_segments, split_script_into_phrases
+    from .script_fact_check import audit_script_loop
+    from .google_flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
+    from .published_history import check_topic_duplicate
+    from .web_research import deep_research_topic
+    from .storyboard_planner import build_continuity_plan
+    from .voiceover_tts import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
+    from .word_timing_sync import sync_phrases_with_groq
 
     ep_dir = Path(episode_dir).resolve()
     ep_dir.mkdir(parents=True, exist_ok=True)
@@ -407,13 +407,13 @@ def finish_episode(
     output_path: Path | str | None = None,
 ) -> dict:
     """One-shot post-image autopilot: sync Flow + clean badges + strict 2D QA + scaffold + validate + audit + 2K render."""
-    from .audio import detect_speech_segments
-    from .diversity import audit_channel_compliance
-    from .flow_bridge import load_plan_dict, sync_flow_media
-    from .monetization import check_ad_suitability
-    from .renderer import build_video, validate_project
-    from .scroll_stop import check_scroll_stop
-    from .templates import DEFAULT_WATERMARK, build_project_scaffold
+    from .audio_analysis import detect_speech_segments
+    from .channel_compliance_audit import audit_channel_compliance
+    from .google_flow_bridge import load_plan_dict, sync_flow_media
+    from .ad_suitability_check import check_ad_suitability
+    from .video_renderer import build_video, validate_project
+    from .scroll_stop_audit import check_scroll_stop
+    from .storyboard_planner import DEFAULT_WATERMARK, build_project_scaffold
 
     ep_dir = Path(episode_dir).resolve()
     scenes_dir = ep_dir / "scenes"
@@ -519,7 +519,7 @@ def finish_episode(
     audit = audit_channel_compliance(proj_file)
     vis_cont = {}
     try:
-        from .visual_continuity import check_visual_continuity
+        from .scene_continuity import check_visual_continuity
         vis_cont = check_visual_continuity(config_path=proj_file, harmonize=False)
     except Exception as exc:
         vis_cont = {"warning": str(exc)}

@@ -4,39 +4,39 @@ This repository provides **@SochWhatIf's** complete **Skill + Plugin + MCP Serve
 
 1. **Read `RULES.md` AND `SKILL.md` FIRST (Strictly ZERO AI Improvisation):**
    - `RULES.md` is the **Single Source of Truth** containing all non-negotiable owner rules (`2D flat comic art ONLY — NEVER photorealistic or 3D CGI`, `Nano Banana 2.1`, `Title Case header`, `borderless captions`, `Hindi Rohan sonic-3.6 ONLY + Groq 3-digit ms word_timings.vtt sync`, `28–55s / flex 25–66s 7-yr everyday Hindi`, `2K 60fps -> /sdcard/Download/ShortVideos/ + /sdcard/Movies/ShortVideos/ Android Albums sync`, `subtle_drift panel-only motion`, `zero psychology/moralizing`, and `3-platform persistent ledger`).
-   - Follow `RULES.md` literally. **Never improvise, inject realistic photos, or add features outside `RULES.md`.** Any edits the owner makes to `RULES.md` take immediate effect via `shortvideo_get_playbook`.
-2. **Use the unified 127-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`: 33 `shortvideo_*` + 94 bundled `deepx_*`/`flow_*` Google Flow Nano Banana 2.1 tools) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (HARDCORE RESEARCH RULE: NEVER script from AI model memory alone — run BOTH the agent's native web search tool + `shortvideo_research_topic` checking `>= 50` live TODAY-dated sources BEFORE scripting, then loop `shortvideo_fact_check_script` until `APPROVED_FINAL`, prefer `shortvideo_prep_episode` + Google Flow `scene_job_parts` `<=10` prompts/batch + `shortvideo_finish_episode`):
-   - `shortvideo_prep_episode` / `shortvideo prep-episode`
-   - `shortvideo_finish_episode` / `shortvideo finish-episode`
-   - `shortvideo_get_playbook` / `shortvideo playbook`
-   - `shortvideo_discover_topics` / `shortvideo topics`
-   - `shortvideo_research_topic` / `shortvideo research`
-   - `shortvideo_check_duplicate` / `shortvideo check-duplicate`
-   - `shortvideo_list_published` / `shortvideo ledger`
-   - `shortvideo_mark_published` / `shortvideo mark-published`
-   - `shortvideo_mine_comments` / `shortvideo mine-comments`
-   - `shortvideo_score_hooks` / `shortvideo hooks`
-   - `shortvideo_score_script` / `shortvideo score-script`
-   - `shortvideo_fact_check_script` / `shortvideo fact-check`
-   - `shortvideo_check_ad_suitability` / `shortvideo check-ads`
-   - `shortvideo_lint_packaging` / `shortvideo package`
-   - `shortvideo_lint_social_seo` / `shortvideo seo-pack`
-   - `shortvideo_analyze_audio` / `shortvideo analyze`
-   - `shortvideo_sync_word_timings` / `shortvideo word-sync`
-   - `shortvideo_tighten_audio` / `shortvideo tighten`
-   - `shortvideo_plan_continuity` / `shortvideo plan`
-   - `shortvideo_prepare_flow_job` / `shortvideo flow-prep`
-   - `shortvideo_generate_scenes` / `shortvideo gen-scenes`
-   - `shortvideo_sync_flow_media` / `shortvideo flow-sync` (plus `shortvideo clean-wm`)
-   - `shortvideo_check_visual_continuity` / `shortvideo check-continuity`
-   - `shortvideo_check_scroll_stop` / `shortvideo check-scroll`
-   - `shortvideo_scaffold_project` / `shortvideo scaffold`
-   - `shortvideo_validate_project` / `shortvideo validate`
-   - `shortvideo_render_video` / `shortvideo render`
-   - `shortvideo_episode_state` / `shortvideo episode-state`
-   - `shortvideo_analyze_retention` / `shortvideo retention`
-   - `shortvideo_rank_outliers` / `shortvideo outliers`
-   - `shortvideo_analyze_social_metrics` / `shortvideo social-metrics`
-   - `shortvideo_audit_channel` / `shortvideo audit`
-   - `shortvideo_generate_voice` / `shortvideo voice`
-3. **Installing in one step (Zero external dependencies & zero manual Settings):** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp`) to install `ShortVideo` MCP (`127` unified tools)/CLI/Skills and build `~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip`. Then, whenever `webview_extension_install` / `webview_extension_set_enabled` MCP tools are available, the agent MUST immediately call `webview_extension_install(zip_path="~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip", extension_id="deepx-google-flow")` and `webview_extension_set_enabled(extension_id="deepx-google-flow", enabled=true)` so the live WebView worker starts with zero manual clicks in Settings.
+   - Follow `RULES.md` literally. **Never improvise, inject realistic photos, or add features outside `RULES.md`.** Any edits the owner makes to `RULES.md` take immediate effect via `shortvideo_read_production_rules`.
+2. **Use the unified 94-tool MCP server (`shortvideo-mcp` / `python3 -m mcp_server`: 33 `shortvideo_*` + 61 bundled `flow_*` Google Flow Nano Banana 2.1 tools) or CLI (`shortvideo` / `python3 -m shortvideo`)** rather than rewriting logic from scratch (HARDCORE RESEARCH RULE: NEVER script from AI model memory alone — run BOTH the agent's native web search tool + `shortvideo_research_topic_web` checking `>= 50` live TODAY-dated sources BEFORE scripting, then loop `shortvideo_fact_check_narration_script` until `APPROVED_FINAL`, prefer `shortvideo_prepare_episode_pipeline` + Google Flow `scene_job_parts` `<=10` prompts/batch + `shortvideo_finish_and_render_episode`):
+   - `shortvideo_prepare_episode_pipeline` / `shortvideo prepare-episode`
+   - `shortvideo_finish_and_render_episode` / `shortvideo finish-episode`
+   - `shortvideo_read_production_rules` / `shortvideo rules`
+   - `shortvideo_find_whatif_topics` / `shortvideo find-topics`
+   - `shortvideo_research_topic_web` / `shortvideo research-topic`
+   - `shortvideo_check_topic_already_published` / `shortvideo check-duplicate`
+   - `shortvideo_list_published_videos` / `shortvideo list-published`
+   - `shortvideo_mark_video_published` / `shortvideo mark-published`
+   - `shortvideo_mine_viewer_comments` / `shortvideo mine-comments`
+   - `shortvideo_score_opening_hooks` / `shortvideo score-hooks`
+   - `shortvideo_score_narration_script` / `shortvideo score-script`
+   - `shortvideo_fact_check_narration_script` / `shortvideo fact-check`
+   - `shortvideo_check_youtube_ad_safety` / `shortvideo check-ad-safety`
+   - `shortvideo_check_title_and_hook_fit` / `shortvideo check-title-fit`
+   - `shortvideo_generate_social_seo_pack` / `shortvideo generate-seo-pack`
+   - `shortvideo_analyze_voiceover_timing` / `shortvideo analyze-audio`
+   - `shortvideo_generate_word_timings_vtt` / `shortvideo sync-words`
+   - `shortvideo_trim_voiceover_silences` / `shortvideo trim-silences`
+   - `shortvideo_plan_scene_storyboard` / `shortvideo plan-storyboard`
+   - `shortvideo_build_flow_image_prompts` / `shortvideo build-flow-prompts`
+   - `shortvideo_generate_scenes_gemini_backup` / `shortvideo generate-scenes-gemini`
+   - `shortvideo_import_flow_scene_images` / `shortvideo import-flow-scenes` (plus `shortvideo clean-watermarks`)
+   - `shortvideo_check_scene_color_consistency` / `shortvideo check-scene-colors`
+   - `shortvideo_check_first_frame_contrast` / `shortvideo check-first-frame`
+   - `shortvideo_create_project_config` / `shortvideo create-project`
+   - `shortvideo_validate_project_config` / `shortvideo validate-project`
+   - `shortvideo_render_mp4_video` / `shortvideo render-video`
+   - `shortvideo_manage_episode_progress` / `shortvideo episode-progress`
+   - `shortvideo_analyze_retention_csv` / `shortvideo analyze-retention`
+   - `shortvideo_rank_outlier_videos` / `shortvideo rank-outliers`
+   - `shortvideo_calculate_post_engagement` / `shortvideo social-metrics`
+   - `shortvideo_audit_channel_compliance` / `shortvideo audit-channel`
+   - `shortvideo_generate_voiceover_audio` / `shortvideo generate-voice`
+3. **Installing in one step (Zero external dependencies & zero manual Settings):** Run `./install.sh --register-mcp` (or `python3 install.py --system-python --register-mcp`) to install `ShortVideo` MCP (`94` unified tools)/CLI/Skills and build `~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip`. Then, whenever `webview_extension_install` / `webview_extension_set_enabled` MCP tools are available, the agent MUST immediately call `webview_extension_install(zip_path="~/.config/shortvideo/deepx-google-flow-nano-banana-3.zip", extension_id="deepx-google-flow")` and `webview_extension_set_enabled(extension_id="deepx-google-flow", enabled=true)` so the live WebView worker starts with zero manual clicks in Settings.

@@ -8,9 +8,9 @@ import shutil
 from pathlib import Path
 from PIL import Image
 
-from .qa import audit_visual_assets, trim_uniform_outer_border
-from .templates import MASTER_STYLE_LOCK, STRICT_2D_NEGATIVE, STRICT_2D_PREFIX
-from .watermark import mark_watermark_cleaned, remove_corner_watermark
+from .image_quality_check import audit_visual_assets, trim_uniform_outer_border
+from .storyboard_planner import MASTER_STYLE_LOCK, STRICT_2D_NEGATIVE, STRICT_2D_PREFIX
+from .watermark_remover import mark_watermark_cleaned, remove_corner_watermark
 
 _BANNED_STYLE_RE = re.compile(
     r"\b(photorealistic|photo-realistic|hyperrealistic|dslr|live[- ]action|3d\s+render|unreal\s+engine|cgi\s+render|real-life\s+photo)\b",
@@ -145,7 +145,7 @@ def get_bundled_flow_extension_dir() -> Path:
 
 
 def load_bundled_flow_mcp_tools() -> list[dict]:
-    """Load all 94 mcp_tools schemas directly from bundled extensions/deepx-google-flow/manifest.json."""
+    """Load all 61 unique flow_* mcp_tools schemas directly from bundled extensions/deepx-google-flow/manifest.json."""
     manifest_p = get_bundled_flow_extension_dir() / "manifest.json"
     if not manifest_p.exists():
         return []
@@ -234,9 +234,9 @@ def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
 
 
 def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str, dict]:
-    """Translate deepx-google-flow helper aliases into built-in AntiGem google-flow (v2.1) tool payloads."""
+    """Translate clean bundled flow_* tools into built-in AntiGem google-flow (v2.1) fallback payloads."""
     raw = dict(args or {})
-    if tool_name == "deepx_generate":
+    if tool_name == "flow_generate_media_smart":
         media_type = str(raw.get("media_type") or "image").strip().lower()
         is_video = media_type == "video"
         model = raw.get("image_model") or raw.get("video_model") or raw.get("model") or DEFAULT_FLOW_IMAGE_MODEL
@@ -274,8 +274,8 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
             if opt_k in raw and raw[opt_k] is not None:
                 out[opt_k] = raw[opt_k]
         return "flow_batch_generate", out
-    if tool_name in ("deepx_generate_image", "deepx_generate_video"):
-        is_video = tool_name == "deepx_generate_video"
+    if tool_name in ("flow_generate_images_standard", "flow_generate_videos_standard"):
+        is_video = tool_name == "flow_generate_videos_standard"
         model = raw.get("image_model") or raw.get("video_model") or raw.get("model") or ("Omni Flash 1.2" if is_video else DEFAULT_FLOW_IMAGE_MODEL)
         out = {
             "prompt": raw.get("prompt", ""),
@@ -287,33 +287,71 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
             if opt_k in raw and raw[opt_k] is not None:
                 out[opt_k] = raw[opt_k]
         return ("flow_generate_video" if is_video else "flow_generate_image"), out
-    if tool_name in ("deepx_batch_generate", "deepx_rapid_batch_dispatch"):
+    if tool_name == "flow_batch_generate_standard":
         return "flow_batch_generate", raw
-    if tool_name == "deepx_job_status":
+    if tool_name == "flow_get_job_status":
         out = {"wait_seconds": min(50, max(0, int(raw.get("wait_seconds") or 30)))}
         if raw.get("job_id"):
             out["job_id"] = raw["job_id"]
         if raw.get("job_ids"):
             out["job_ids"] = raw["job_ids"]
         return "flow_get_job", out
-    if tool_name == "deepx_check_status":
+    if tool_name == "flow_check_video_render_status":
         return "flow_video_status", {"media_ids": [raw["media_id"]] if raw.get("media_id") else raw.get("media_ids", []), "download": raw.get("download", True)}
-    if tool_name in ("deepx_status", "deepx_flow_agent_status", "flow_agent_status", "deepx_check_login"):
+    if tool_name in ("flow_get_connection_status", "flow_get_tab_status", "flow_get_agent_mode_status", "flow_check_google_login"):
         return "flow_status", {}
-    if tool_name == "deepx_open_new_project":
-        return "flow_create_project", raw
-    if tool_name == "deepx_rename_project":
+    if tool_name == "flow_rename_project":
         return "flow_rename_project", {"project_id": raw.get("project_id", ""), "title": raw.get("new_name") or raw.get("title", "")}
-    if tool_name == "deepx_upload_asset":
+    if tool_name == "flow_upload_local_media":
         return "flow_upload_media", {"file_paths": [raw["file_path"]] if raw.get("file_path") else raw.get("file_paths", []), "project_id": raw.get("project_id")}
-    if tool_name == "deepx_cancel_job":
+    if tool_name == "flow_cancel_generation_job":
         cid = raw.get("job_id") or raw.get("batch_id")
         return "flow_cancel", ({"job_id": cid} if cid else raw)
+    builtin_name_map = {
+        "flow_fetch_live_models": "flow_list_models",
+        "flow_get_composer_settings": "flow_get_settings",
+        "flow_get_model_and_prompt_guide": "flow_get_options",
+        "flow_list_project_media": "flow_list_media",
+        "flow_download_single_media": "flow_get_media",
+        "flow_get_latest_project_media": "flow_get_last_media",
+        "flow_rename_project_media": "flow_rename_media",
+        "flow_trash_project_media": "flow_trash_media",
+        "flow_restore_trashed_media": "flow_restore_media",
+        "flow_combine_video_clips": "flow_combine_videos",
+        "flow_export_video_to_gif": "flow_video_to_gif",
+        "flow_extract_video_frame": "flow_extract_frame",
+        "flow_create_video_timeline_scene": "flow_create_scene",
+        "flow_edit_existing_video": "flow_edit_video",
+        "flow_edit_existing_image": "flow_edit_image",
+        "flow_extend_omni_video": "flow_extend_video",
+        "flow_lock_browser_tab": "flow_lock_tab",
+        "flow_break_script_into_storyboard": "flow_analyze_script",
+        "flow_run_storyboard_pipeline": "flow_storyboard",
+        "flow_run_character_asset_pipeline": "flow_character_pipeline",
+        "flow_list_saved_characters": "flow_list_characters",
+        "flow_generate_character_reference": "flow_generate_character",
+        "flow_upload_character_reference": "flow_upload_character",
+        "flow_rename_character_reference": "flow_rename_character",
+        "flow_attach_prompt_references": "flow_attach_references",
+        "flow_chain_next_video_scene": "flow_chain_scene",
+        "flow_download_media_files": "flow_download_media",
+        "flow_run_page_javascript": "flow_eval_script",
+        "flow_search_project_assets": "flow_search_assets",
+        "flow_set_agent_mode_enabled": "flow_agent_toggle",
+        "flow_configure_agent_mode_settings": "flow_agent_configure",
+        "flow_set_agent_custom_instructions": "flow_agent_set_instructions",
+        "flow_approve_agent_credit_prompts": "flow_agent_approve_all",
+        "flow_run_agent_mode_storyboard": "flow_agent_dispatch",
+        "flow_run_agent_mode_bulk_queue": "flow_agent_batch_queue",
+        "flow_open_agent_chat_panel": "flow_agent_open_chat",
+    }
+    if tool_name in builtin_name_map:
+        return builtin_name_map[tool_name], raw
     return tool_name, raw
 
 
 def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: float = 190.0) -> dict:
-    """Proxy a deepx_*/flow_* tool call cleanly to bundled deepx-google-flow or AntiGem built-in google-flow."""
+    """Proxy a bundled flow_* tool call cleanly to deepx-google-flow or AntiGem built-in google-flow."""
     import urllib.error
     import urllib.request
 
@@ -419,16 +457,15 @@ def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: fl
         err_text = " ".join(str(c.get("text", "")) for c in (res.get("content") or []) if isinstance(c, dict))
         cur_m = str(args.get("image_model") or args.get("model") or DEFAULT_FLOW_IMAGE_MODEL)
         if is_quota_limit_error(err_text) and tool_name in (
-            "deepx_generate", "deepx_generate_image", "flow_generate_image",
-            "flow_edit_image", "flow_batch_generate", "deepx_batch_generate",
-            "deepx_rapid_batch_dispatch", "flow_storyboard", "flow_character_pipeline",
+            "flow_generate_media_smart", "flow_generate_images_standard", "flow_edit_existing_image",
+            "flow_batch_generate_standard", "flow_run_storyboard_pipeline", "flow_run_character_asset_pipeline",
         ):
             nxt_m = next_fallback_image_model(cur_m)
             if nxt_m:
                 retry_args = dict(args)
-                if "image_model" in retry_args or tool_name.startswith("deepx_"):
+                if "image_model" in retry_args or tool_name == "flow_generate_media_smart":
                     retry_args["image_model"] = nxt_m
-                if "model" in retry_args or not tool_name.startswith("deepx_"):
+                if "model" in retry_args or tool_name != "flow_generate_media_smart":
                     retry_args["model"] = nxt_m
                 return call_bundled_flow_tool(tool_name, retry_args, timeout=timeout)
     return res
@@ -443,9 +480,10 @@ def inspect_bundled_flow_extension() -> dict:
         if not d.exists():
             return {"present": False, "path": str(d)}
         manifest_p = d / "manifest.json"
-        fc_p = d / "flow-client.js"
-        ap_p = d / "deepx-agent-page.js"
-        ph_p = d / "page-helpers.js"
+        fc_p = d / "flow_browser_client.js"
+        ap_p = d / "flow_agent_dom_helper.js"
+        ph_p = d / "flow_composer_dom_helper.js"
+        rt_p = d / "flow_mcp_router.js"
         ver = None
         tool_count = 0
         has_nb3_manifest = False
@@ -474,6 +512,7 @@ def inspect_bundled_flow_extension() -> dict:
             "path": str(d),
             "version": ver,
             "tool_count": tool_count,
+            "has_router_js": rt_p.exists(),
             "has_nano_banana_3_manifest": has_nb3_manifest,
             "has_beluga_thinking_med": has_nb3_key,
             "has_ingredient_chip_fix": has_chip_fix,
@@ -631,26 +670,26 @@ def prepare_flow_job(
 
     preflight_steps = [
         f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', auto_fallback=True). Auto quota fallback ladder is active: {' -> '.join(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)}.",
-        "2. Ensure ~/flow-media/ is clean (run shortvideo_sync_flow_media or archive existing files) so new numbered downloads never collide.",
-        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via deepx_generate(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
-        "4. Monitor each part ONLY via deepx_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
+        "2. Ensure ~/flow-media/ is clean (run shortvideo_import_flow_scene_images or archive existing files) so new numbered downloads never collide.",
+        f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via flow_generate_media_smart(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
+        "4. Monitor each part ONLY via flow_get_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
     ]
 
-    deepx_mcp_sequence = [
-        {"step": "1_status", "tool": "deepx_flow_agent_status", "args": {}},
+    flow_mcp_sequence = [
+        {"step": "1_status", "tool": "flow_get_agent_mode_status", "args": {}},
         *(
             [
-                {"step": "2_anchors", "tool": "deepx_generate", "args": anchor_job},
-                {"step": "3_rename_anchors", "tool": "flow_rename_media", "args": {"handles": rename_handles}},
+                {"step": "2_anchors", "tool": "flow_generate_media_smart", "args": anchor_job},
+                {"step": "3_rename_anchors", "tool": "flow_rename_project_media", "args": {"handles": rename_handles}},
             ]
             if anchor_job
             else []
         ),
         *[
-            {"step": f"4_scene_part_{p['part']}", "tool": "deepx_generate", "args": {k: v for k, v in p.items() if k not in ("part", "scene_range")}}
+            {"step": f"4_scene_part_{p['part']}", "tool": "flow_generate_media_smart", "args": {k: v for k, v in p.items() if k not in ("part", "scene_range")}}
             for p in scene_job_parts
         ],
-        {"step": "5_poll", "tool": "deepx_job_status", "args": {"job_id": "<from_deepx_generate>", "wait_seconds": 30}},
+        {"step": "5_poll", "tool": "flow_get_job_status", "args": {"job_id": "<from_flow_generate_media_smart>", "wait_seconds": 30}},
     ]
 
     return {
@@ -658,7 +697,7 @@ def prepare_flow_job(
         "image_model_fallback_chain": list(FLOW_IMAGE_MODEL_FALLBACK_CHAIN),
         "bundled_flow_extension": inspect_bundled_flow_extension(),
         "preflight_steps": preflight_steps,
-        "deepx_mcp_sequence": deepx_mcp_sequence,
+        "flow_mcp_sequence": flow_mcp_sequence,
         "safe_batch_size": chunk_sz,
         "anchors_by_kind": anchors_by_kind,
         "anchor_job": anchor_job,

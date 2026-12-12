@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .growth import (
+from .hook_retention_scoring import (
     CONCRETE_RE,
     CURIOSITY_RE,
     STAKE_RE,
@@ -25,9 +25,9 @@ from .growth import (
     score_hooks,
     score_single_hook,
 )
-from .ledger import check_topic_duplicate, generate_canonical_key, load_published_ledger
-from .memory import load_channel_memory
-from .research import _parse_date_any, validate_public_url
+from .published_history import check_topic_duplicate, generate_canonical_key, load_published_ledger
+from .analytics_memory import load_channel_memory
+from .web_research import _parse_date_any, validate_public_url
 
 _HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagarku03/ShortVideo)"}
 
@@ -907,7 +907,7 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
     if not _is_safe_whatif_entity(combined):
         return None
 
-    from .renderer import _smart_title_case
+    from .video_renderer import _smart_title_case
     is_whatif_query = bool(re.search(r"\b(?:what if|kya hota agar|kya ho agar|agar )\b", raw_q, re.I))
     core_ent = _strip_whatif_prefix(raw_q) if is_whatif_query else raw_q
     if not core_ent or len(core_ent) < 3:
@@ -999,7 +999,7 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
                     data = json.loads(p.read_text(encoding="utf-8"))
                 except Exception:
                     continue
-                from .seo import _extract_title_lines_text
+                from .social_seo import _extract_title_lines_text
 
                 texts = [
                     str(data.get("title", "")),
@@ -1179,7 +1179,7 @@ def _evaluate_explicit_user_topic(raw_topic: str, past_history: dict) -> dict:
         converted["novelty_angle"] = f"User-selected premise evaluated for hook strength, TAM, and YPP safety."
         return score_topic_candidate(converted, past_history=past_history)
 
-    from .renderer import _smart_title_case
+    from .video_renderer import _smart_title_case
     short_t = _clean_short_entity(clean, max_len=36)
     title = (short_t + "?") if (len(short_t) < 39 and not short_t.endswith(("?", "!", "."))) else short_t[:40]
     mixed_w = _smart_title_case(_clean_short_entity(clean, max_len=16).upper())
@@ -1261,7 +1261,7 @@ def discover_topics(
     agent_sources: list[dict] | None = None,
 ) -> dict:
     """Autonomously discover, filter, MMR-diversify, and deeply research What-If topics (50+ live sources)."""
-    from .research import deep_research_topic
+    from .web_research import deep_research_topic
 
     past_history = _scan_past_projects(projects_dir)
     channel_mem = load_channel_memory()
@@ -1320,8 +1320,8 @@ def discover_topics(
             },
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
-                "2. Write crisp 28-55s (flexible 25-66s / 75-190w, 7-yr Bolchal Hindi, infinite loop) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
-                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render -> once user uploads, call shortvideo_mark_published.",
+                "2. Write crisp 28-55s (flexible 25-66s / 75-190w, 7-yr Bolchal Hindi, infinite loop) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render -> once user uploads, call shortvideo_mark_video_published.",
             ],
         }
     candidates: list[dict] = []
@@ -1371,8 +1371,8 @@ def discover_topics(
                 pass
         elif include_live_trends:
             try:
-                from .memory import load_outlier_swipe_bank
-                from .youtube_oss import search_youtube_ytdlp
+                from .analytics_memory import load_outlier_swipe_bank
+                from .youtube_ytdlp import search_youtube_ytdlp
 
                 yt_hits = search_youtube_ytdlp("kya ho agar what if hindi", limit=10, shorts_only=True, timeout=18.0)
                 if yt_hits:
@@ -1412,7 +1412,7 @@ def discover_topics(
 
     if want_comments and comments_path and Path(comments_path).exists():
         try:
-            from shortvideo.comments import mine_comments
+            from shortvideo.comment_miner import mine_comments
 
             mined = mine_comments(comments_path=Path(comments_path), top_n=6)
             live_signals["comments"] = mined.get("follow_up_topics", [])
@@ -1505,9 +1505,9 @@ def discover_topics(
             "sample_live_trends": [x.get("query") for x in (live_signals["google_news"] + live_signals["google_trends"])[:6]],
         },
         "next_step_autopilot": [
-            "1. Validate selected_topic hooks + title via shortvideo_score_hooks and shortvideo_lint_packaging.",
-            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 28-55s (flexible 25-66s / 80-175w, <=14w/sentence, simple daily Hindi) script & loop shortvideo_fact_check_script (50+ sources) until APPROVED_FINAL.",
-            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_continuity -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/.",
-            "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_published to commit & push memory without bumping repo version.",
+            "1. Validate selected_topic hooks + title via shortvideo_score_opening_hooks and shortvideo_check_title_and_hook_fit.",
+            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 28-55s (flexible 25-66s / 80-175w, <=14w/sentence, simple daily Hindi) script & loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_storyboard -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/.",
+            "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_video_published to commit & push memory without bumping repo version.",
         ],
     }
