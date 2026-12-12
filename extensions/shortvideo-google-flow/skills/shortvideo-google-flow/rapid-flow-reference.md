@@ -1,7 +1,7 @@
 ---
-name: flow_studio-rapid-flow
+name: shortvideo-rapid-flow
 description: >-
-  Ultra-fast production engine for Flow Studio Google Flow automation. Use when the user requests image/video generation, storyboard execution, character creation, multi-scene video ads, or mentions 'Flow Studio', 'Google Flow', 'veo', 'start task', 'start our task', 'video script', 'full_script_hindi', 'commercial', 'make video', or 'flow bridge'. Enforces zero loading pauses, master creative director script breakdown for ANY raw input, instant protagonist auto-detection (human, animal, car, product), compulsory reference card locking across all scenes (unless explicitly told not to use reference), in-memory HTMLCanvas terminal frame extraction, and rapid autonomous scene-to-scene chaining without repetitive alignment interviews or redundant status polling.
+  Ultra-fast production engine for ShortVideo Google Flow Studio automation. Use when the user requests image/video generation, storyboard execution, character creation, multi-scene video ads, or mentions 'ShortVideo Flow', 'Google Flow', 'veo', 'start task', 'start our task', 'video script', 'full_script_hindi', 'commercial', 'make video', or 'flow bridge'. Enforces zero loading pauses, master creative director script breakdown for ANY raw input, instant protagonist auto-detection (human, animal, car, product), compulsory reference card locking across all scenes (unless explicitly told not to use reference), in-memory HTMLCanvas terminal frame extraction, and rapid autonomous scene-to-scene chaining without repetitive alignment interviews or redundant status polling.
 ---
 
 # Flow Studio Rapid Flow Production Engine
@@ -54,7 +54,7 @@ This skill governs the high-speed, zero-latency execution pipeline between Antig
    - Immediately execute reference generation or scene production.
 
 5. **Zero Connection / Status Latency (Built-in AntiGem Worker)**:
-   - Calls route directly through this plugin's built-in Flow Studio Google Flow worker in the AntiGem browser (no `ws://127.0.0.1:8792/ws` external server or side panel setup required).
+   - Calls route directly through this plugin's built-in ShortVideo Google Flow worker in the AntiGem browser (no `ws://127.0.0.1:8792/ws` external server or side panel setup required).
    - NEVER inspect `background_worker.js` or `flow_mcp_router.js`.
    - NEVER run `node -e` test scripts.
    - Call `flow_get_connection_status` once (or `flow_check_google_login`) to verify Google Flow is signed in and ready (<10ms).

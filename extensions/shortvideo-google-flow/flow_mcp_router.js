@@ -355,7 +355,7 @@ async function looksBlocked(errorText, tabId, mark) {
   try { const scan = await agent.blockScan(tabId || await client.tab(), mark || { texts: [] }); return !!scan?.blocked; } catch (_) { return false; }
 }
 
-// ---- Global watchdog: any standard generation (legacy flow_studio_*/flow_* tools too) that Google blocks
+// ---- Global watchdog: all standard flow_* generation tools that Google blocks
 // is collected and re-sent through Agent Mode automatically.
 const pendingFallback = { timer: null, jobs: [] };
 function enqueue(req) {

@@ -14,7 +14,7 @@
 - **Semantic asset search**: new `flow_search_project_assets` returns exact matches (name/prompt) first, then Flow's similar results (color, subject, mood).
 - Knowledge updated for Flow's faster Agent model and improved Tool Builder.
 
-The Flow Studio Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. There is no side panel, popup, WebSocket bridge or setup script. Every feature is an MCP tool plus a skill, so any AntiGem user can install it and generate straight from chat.
+The ShortVideo Google Flow Studio engine, built as an AntiGem MCP plugin. There is no side panel, popup, WebSocket bridge or setup script. Every feature is an MCP tool plus a skill, so any AntiGem user can install it and generate straight from chat.
 
 ## What's new compared to the Chrome extension
 
@@ -22,7 +22,7 @@ The Flow Studio Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. 
 | --- | --- |
 | **Mode question before every generation** | `flow_generate_media_smart` refuses to generate until the user picks **Agent Mode** or **Standard (without Agent)**. It returns `ASK_GENERATION_MODE`, and the model shows it as one multiple-choice card. |
 | **Agent Mode 24-per-part queue** | Any number of prompts (or "100 images of X", "1 to 1000 …") is split into parts of **≤24** and pasted into Google Flow Agent **back-to-back**. Each part is sent with a trusted touch, credit cards are auto-approved and Agent questions are auto-answered. |
-| **Automatic block fallback** | If standard generation hits Google's **"unusual activity" / extension / captcha** block, unsent prompts are cancelled and every blocked prompt is re-sent through Agent Mode. For the next 15 minutes, standard requests route straight to Agent Mode. This also covers the legacy `flow_studio_generate_*` and `flow_generate_*` tools. |
+| **Automatic block fallback** | If standard generation hits Google's **"unusual activity" / extension / captcha** block, unsent prompts are cancelled and every blocked prompt is re-sent through Agent Mode. For the next 15 minutes, standard requests route straight to Agent Mode. This also covers the standard `flow_*` tools. |
 | **Google login check** | Before any generation the engine checks that a Google account is signed in to Flow in the AntiGem browser. If not, it returns `LOGIN_REQUIRED` with one message for the user and generates nothing. |
 | **Shared engine** | The same engine (`flow_mcp_router.js`) is built into the 2D Video Editing Studio and Facebook Automation plugins (Facebook uses the classic `flow-bundle.js` from `tools/build_classic_bundle.py`). |
 | **Background jobs** | Each AntiGem MCP call has a 180-second limit, so long work runs as jobs. Poll them with `flow_get_job_status` and cancel with `flow_cancel_generation_job`. |
@@ -32,7 +32,7 @@ The Flow Studio Google Flow Chrome extension, rebuilt as an AntiGem MCP plugin. 
 - Agent Mode tools: status, toggle, 100% autopilot settings ("Confirm before generating: Never"), persistent custom instructions (ShortVideo Flow Autopilot Director), approve-all, dispatch, 1–5000-item batch queue.
 - Storyboard analyzer: newest Flow Studio version, with Hindi 2D documentary preset and Devanagari scene markers. Also entity/@handle detection and master reference prompts.
 - Characters (generate / upload / rename / list / pipeline), references (upload / attach / batch attach), scene chaining via last frame, combine videos, GIF, upscale, edit / extend, downloads, project management.
-- All 23 original `flow_studio_*` tool names, plus the native `flow_*` engine tools (94 tools in total).
+- All `61` deduplicated `flow_*` tools unified cleanly into ShortVideo's `94`-tool MCP server (`33` `shortvideo_*` + `61` `flow_*`).
 - Skills: `shortvideo-google-flow` (main playbook with detail files), `hindi-2d-spy-documentary`, `retro-8bit-arcade-style`, `gemini-storyboard-director`, `matanyone-video-matting`.
 
 ## Architecture

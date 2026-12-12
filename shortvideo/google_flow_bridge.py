@@ -175,7 +175,7 @@ def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | Non
     env_dev = os.environ.get("ANTIGEM_DEVICE_ID") or os.environ.get("X_DEVICE_ID")
     if env_url and env_dev:
         u = env_url.strip()
-        kind = "google-flow" if "extension=google-flow" in u and "flow_studio" not in u else "shortvideo-google-flow"
+        kind = "google-flow" if ("extension=google-flow" in u and "shortvideo-google-flow" not in u) else "shortvideo-google-flow"
         return [(kind, u)], env_dev.strip()
 
     home = Path.home()

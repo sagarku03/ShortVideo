@@ -276,5 +276,5 @@ When this skill is invoked:
    - Build Disney-Pixar + Anime 2D Character Sheet upfront with ethnicity safeguards and uniform details.
    - Pre-count sentences and announce total scene count.
    - Sequentially deliver Scene Breakdown in batches of 5 with strict 20–30 word Story Lines, `#01_scene_01` tags, and running progress tracker.
-   - Attach reference cards (`@character_handle`) and dispatch renders via the built-in Flow Studio Google Flow engine (`flow_generate_media_smart` in **Agent Mode** or **Standard Mode**) with `auto_download: true` enabled.
+   - Attach reference cards (`@character_handle`) and dispatch renders via the built-in ShortVideo Google Flow engine (`flow_generate_media_smart` in **Agent Mode** or **Standard Mode**) with `auto_download: true` enabled.
    - Ensure all generated media files auto-download with strict zero-padded orderly filenames for seamless drag-and-drop into the video editing timeline.
