@@ -1974,6 +1974,7 @@ def build_video(
     srt_path = None
     cover_path = None
     pack_path = None
+    publish_pack = None
     if export_bundle:
         srt_path = generate_srt_from_phrases(phrases, resolved_output.with_suffix(".srt"))
         if active_scenes:
@@ -1991,7 +1992,7 @@ def build_video(
             )
             _scan_media_file(cover_path)
         pack_path = resolved_output.with_name(f"{resolved_output.stem}_publish_pack.json")
-        build_publish_pack(cfg, resolved_output, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
+        publish_pack = build_publish_pack(cfg, resolved_output, srt_path=srt_path, cover_path=cover_path, out_json=pack_path)
 
     ledger_info = {"recorded": False}
     try:
@@ -2036,5 +2037,20 @@ def build_video(
         "srt_path": str(srt_path) if srt_path else None,
         "cover_path": str(cover_path) if cover_path else None,
         "publish_pack_path": str(pack_path) if pack_path else None,
+        "seo_txt_path": (publish_pack or {}).get("seo_txt_path") if "publish_pack" in locals() and isinstance(publish_pack, dict) else None,
+        "multiplatform_seo": {
+            "youtube_shorts": {
+                k: (publish_pack.get("youtube_shorts") or {}).get(k)
+                for k in ("title", "description", "tags", "tags_csv", "hashtags", "pinned_comment")
+            },
+            "instagram_reels": {
+                k: (publish_pack.get("instagram_reels") or {}).get(k)
+                for k in ("title", "caption", "topics", "tags", "tags_csv", "hashtags", "pinned_comment")
+            },
+            "facebook_reels": {
+                k: (publish_pack.get("facebook_reels") or {}).get(k)
+                for k in ("title", "caption", "tags", "tags_csv", "hashtags", "pinned_comment")
+            },
+        } if "publish_pack" in locals() and isinstance(publish_pack, dict) else None,
         "render_sec": round(time.monotonic() - t_start, 2),
     }

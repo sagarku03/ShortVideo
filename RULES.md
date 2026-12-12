@@ -32,7 +32,8 @@
 
 ## 5. Quality, Storage & Android Gallery/Video App Visibility
 - **Export Standard:** **`2K (1440x2560)` 9:16 vertical @ `60 FPS`**, H.264 High@L5.1 `yuv420p` + BT.709 + AAC `48kHz` Stereo (`-14 LUFS` loudness, `-1.0 dBTP`).
-- **Primary Output Folder:** Always save renders (`MP4`, `.srt`, `_cover.png`, `_publish_pack.json`) into `/sdcard/Download/ShortVideos/`.
+- **Primary Output Folder:** Always save renders (`MP4`, `.srt`, `_cover.png`, `_publish_pack.json`, `_seo.txt`) into `/sdcard/Download/ShortVideos/`.
+- **Mandatory 3-Platform SEO Output With Every Final Video:** Every final video render MUST generate AND present together in the final delivery response complete copy-paste SEO for **ALL 3 platforms separately** (`1. YouTube Shorts`, `2. Instagram Reels`, and `3. Facebook Reels` — each with **Title**, **Description/Caption**, **Tags (`tags_csv`)**, **Hashtags**, and **Pinned Comment**). Never output only 1 platform or skip YouTube/Facebook Titles & Tags.
 - **Mobile Albums & Video App Visibility:** Stage FFmpeg muxing cleanly before atomic sequential FUSE write, trigger Android media scan, and synchronize a clean playable `.mp4` copy into `/sdcard/Movies/ShortVideos/` when running on Android so OEM Albums & Video Player apps display every new Short immediately.
 
 ## 6. Script, Simple Hindi, Fact-Check Loop & Voiceover

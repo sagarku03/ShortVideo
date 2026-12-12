@@ -73,10 +73,13 @@ _TYPO_CLEANUPS = [
 _STOPWORDS_SEO = {
     "what", "when", "where", "which", "would", "could", "should", "there", "their",
     "about", "this", "that", "with", "from", "have", "will", "your", "into",
-    "agar", "kya", "hoga", "hota", "hoti", "toh", "mein", "liye", "poori", "duniya",
-    "aaj", "kal", "aapke", "aapka", "aapki", "bhi", "nahi", "sirf", "par", "aur",
-    "jaye", "jayega", "jayengi", "lage", "rahe", "dekho", "socho", "batao",
+    "agar", "kya", "hoga", "hota", "hoti", "hogi", "honge", "toh", "mein", "liye",
+    "poori", "duniya", "aaj", "kal", "aapke", "aapka", "aapki", "bhi", "nahi",
+    "sirf", "par", "aur", "jaye", "jayega", "jayengi", "lage", "rahe", "dekho",
+    "socho", "batao", "sab", "saara", "saari", "saare", "kare", "karega",
+    "karenge", "karne", "mile", "band", "wala", "wali", "wale", "hai", "hain",
 }
+_SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "us", "un", "uv", "ph"}
 
 _HASHTAG_RE = re.compile(r"(?:^|\s)(#[A-Za-z0-9_\u0900-\u097F]+)")
 _URL_RE = re.compile(r"https?://\S+|\bwww\.\S+|\b[a-z0-9-]+\.(?:com|co|io|net|org|in|ai|app)/\S*", re.I)
@@ -115,7 +118,10 @@ def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "")
                 continue
             i += 1
             continue
-        if len(lw) < 3 or lw in _STOPWORDS_SEO or lw.isdigit():
+        if lw in _STOPWORDS_SEO or lw.isdigit():
+            i += 1
+            continue
+        if len(lw) < 3 and lw not in _SHORT_DOMAIN_TOKENS:
             i += 1
             continue
         if lw not in seen:
@@ -123,13 +129,17 @@ def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "")
             entities.append(lw)
         i += 1
 
-    if not entities and script_text:
-        for w in re.findall(r"[A-Za-z0-9\u0900-\u097F]{4,}", script_text):
+    if script_text:
+        for w in re.findall(r"[A-Za-z0-9\u0900-\u097F]{2,}", script_text):
             lw = w.lower()
-            if lw not in _STOPWORDS_SEO and lw not in seen:
+            if lw in _STOPWORDS_SEO or lw.isdigit():
+                continue
+            if len(lw) < 4 and lw not in _SHORT_DOMAIN_TOKENS:
+                continue
+            if lw not in seen:
                 seen.add(lw)
                 entities.append(lw)
-                if len(entities) >= 4:
+                if len(entities) >= 8:
                     break
 
     primary = " ".join(entities[:2]) if len(entities) >= 2 else (entities[0] if entities else "science")
@@ -365,8 +375,13 @@ def generate_title_variants(
     from .hook_retention_scoring import lint_packaging
 
     subj = _extract_topic_subject(topic, base_title)
-    num_match = re.search(r"\b(\d+(?:[.,]\d+)?\s?(?:sec|second|din|day|days|saal|year|years|%|x|km|ghante|hafte)?)\b", f"{topic} {base_title} {script_text}", re.I)
+    num_match = re.search(
+        r"\b(\d+(?:[.,]\d+)?\s?(?:sec|second|din|day|days|saal|year|years|%|percent|x|km|ghante|hafte|crore|lakh|million|billion)?)\b",
+        f"{topic} {base_title} {script_text}",
+        re.I,
+    )
     concrete = num_match.group(1).strip() if num_match else "24 Ghante"
+    concrete = re.sub(r"\s+percent\b", "%", concrete, flags=re.I)
     emoji_m = re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", f"{base_title} {header_text or ''}")
     em = f" {emoji_m.group(0)}" if emoji_m else ""
 
@@ -534,7 +549,9 @@ def build_multiplatform_seo_pack(
         watermark=watermark,
     )
 
-    # Instagram Reels caption: front-loaded hook/question before 125 chars, natural search terms in body, <=5 specific tags (no #viral/#reels spam)
+    yt_pack["tags_csv"] = ", ".join(yt_pack["tags"])
+
+    # Instagram Reels caption + title + topics
     ig_tags_raw = [t for t in yt_pack["hashtags"] if t.lower() not in {"#shorts", "#ytshorts"} and t.lower() not in FILLER_HASHTAGS]
     if "#WhatIfIndia" not in ig_tags_raw:
         ig_tags_raw.append("#WhatIfIndia")
@@ -554,8 +571,9 @@ def build_multiplatform_seo_pack(
     ig_human = lint_human_copy(ig_caption)
     ig_caption_clean = ig_human["humanized_text"]
     ig_lint = lint_instagram_caption(ig_caption_clean, target_keywords=seed_keywords[:3], truncate=125)
+    ig_title = (title_variants[2]["title"] if len(title_variants) > 2 else best_title)[:60].strip()
 
-    # Facebook Reels: crisp 40-80 char hook + 1-2 tags
+    # Facebook Reels: crisp 40-80 char hook + 1-2 tags + dedicated title & topics
     fb_hook = (header_title or first_line).strip()
     if len(fb_hook) > 76:
         fb_hook = (fb_hook[:76].rsplit(" ", 1)[0] if " " in fb_hook[:76] else fb_hook[:76]) + "?"
@@ -563,13 +581,17 @@ def build_multiplatform_seo_pack(
     fb_caption_raw = f"{fb_hook} Aapka pehla step kya hoga?\n\n" + " ".join(fb_hashtags)
     fb_caption = lint_human_copy(fb_caption_raw)["humanized_text"]
     fb_lint = lint_facebook_post(fb_caption)
+    fb_title = (title_variants[1]["title"] if len(title_variants) > 1 else best_title)[:60].strip()
+    fb_tags = seed_keywords[:10]
 
-    human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + yt_pack["pinned_comment"])
+    human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + fb_caption + "\n" + yt_pack["pinned_comment"])
 
+    seo_txt_path = out_json.with_name(f"{out_video.stem}_seo.txt") if out_json is not None else None
     pack = {
         "video_path": str(out_video),
         "srt_path": str(srt_path) if srt_path else None,
         "cover_path": str(cover_path) if cover_path else None,
+        "seo_txt_path": str(seo_txt_path) if seo_txt_path else None,
         "recommended_title": best_title,
         "title_mobile_chars": len(best_title),
         "description": yt_pack["description"],
@@ -580,15 +602,24 @@ def build_multiplatform_seo_pack(
         "title_variants": title_variants,
         "youtube_shorts": yt_pack,
         "instagram_reels": {
+            "title": ig_title,
             "caption": ig_caption_clean,
             "hashtags": ig_hashtags,
+            "topics": seed_keywords[:3],
+            "tags": seed_keywords[:8],
+            "tags_csv": ", ".join(seed_keywords[:8]),
+            "pinned_comment": yt_pack["pinned_comment"],
             "visible_before_more_125": ig_lint["visible_before_more"],
             "preview_box": ig_lint["preview_box"],
             "lint": ig_lint,
         },
         "facebook_reels": {
+            "title": fb_title,
             "caption": fb_caption,
             "hashtags": fb_hashtags,
+            "tags": fb_tags,
+            "tags_csv": ", ".join(fb_tags),
+            "pinned_comment": yt_pack["pinned_comment"],
             "lint": fb_lint,
         },
         "humanizer_audit": {
@@ -602,4 +633,36 @@ def build_multiplatform_seo_pack(
     if out_json is not None:
         out_json.parent.mkdir(parents=True, exist_ok=True)
         out_json.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if seo_txt_path is not None:
+            ig = pack["instagram_reels"]
+            fb = pack["facebook_reels"]
+            yt = pack["youtube_shorts"]
+            seo_txt = "\n".join([
+                "=== 1. YOUTUBE SHORTS ===",
+                f"Title: {yt['title']}",
+                f"Tags: {yt['tags_csv']}",
+                f"Hashtags: {' '.join(yt['hashtags'])}",
+                f"Pinned Comment: {yt['pinned_comment']}",
+                "Description:",
+                yt["description"],
+                "",
+                "=== 2. INSTAGRAM REELS ===",
+                f"Cover/Alt Title: {ig['title']}",
+                f"Topics: {', '.join(ig['topics'])}",
+                f"Tags: {ig['tags_csv']}",
+                f"Hashtags: {' '.join(ig['hashtags'])}",
+                f"Pinned Comment: {ig['pinned_comment']}",
+                "Caption:",
+                ig["caption"],
+                "",
+                "=== 3. FACEBOOK REELS ===",
+                f"Title: {fb['title']}",
+                f"Tags: {fb['tags_csv']}",
+                f"Hashtags: {' '.join(fb['hashtags'])}",
+                f"Pinned Comment: {fb['pinned_comment']}",
+                "Description / Caption:",
+                fb["caption"],
+                "",
+            ])
+            seo_txt_path.write_text(seo_txt, encoding="utf-8")
     return pack

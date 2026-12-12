@@ -572,6 +572,7 @@ def finish_episode(
             "drift_outliers": vis_cont.get("drift_outliers", []),
         },
         "quality_warnings": quality_warnings,
+        "multiplatform_seo": render_res.get("multiplatform_seo"),
         "render": render_res,
         "state": state,
     }
