@@ -189,8 +189,8 @@ class _BrowserMcpClient:
         except Exception:
             return []
 
-    def open_url(self, url: str) -> Any:
-        return self.call_text("browser_open_url", {"url": url})
+    def open_url(self, url: str, new_tab: bool = False, mode: str = "desktop") -> Any:
+        return self.call_text("browser_open_url", {"url": url, "new_tab": new_tab, "mode": mode})
 
     def switch_tab(self, tab_id: str) -> Any:
         return self.call_text("browser_switch_tab", {"tab_id": tab_id})
@@ -348,9 +348,12 @@ def _ensure_flow_tab(
 ) -> tuple[str, dict]:
     tabs = _BM.list_tabs()
     flow_tabs = [t for t in tabs if _is_flow_url(t.get("url"))]
-    tab = next((t for t in flow_tabs if t.get("isActive")), None) or (flow_tabs[0] if flow_tabs else None)
+    # Prefer an active desktop tab cleanly unzoomed
+    tab = next((t for t in flow_tabs if t.get("isActive") and t.get("isDesktopMode")), None) or next(
+        (t for t in flow_tabs if t.get("isDesktopMode")), None
+    ) or (flow_tabs[0] if flow_tabs else None)
     if tab is None:
-        _BM.open_url("https://flow.google.com/")
+        _BM.open_url("https://flow.google.com/", new_tab=False, mode="desktop")
         deadline = time.time() + 25.0
         while time.time() < deadline:
             tabs = _BM.list_tabs()
@@ -362,6 +365,26 @@ def _ensure_flow_tab(
         if tab is None:
             raise RuntimeError("Could not open https://flow.google.com/ in AntiGem browser")
     tab_id = str(tab["id"])
+    # Ensure desktop viewport without pinch-zoom offset (which breaks browser_computer coordinates)
+    if not tab.get("isDesktopMode"):
+        _BM.call_text("browser_set_view_mode", {"tab_id": tab_id, "mode": "desktop"})
+        time.sleep(0.8)
+    try:
+        vv_info = _BM.eval_js(tab_id, "({vv: window.visualViewport ? {w: visualViewport.width, ox: visualViewport.offsetLeft, oy: visualViewport.offsetTop} : null, iw: innerWidth})")
+        vv = (vv_info or {}).get("vv") or {}
+        iw = float((vv_info or {}).get("iw") or 1280)
+        if vv and (float(vv.get("w") or iw) < iw * 0.85 or abs(float(vv.get("ox") or 0)) > 5 or abs(float(vv.get("oy") or 0)) > 5):
+            cur_url = str(tab.get("url") or "https://flow.google.com/")
+            _BM.open_url(cur_url, new_tab=True, mode="desktop")
+            time.sleep(1.5)
+            new_tabs = [t for t in _BM.list_tabs() if _is_flow_url(t.get("url")) and t.get("id") != tab_id]
+            if new_tabs:
+                _BM.call_text("browser_close_tab", {"tab_id": tab_id})
+                tab = next((t for t in new_tabs if t.get("isActive")), new_tabs[-1])
+                tab_id = str(tab["id"])
+            _BM._shot_dims.pop(tab_id, None)
+    except Exception:
+        pass
     if switch_active and not tab.get("isActive"):
         _BM.switch_tab(tab_id)
         time.sleep(0.3)
@@ -379,9 +402,11 @@ def _ensure_flow_tab(
         if not target_pid:
             raise RuntimeError("Google Flow did not return a projectId")
         _navigate_project(tab_id, target_pid)
+        _BM._shot_dims.pop(tab_id, None)
         ui = _wait_for_ui(tab_id, timeout=25.0)
     elif project_id and project_id != cur_pid:
         _navigate_project(tab_id, project_id)
+        _BM._shot_dims.pop(tab_id, None)
         ui = _wait_for_ui(tab_id, timeout=25.0)
 
     if ui.get("projectId"):

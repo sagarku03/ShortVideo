@@ -170,16 +170,51 @@ def load_bundled_flow_mcp_tools() -> list[dict]:
 
 
 def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | None]:
-    """Return optional explicit extension MCP URLs ONLY when configured via env (in-repo browser_mcp is primary)."""
+    """Return ordered [(backend_kind, mcp_url)] for the repo-bundled shortvideo-google-flow WebView extension."""
     env_url = os.environ.get("SHORTVIDEO_FLOW_MCP_URL") or os.environ.get("ANTIGEM_FLOW_MCP_URL")
     env_dev = os.environ.get("ANTIGEM_DEVICE_ID") or os.environ.get("X_DEVICE_ID")
     if env_url and env_dev:
         u = env_url.strip()
         kind = "google-flow" if ("extension=google-flow" in u and "shortvideo-google-flow" not in u) else "shortvideo-google-flow"
         return [(kind, u)], env_dev.strip()
-    if env_url:
-        return [("shortvideo-google-flow", env_url.strip())], env_dev
-    return [], env_dev
+
+    home = Path.home()
+    cfg_paths = [
+        home / ".gemini" / "config" / "mcp_config.json",
+        home / ".gemini" / "antigravity-cli" / "mcp_config.json",
+        home / ".gemini" / "antigravity" / "mcp_config.json",
+    ]
+    found_dev: str | None = env_dev
+    found_bundled_url: str | None = env_url.strip() if env_url else None
+    found_port = "8867"
+
+    for p in cfg_paths:
+        if not p.exists():
+            continue
+        try:
+            servers = json.loads(p.read_text(encoding="utf-8")).get("mcpServers") or {}
+        except Exception:
+            continue
+        for srv_name, srv in servers.items():
+            if not isinstance(srv, dict):
+                continue
+            s_url = str(srv.get("serverUrl") or "")
+            hdrs = srv.get("headers") or {}
+            dev_id = hdrs.get("X-Device-Id") or hdrs.get("x-device-id")
+            if dev_id and not found_dev:
+                found_dev = str(dev_id).strip()
+            if "127.0.0.1:" in s_url and "/mcp?extension=" in s_url:
+                m_port = re.search(r"127\.0\.0\.1:(\d+)", s_url)
+                if m_port:
+                    found_port = m_port.group(1)
+            if not srv.get("disabled") and not found_bundled_url and (
+                "extension=shortvideo-google-flow" in s_url or srv_name == "extension_shortvideo-google-flow"
+            ):
+                found_bundled_url = s_url
+
+    if not found_bundled_url:
+        found_bundled_url = f"http://127.0.0.1:{found_port}/mcp?extension=shortvideo-google-flow"
+    return [("shortvideo-google-flow", found_bundled_url)], found_dev
 
 
 def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
@@ -307,80 +342,94 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
 
 
 def call_bundled_flow_tool(tool_name: str, args: dict | None = None, timeout: float = 190.0) -> dict:
-    """Execute bundled flow_* tools 100% natively in-repo via Browser Automation MCP (zero extension popups)."""
+    """Proxy bundled flow_* tools directly to ShortVideo's own shortvideo-google-flow WebView extension (zero external plugins)."""
     import urllib.error
     import urllib.request
-    from .flow_browser_driver import call_direct_flow_tool, is_browser_mcp_available
 
     raw_args = dict(args or {})
     candidates, device_id = _resolve_antigem_flow_candidates()
+    if not candidates or not device_id:
+        return {
+            "isError": True,
+            "content": [{
+                "type": "text",
+                "text": (
+                    f"Cannot execute '{tool_name}': AntiGem WebView X-Device-Id was not found in "
+                    "~/.gemini/config/mcp_config.json."
+                ),
+            }],
+        }
 
-    # Default & primary path: 100% self-contained in-repo Google Flow driver using browser_mcp
-    if not candidates:
-        if not is_browser_mcp_available():
+    data = None
+    last_404_url = None
+    last_err = None
+    for backend_kind, url in candidates:
+        mapped_name, mapped_args = (
+            _translate_for_builtin_google_flow(tool_name, raw_args)
+            if backend_kind == "google-flow"
+            else (tool_name, raw_args)
+        )
+        payload = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": mapped_name, "arguments": mapped_args},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json", "X-Device-Id": device_id},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            break
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            except Exception:
+                pass
+            if exc.code == 404:
+                last_404_url = url
+                continue
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": f"ShortVideo Flow WebView HTTP {exc.code} calling {mapped_name}: {err_body}"}],
+            }
+        except Exception as exc:
+            last_err = (url, exc)
+            continue
+
+    if data is None:
+        if last_404_url:
             return {
                 "isError": True,
                 "content": [{
                     "type": "text",
                     "text": (
-                        f"Cannot execute '{tool_name}': Browser Automation MCP (browser_mcp) was not found in "
-                        "~/.gemini/config/mcp_config.json. Enable App Settings -> MCP -> Presets -> Browser Automation MCP "
-                        "so ShortVideo drives your open Google Flow tab directly from inside the repository with zero popups."
+                        f"Repo extension 'shortvideo-google-flow' is not active yet in AntiGem ({last_404_url}). "
+                        "Run webview_extension_install(zip_path='/data/user/0/ai.antigem/files/home/.config/shortvideo/shortvideo-google-flow.zip') "
+                        "once and tap Install on the popup (no external google-flow plugin needed)."
                     ),
                 }],
             }
-        res = call_direct_flow_tool(tool_name, raw_args)
+        err_url, exc = last_err if last_err else (candidates[-1][1], "unknown error")
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": f"Could not reach repo extension host ({err_url}) for '{tool_name}': {exc}"}],
+        }
+
+    if "error" in data and data["error"]:
+        err_msg = data["error"].get("message") if isinstance(data["error"], dict) else str(data["error"])
+        res = {"isError": True, "content": [{"type": "text", "text": f"Flow MCP error: {err_msg}"}]}
     else:
-        if not device_id:
-            return {
-                "isError": True,
-                "content": [{
-                    "type": "text",
-                    "text": f"Cannot execute '{tool_name}': ANTIGEM_DEVICE_ID env var is required with SHORTVIDEO_FLOW_MCP_URL.",
-                }],
-            }
-        data = None
-        last_err = None
-        for backend_kind, url in candidates:
-            mapped_name, mapped_args = (
-                _translate_for_builtin_google_flow(tool_name, raw_args)
-                if backend_kind == "google-flow"
-                else (tool_name, raw_args)
-            )
-            payload = json.dumps({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {"name": mapped_name, "arguments": mapped_args},
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=payload,
-                headers={"Content-Type": "application/json", "X-Device-Id": device_id},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
-                break
-            except Exception as exc:
-                last_err = (url, exc)
-                continue
-        if data is None:
-            err_url, exc = last_err if last_err else (candidates[-1][1], "unknown error")
-            return {
-                "isError": True,
-                "content": [{"type": "text", "text": f"Could not reach custom Flow MCP ({err_url}): {exc}"}],
-            }
-        if "error" in data and data["error"]:
-            err_msg = data["error"].get("message") if isinstance(data["error"], dict) else str(data["error"])
-            res = {"isError": True, "content": [{"type": "text", "text": f"Flow MCP error: {err_msg}"}]}
-        else:
-            raw_res = data.get("result")
-            res = raw_res if (isinstance(raw_res, dict) and isinstance(raw_res.get("content"), list)) else {
-                "isError": False,
-                "content": [{"type": "text", "text": json.dumps(raw_res, indent=2, ensure_ascii=False)}],
-            }
+        raw_res = data.get("result")
+        res = raw_res if (isinstance(raw_res, dict) and isinstance(raw_res.get("content"), list)) else {
+            "isError": False,
+            "content": [{"type": "text", "text": json.dumps(raw_res, indent=2, ensure_ascii=False)}],
+        }
 
     # Outer safeguard: if an image generation call returns a quota error, cascade Nano Banana 2.1 -> Nano Banana 2 Lite
     if res.get("isError") and isinstance(args, dict) and not args.get("_no_quota_fallback"):
@@ -450,18 +499,19 @@ def inspect_bundled_flow_extension() -> dict:
             "ready_for_nano_banana_3": bool(has_nb3_manifest and has_nb3_key),
         }
 
-    from .flow_browser_driver import is_browser_mcp_available
     repo_info = _probe_dir(repo_ext)
     home_info = _probe_dir(home_ext)
     return {
-        "driver_mode": "in_repo_browser_mcp",
-        "browser_mcp_ready": is_browser_mcp_available(),
+        "driver_mode": "bundled_webview_extension",
         "external_plugin_required": False,
         "plugin_id": "shortvideo-google-flow",
         "bundled_repo": repo_info,
-        "ready_for_nano_banana_2_1": bool(repo_info.get("present") and is_browser_mcp_available()),
+        "installed_runtime": home_info,
+        "ready_for_nano_banana_2_1": bool(repo_info.get("present")),
         "ready_for_nano_banana_3": bool(repo_info.get("ready_for_nano_banana_3")),
-        "installed_matches_repo_version": bool(repo_info.get("version")),
+        "installed_matches_repo_version": bool(
+            repo_info.get("version") and home_info.get("version") == repo_info.get("version")
+        ),
     }
 
 

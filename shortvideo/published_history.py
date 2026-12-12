@@ -28,10 +28,11 @@ VALID_PLATFORMS = {"instagram", "youtube", "facebook"}
 _STOPWORDS = {
     "what", "would", "happen", "happens", "could", "have", "about", "there", "their",
     "which", "when", "where", "with", "from", "into", "this", "that", "your", "will",
-    "agar", "kya", "hoga", "hoti", "hote", "ho", "toh", "to", "mein", "me", "mai",
-    "par", "aur", "liye", "liye", "ek", "se", "ko", "ka", "ki", "ke", "hi", "bhi",
+    "agar", "kya", "hoga", "hota", "hoti", "hote", "ho", "toh", "to", "mein", "me", "mai",
+    "par", "aur", "liye", "ek", "se", "ko", "ka", "ki", "ke", "hi", "bhi",
     "nahi", "na", "hai", "hain", "tha", "the", "aaj", "kal", "sab", "sirf", "poori",
-    "puri", "tarah", "if", "for", "the", "and", "or", "in", "on", "of", "to", "a", "an",
+    "puri", "tarah", "kabhi", "bana", "bane", "banta", "banti", "jaye", "jaaye",
+    "raha", "rahi", "rahe", "kar", "kare", "karo", "if", "for", "the", "and", "or", "in", "on", "of", "a", "an",
     "क्या", "हो", "अगर", "तो", "में", "पर", "और", "के", "लिए", "एक", "से", "को", "का", "की", "है", "हैं", "नहीं",
 }
 
@@ -87,6 +88,11 @@ _CONCEPT_SYNONYMS: dict[str, str] = {
     "internet": "internet", "wifi": "internet", "cable": "cable", "cables": "cable", "इंटरनेट": "internet",
     "bees": "bee", "bee": "bee", "madhumakkhi": "bee", "madhumakkhiyan": "bee", "मधुमक्खी": "bee",
     "titanic": "titanic", "apollo": "apollo", "upi": "upi",
+    # Spatial proximity & multipliers (bilingual Hinglish / Hindi / English)
+    "kareeb": "closer", "karib": "closer", "paas": "closer", "pas": "closer", "near": "closer",
+    "closer": "closer", "close": "closer", "करीब": "closer", "पास": "closer",
+    "2x": "double", "duguna": "double", "doguna": "double", "guna": "double", "double": "double",
+    "twice": "double", "दोगुना": "double",
 }
 
 
@@ -389,7 +395,7 @@ def check_topic_duplicate(
         wrapper_modifiers = generic_filler | {
             "disappear", "stop", "crash", "ban", "fail", "earth", "india", "history", "future",
             "day", "year", "second", "minute", "hour", "week", "today", "tomorrow",
-            "kal", "abhi", "rahe", "rakha", "jaye", "jayein", "poori", "duniya",
+            "kal", "abhi", "rahe", "rakha", "jaye", "jayein", "poori", "duniya", "hota", "kabhi", "bana",
         }
         c_core = c_concepts - generic_filler
         r_core = r_concepts - generic_filler

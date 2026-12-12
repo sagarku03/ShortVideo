@@ -178,17 +178,20 @@ def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
 
 
 def install_flow_extension():
-    """Sync in-repo Google Flow skills (all 61 flow_* tools run directly inside ShortVideo via browser_mcp, zero install popups)."""
+    """Package bundled shortvideo-google-flow WebView extension ZIP + skills cleanly (never pre-copy unregistered folder)."""
+    import zipfile
+
     src_ext = REPO_ROOT / "extensions" / "shortvideo-google-flow"
     if not src_ext.exists():
         return
     home = Path.home()
-
-    # Clean up stale disabled ~/extensions/shortvideo-google-flow folder if present so no unused plugin card appears
     dst_ext = home / "extensions" / "shortvideo-google-flow"
-    if dst_ext.exists():
-        shutil.rmtree(dst_ext, ignore_errors=True)
-        print(f"[OK] Removed unused WebView copy {dst_ext} (Flow runs natively inside ShortVideo MCP now)")
+
+    # Only sync if AntiGem already registered/installed it via ZIP; otherwise leave ~/extensions/ free for 1-time webview_extension_install
+    if dst_ext.exists() and not _dirs_match_files(src_ext, dst_ext):
+        shutil.rmtree(dst_ext)
+        shutil.copytree(src_ext, dst_ext)
+        print(f"[OK] Synced bundled Flow WebView extension -> {dst_ext}")
 
     # Install shortvideo-google-flow skills into agent skill folders cleanly
     src_skill = src_ext / "SKILL.md"
@@ -203,11 +206,15 @@ def install_flow_extension():
             tdir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_skill, tdir / "SKILL.md")
 
-    # Remove old legacy ZIP if present so agents never try webview_extension_install
-    legacy_zip = home / ".config" / "shortvideo" / "shortvideo-google-flow.zip"
-    if legacy_zip.exists():
-        legacy_zip.unlink()
-    print("[OK] In-repo Google Flow engine configured (zero external plugins / zero install popups).")
+    # Build clean installable ZIP outside repo in ~/.config/shortvideo/
+    zip_out = home / ".config" / "shortvideo" / "shortvideo-google-flow.zip"
+    zip_out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(src_ext.rglob("*")):
+            if p.is_file():
+                zf.write(p, arcname=p.relative_to(src_ext))
+    print(f"[OK] Built ShortVideo Google Flow Studio ZIP -> {zip_out}")
+    print("     If webview_extension_list shows shortvideo-google-flow not loaded yet, call webview_extension_install(zip_path=...) ONCE and approve Install.")
 
 
 def main():
