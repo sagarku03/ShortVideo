@@ -309,6 +309,7 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
         return "flow_cancel", ({"job_id": cid} if cid else raw)
     builtin_name_map = {
         "flow_fetch_live_models": "flow_list_models",
+        "flow_upscale_latest_media": "flow_upscale_image",
         "flow_get_composer_settings": "flow_get_settings",
         "flow_get_model_and_prompt_guide": "flow_get_options",
         "flow_list_project_media": "flow_list_media",

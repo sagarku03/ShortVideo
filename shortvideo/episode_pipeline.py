@@ -470,7 +470,8 @@ def finish_episode(
 
     ana = detect_speech_segments(audio_cand)
     plan_obj = load_plan_dict(plan_file) if plan_file.exists() else {}
-    phrases_data = json.loads(phrases_file.read_text(encoding="utf-8")) if phrases_file.exists() else plan_obj.get("aligned_phrases")
+    raw_phrases = json.loads(phrases_file.read_text(encoding="utf-8")) if phrases_file.exists() else plan_obj.get("aligned_phrases")
+    phrases_data = raw_phrases.get("phrases") or [] if isinstance(raw_phrases, dict) else raw_phrases
 
     cfg = build_project_scaffold(
         l1,

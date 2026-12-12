@@ -155,17 +155,24 @@ def register_mcp_configs(python_bin: Path):
 
 
 def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
-    """Return True if all key JS/JSON files in src_dir already match dst_dir byte-for-byte."""
+    """Return True if src_dir and dst_dir have the exact same relative files and matching JS/JSON/MD contents."""
     if not dst_dir.exists():
         return False
+    src_rels: set[Path] = set()
     for p in src_dir.rglob("*"):
         if not p.is_file() or p.name == ".antigem-source.json":
             continue
         rel = p.relative_to(src_dir)
+        src_rels.add(rel)
         target = dst_dir / rel
         if not target.exists():
             return False
         if p.suffix in (".js", ".json", ".md") and p.read_bytes() != target.read_bytes():
+            return False
+    for p in dst_dir.rglob("*"):
+        if not p.is_file() or p.name == ".antigem-source.json":
+            continue
+        if p.relative_to(dst_dir) not in src_rels:
             return False
     return True
 

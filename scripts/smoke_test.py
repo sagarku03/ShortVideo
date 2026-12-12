@@ -1402,6 +1402,14 @@ def main():
         except ValueError:
             pass
 
+        from shortvideo.published_history import _merge_video_records as _merge_vid
+        m_res = _merge_vid(
+            {"canonical_key": "k1", "status": "rendered", "topic": "Orig Topic", "rendered_at": "2026-12-01T00:00:00Z", "output_path": "/sdcard/a.mp4"},
+            {"canonical_key": "k1", "status": "published", "platforms": ["youtube"]},
+        )
+        assert m_res["status"] == "published" and m_res["topic"] == "Orig Topic" and m_res["output_path"] == "/sdcard/a.mp4", m_res
+        assert _translate_for_builtin_google_flow("flow_upscale_latest_media", {"media_id": "m1"})[0] == "flow_upscale_image"
+
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
 

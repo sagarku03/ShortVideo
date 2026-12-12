@@ -232,8 +232,9 @@ def _merge_video_records(base: dict, incoming: dict) -> dict:
     rank = {"archived": 0, "rendered": 1, "published": 2}
     st_base = str(base.get("status", "rendered"))
     st_inc = str(incoming.get("status", "rendered"))
-    winner = dict(incoming) if rank.get(st_inc, 0) >= rank.get(st_base, 0) else dict(base)
-    other = dict(base) if winner is incoming else dict(incoming)
+    use_inc = rank.get(st_inc, 0) >= rank.get(st_base, 0)
+    winner = dict(incoming) if use_inc else dict(base)
+    other = dict(base) if use_inc else dict(incoming)
 
     merged = dict(other)
     merged.update({k: v for k, v in winner.items() if v not in (None, "", [], {})})

@@ -957,6 +957,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 ana["speech_segments"],
                 worlds=args.get("worlds"),
                 total_duration=ana["duration"],
+                anchors=args.get("anchors"),
             )
         else:
             raise ValueError("Either plan_path or audio_path is required")
