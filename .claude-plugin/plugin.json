@@ -1,6 +1,6 @@
 {
   "name": "shortvideo",
-  "version": "1.1.26",
+  "version": "1.1.27",
   "description": "Universal 9:16 2D Comic Storytelling Short/Reel producer (MCP server + agent skill + FFmpeg/Pillow renderer).",
   "license": "MIT",
   "author": {
