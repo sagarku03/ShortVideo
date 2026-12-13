@@ -463,7 +463,21 @@ def finish_episode(
             }
         save_episode_checkpoint(ep_dir, "scenes_synced", meta={"scene_count": sync_res.get("synced_count")})
 
-    resolved_topic = (topic or meta.get("topic") or ep_dir.name).strip()
+    dossier_topic = ""
+    dossier_file = ep_dir / "research_dossier.json"
+    if dossier_file.exists():
+        try:
+            dossier_topic = str(json.loads(dossier_file.read_text(encoding="utf-8")).get("topic") or "").strip()
+        except Exception:
+            dossier_topic = ""
+    cli_header_topic = " ".join(part.strip() for part in (line1_text or "", line2_text or "") if part and part.strip()).strip()
+    resolved_topic = (
+        topic
+        or meta.get("topic")
+        or dossier_topic
+        or cli_header_topic
+        or ep_dir.name.replace("_", " ").strip().title()
+    ).strip()
     def_l1, def_l2 = _derive_hinglish_header(resolved_topic)
     l1 = line1_text or meta.get("line1_text") or def_l1
     l2 = line2_text or meta.get("line2_text") or def_l2

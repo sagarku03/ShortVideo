@@ -466,7 +466,6 @@ def build_youtube_ai_citation_pack(
         desc_parts.extend(["", "Chapters:", *chapters])
     desc_parts.extend([
         "",
-        f"Search Topics: {', '.join(seed_keywords[:5])}",
         f"Channel: {watermark} | Speculative Science, History & World What-Ifs",
         " ".join(yt_hashtags),
     ])
@@ -532,8 +531,14 @@ def build_multiplatform_seo_pack(
     full_script = " ".join(str(p.get("text", "") if isinstance(p, dict) else p).strip() for p in phrases).strip()
     first_line = (str(phrases[0].get("text", "") if isinstance(phrases[0], dict) else phrases[0]).strip()) if phrases else header_title
 
-    topic_str = str(cfg.get("topic") or header_title or first_line).strip()
-    base_title = str(cfg.get("seo_title") or cfg.get("title") or header_title or first_line).strip()
+    raw_topic = str(cfg.get("topic") or "").strip()
+    if raw_topic and "_" in raw_topic and " " not in raw_topic:
+        raw_topic = header_title or first_line or raw_topic.replace("_", " ").strip().title()
+    topic_str = (raw_topic or header_title or first_line).strip()
+    raw_base = str(cfg.get("seo_title") or cfg.get("title") or "").strip()
+    if raw_base and "_" in raw_base and " " not in raw_base:
+        raw_base = ""
+    base_title = (raw_base or header_title or first_line or topic_str).strip()
     watermark = str(cfg.get("watermark") or "@SochWhatIf").strip()
 
     seed_keywords = expand_seo_seed_keywords(topic_str, base_title, full_script)

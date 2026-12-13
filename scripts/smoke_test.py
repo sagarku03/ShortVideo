@@ -1395,6 +1395,18 @@ def main():
             ex_mp4,
         )
         assert "Bijli Band" in str_seo["recommended_title"] or str_seo["youtube_shorts"]["title"], str_seo
+        assert "Search Topics:" not in str_seo["youtube_shorts"]["description"], str_seo["youtube_shorts"]["description"]
+
+        slug_seo = build_multiplatform_seo_pack(
+            {"topic": "bharat_loan_emi_maaf", "title_lines": ["Agar Sabka Loan", "Aur EMI Maaf Ho?"], "phrases": [{"start": 0.0, "end": 2.0, "text": "Agar sabka loan maaf ho?"}]},
+            ex_mp4,
+        )
+        assert "bharat_loan_emi_maaf" not in slug_seo["youtube_shorts"]["title"] and "bharat_loan_emi_maaf" not in slug_seo["facebook_reels"]["title"], slug_seo
+
+        from shortvideo.ad_suitability_check import check_ad_suitability as _chk_ads_ypp
+        ai_disc = _chk_ads_ypp(script_text="Agar Elon Musk kal HDFC bank khareed le?")
+        assert ai_disc["ai_disclosure_check"]["altered_or_synthetic_label_recommended"] is True, ai_disc
+        assert any(b.lower() == "hdfc" for b in ai_disc["ai_disclosure_check"]["trademark_brands_detected"]), ai_disc
 
         try:
             _val_url("http://[::1]/")

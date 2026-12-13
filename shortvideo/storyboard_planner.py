@@ -8,12 +8,13 @@ MASTER_STYLE_LOCK = (
     "NEVER DSLR photo, NEVER 3D CGI render, NEVER live-action human skin/textures. "
     "Bold uniform black ink outlines, cozy flat cel-shading, consistent topic color palette, "
     "minimalist 2D cartoon characters with clean inked features, NO embedded text, NO watermarks, "
+    "NO real living celebrity likenesses, NO real bank or corporate trademarked brand names (use generic labels only), "
     "NO corner logos, 3:4 edge-to-edge full-bleed vertical comic artwork filling 100% of the canvas (strictly NO multi-panel grids, "
     "NO turnaround character sheets, NO white margins, NO black comic frames or borders)."
 )
 
 STRICT_2D_PREFIX = "Clean 2D flat cartoon comic illustration, bold black ink outlines, flat cel-shading, edge-to-edge full-bleed 3:4"
-STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO white borders, NO outer frames"
+STRICT_2D_NEGATIVE = "STRICTLY 2D comic art ONLY — NO photorealistic photo, NO 3D CGI render, NO white borders, NO outer frames, NO real brand trademarks"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_FILE = REPO_ROOT / "RULES.md"

@@ -112,6 +112,21 @@ _EDSA_MARKERS = re.compile(
     re.I,
 )
 
+# Real living public figures / politicians / tech leaders requiring YouTube Altered/Synthetic check if realistically depicted
+_PUBLIC_FIGURE_RE = re.compile(
+    r"\b(modi|narendra modi|rahul gandhi|amit shah|donald trump|trump|joe biden|biden|"
+    r"vladimir putin|putin|elon musk|mukesh ambani|ambani|gautam adani|adani|"
+    r"virat kohli|ms dhoni|shah rukh khan|salman khan|bill gates|mark zuckerberg)\b",
+    re.I,
+)
+
+# Real-world corporate/bank/brand names that should stay generic in AI comic art prompts
+_TRADEMARK_BRAND_RE = re.compile(
+    r"\b(state bank of india|bank of india|hdfc|icici|axis bank|punjab national bank|"
+    r"google|apple|iphone|amazon|flipkart|zomato|swiggy|reliance|jio|tcs|infosys)\b",
+    re.I,
+)
+
 
 def _load_text_inputs(
     script_text: str | None = None,
@@ -207,6 +222,19 @@ def check_ad_suitability(
     else:
         icon_prediction = "LIMITED_OR_NO_ADS_RISK"
 
+    public_figures = list(dict.fromkeys(m.group(0) for m in _PUBLIC_FIGURE_RE.finditer(combined)))
+    trademark_brands = list(dict.fromkeys(m.group(0) for m in _TRADEMARK_BRAND_RE.finditer(combined)))
+    ai_disclosure_check = {
+        "altered_or_synthetic_label_recommended": bool(public_figures),
+        "public_figures_detected": public_figures[:6],
+        "trademark_brands_detected": trademark_brands[:6],
+        "reason": (
+            f"Real public figure(s) referenced ({', '.join(public_figures[:4])}): if realistically depicted or voice-mimicked, check 'Yes' on YouTube Studio 'Altered or synthetic content'."
+            if public_figures
+            else "Stylized 2D comic What-If content with fictional/abstract framing — generally exempt from YouTube's realistic 'Altered or synthetic content' label."
+        ),
+    }
+
     flagged_sections = {f["self_cert_section"] for f in flags}
     self_cert_guide = {
         "Inappropriate language": "Check YES only if strong profanity remains in spoken VO or text" if "Inappropriate language" in flagged_sections else "None (safely leave unchecked)",
@@ -215,6 +243,7 @@ def check_ad_suitability(
         "Sensitive events": "Avoid direct news tragedy framing; pivot to scientific/ancient EDSA context" if any("Sensitive events" in s for s in flagged_sections) else "None",
         "Adult content": "Declare if suggestive visuals remain" if "Adult content" in flagged_sections else "None",
         "Drug-related content": "Declare if controlled substance discussion remains" if "Drug-related content" in flagged_sections else "None",
+        "Altered or synthetic content": "CHECK YES if real person likeness/realistic fake event is shown" if public_figures else "Optional / Exempt for stylized 2D comics",
     }
 
     recs = []
@@ -230,6 +259,10 @@ def check_ad_suitability(
             recs.append(
                 "Add clear EDSA framing ('What if science / historical record / physics simulation') in line 1 so automated YPP classifiers recognize documentary intent."
             )
+    if public_figures:
+        recs.append(ai_disclosure_check["reason"])
+    if trademark_brands:
+        recs.append(f"Replace real brand/bank signage ({', '.join(trademark_brands[:4])}) with generic signs inside comic art prompts.")
 
     return {
         "ad_suitability_score": score,
@@ -240,6 +273,7 @@ def check_ad_suitability(
         "edsa_markers_found": edsa_matches[:8],
         "flag_count": len(flags),
         "flags": flags,
+        "ai_disclosure_check": ai_disclosure_check,
         "self_certification_guide": self_cert_guide,
         "recommendations": recs,
     }
