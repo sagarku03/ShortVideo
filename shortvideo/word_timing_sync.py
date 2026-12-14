@@ -181,12 +181,32 @@ def _group_expansion_score(groq_tok: str, script_group: list[str]) -> float:
     return -1.5
 
 
+def _spoken_year_words_match(words_list: list[str], candidate_token: str) -> bool:
+    """Match split spoken year words like ['nineteen', 'forty-seven'] or ['19', '47'] onto '1947'."""
+    clean_num = re.sub(r"[^0-9]", "", str(candidate_token or ""))
+    if not (len(clean_num) == 4 and clean_num.isdigit()):
+        return False
+    hi, lo = int(clean_num[:2]), int(clean_num[2:])
+    joined_digits = "".join(re.sub(r"[^0-9]", "", w) for w in words_list)
+    if joined_digits == clean_num:
+        return True
+    toks = [re.sub(r"[^a-z]", "", w.lower()) for w in words_list if re.sub(r"[^a-z]", "", w.lower())]
+    century_map = {14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen", 20: "twenty"}
+    if len(toks) >= 2 and toks[0] == century_map.get(hi):
+        return True
+    if hi == 20 and len(toks) >= 2 and toks[0] == "two" and toks[1] == "thousand":
+        return True
+    return False
+
+
 def _merge_contraction_score(groq_group: list[dict], script_tok: str) -> float:
     """Score K Groq tokens matching 1 script token without crossing pauses, numbers, or sentence boundaries."""
     if groq_group[0]["word"].rstrip().endswith((".", "?", "!")):
         return -1.5
-    if (groq_group[1]["start"] - groq_group[0]["end"]) > 0.04:
+    if (groq_group[1]["start"] - groq_group[0]["end"]) > 0.14:
         return -1.5
+    if _spoken_year_words_match([g["word"] for g in groq_group], script_tok):
+        return 0.94 * len(groq_group)
     if any(_is_digits_like(g["word"]) for g in groq_group) and not any(ch.isalpha() for ch in script_tok):
         return -1.5
     if any(_is_digits_like(g["word"]) for g in groq_group) and _is_digits_like(script_tok):

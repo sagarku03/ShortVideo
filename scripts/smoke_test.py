@@ -1473,6 +1473,48 @@ def main():
         assert m_res["status"] == "published" and m_res["topic"] == "Orig Topic" and m_res["output_path"] == "/sdcard/a.mp4", m_res
         assert _translate_for_builtin_google_flow("flow_upscale_latest_media", {"media_id": "m1"})[0] == "flow_upscale_image"
 
+        # Audio / Voiceover Permanent Fixes: spoken years, tight <=0.16s pause budget, peak headroom, Groq year contraction
+        from shortvideo.voiceover_tts import _ensure_wav_headroom, format_storytelling_script, normalize_hinglish_for_tts
+        tts_norm = normalize_hinglish_for_tts("Agar 1947 mein 24% kamai thi aur 2026 mein 1500 saal ya ₹5,700 mile toh?")
+        assert "nineteen forty-seven" in tts_norm and "twenty twenty-six" in tts_norm and "24 percent" in tts_norm, tts_norm
+        assert "1500 saal" in tts_norm and "5,700 rupaye" in tts_norm, tts_norm
+        fmt_hi = format_storytelling_script("Agar 1947 mein Bharat badla toh?", language="hi", model_id="sonic-3.6")
+        assert "1947" in fmt_hi["phrases"][0] and "nineteen forty-seven" in fmt_hi["continuous_transcript"], fmt_hi
+
+        import wave as _w_hdr, struct as _st_hdr
+        hdr_wav = tmp / "hot_clip.wav"
+        with _w_hdr.open(str(hdr_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(44100)
+            wf.writeframes(_st_hdr.pack("<4h", 32767, -32767, 15000, -15000))
+        assert _ensure_wav_headroom(hdr_wav) is True
+        with _w_hdr.open(str(hdr_wav), "rb") as wf:
+            chk_s = _st_hdr.unpack("<4h", wf.readframes(4))
+        assert max(abs(x) for x in chk_s) <= 29250, chk_s
+
+        yr_aligned = align_groq_words_to_phrases(
+            [{"word": "nineteen", "start": 0.1, "end": 0.3}, {"word": "forty-seven", "start": 0.32, "end": 0.65}],
+            [{"index": 1, "start": 0.0, "end": 0.7, "text": "1947"}],
+        )
+        assert yr_aligned[0]["words"][0]["word"] == "1947" and yr_aligned[0]["words"][0]["end"] >= 0.6, yr_aligned
+
+        # Verify tighten_pauses subtracts interior cushions so total inter-phrase gap stays <= max_pause (never 0.30s overshoot)
+        from shortvideo.audio_analysis import detect_speech_segments, tighten_pauses
+        gap_wav = tmp / "two_phrases_gap.wav"
+        tight_out_wav = tmp / "two_phrases_tight.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.4", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=0.6", "-f", "lavfi", "-i", "sine=frequency=520:duration=0.4", "-filter_complex", "[0:a][1:a][2:a]concat=n=3:v=0:a=1", "-ar", "44100", "-ac", "1", str(gap_wav)],
+            capture_output=True,
+            check=True,
+        )
+        tp_res = tighten_pauses(gap_wav, tight_out_wav, max_pause=0.16, min_silence=0.18)
+        assert tp_res["new_duration"] <= 1.05, tp_res
+        seg_chk = detect_speech_segments(tight_out_wav, min_silence=0.10)["speech_segments"]
+        if len(seg_chk) >= 2:
+            actual_gap = seg_chk[1]["start"] - seg_chk[0]["end"]
+            assert actual_gap <= 0.18, f"Expected tight pause <= 0.16s, got {actual_gap:.3f}s"
+
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
 

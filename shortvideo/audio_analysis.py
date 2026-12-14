@@ -199,11 +199,11 @@ def detect_speech_segments(
 def tighten_pauses(
     audio_path: str | Path,
     output_wav: str | Path,
-    max_pause: float = 0.25,
+    max_pause: float = 0.16,
     noise_db: str = "-35dB",
-    min_silence: float = 0.26,
+    min_silence: float = 0.18,
 ) -> dict:
-    """Compress excessive pauses above max_pause (0.25s default) while preserving dramatic beat breathing room."""
+    """Compress excessive pauses so total inter-phrase silence never exceeds max_pause (0.16s Shorts default)."""
     src = Path(audio_path)
     dst = Path(output_wav)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -229,13 +229,13 @@ def tighten_pauses(
 
     out_samples = []
     new_segments = []
-    pad_samples = int(0.04 * sr)  # tiny natural breath cushion on each side of a spoken phrase
-    pause_samples = int(max_pause * sr)
+    pad_sec = 0.025  # tiny interior breath cushion per side (0.05s combined inside max_pause budget)
+    pad_samples = int(pad_sec * sr)
     fade_len = int(0.015 * sr)
 
     for idx, seg in enumerate(segs):
-        left_pad = int(0.015 * sr) if idx == 0 else pad_samples
-        right_pad = int(0.015 * sr) if idx == len(segs) - 1 else pad_samples
+        left_pad = int(0.012 * sr) if idx == 0 else pad_samples
+        right_pad = int(0.012 * sr) if idx == len(segs) - 1 else pad_samples
         s_idx = max(0, int(seg["start"] * sr) - left_pad)
         e_idx = min(len(samples), int(seg["end"] * sr) + right_pad)
         chunk = list(samples[s_idx:e_idx])
@@ -252,9 +252,11 @@ def tighten_pauses(
         new_segments.append({"start": round(t0, 3), "end": round(t1, 3)})
 
         if idx < len(segs) - 1:
-            orig_gap = float(segs[idx + 1]["start"]) - float(seg["end"])
-            kept_gap = min(orig_gap, max_pause)
-            gap_n = max(int(0.08 * sr), int(kept_gap * sr))
+            orig_gap = max(0.0, float(segs[idx + 1]["start"]) - float(seg["end"]))
+            target_total_gap = min(orig_gap, max_pause)
+            # Subtract interior breath cushions already attached to seg[idx] right & seg[idx+1] left
+            net_zero_gap = max(0.04, target_total_gap - (2.0 * pad_sec))
+            gap_n = int(round(net_zero_gap * sr))
             out_samples.extend([0] * gap_n)
 
     with wave.open(str(dst), "wb") as wf:

@@ -44,18 +44,18 @@ CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
 CARTESIA_VERSION = "2026-08-14"
 DEFAULT_ROHAN_VOICE_ID = "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
 
-# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for punchy 165-178 WPM Shorts delivery
+# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for punchy 170-185 WPM Shorts delivery
 VOICE_STYLE_PRESETS = {
     "storyteller": {
         "speed": "fast",
-        "speed_ratio": 1.09,
+        "speed_ratio": 1.12,
         "emotion": ["curiosity:medium"],
         "sonic3_emotion": "curious",
         "recommended_fx": "clarity",
     },
     "urgent": {
         "speed": "fast",
-        "speed_ratio": 1.13,
+        "speed_ratio": 1.15,
         "emotion": ["surprise:high", "curiosity:high"],
         "sonic3_emotion": "excited",
         "recommended_fx": "clarity",
@@ -103,20 +103,76 @@ _SPELL_SPACED_ACRONYMS = {
 }
 _EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", flags=re.UNICODE)
 
+_ONES_WORDS = {
+    0: "zero", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+    8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen",
+    14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen",
+}
+_TENS_WORDS = {
+    20: "twenty", 30: "thirty", 40: "forty", 50: "fifty",
+    60: "sixty", 70: "seventy", 80: "eighty", 90: "ninety",
+}
+_YEAR_QTY_UNIT_RE = re.compile(
+    r"^\s*(?:rupaye|rupaiye|rupee|rupees|dollars?|rs\.?|inr|usd|saal|sal|years?|year|"
+    r"km|meters?|metres?|m|kg|grams?|gm|litres?|liters?|mahine|months?|month|ghante|hours?|hour|"
+    r"din|days?|day|words?|shabd|bar|baar|guna|times|percent|%|crore|karod|lakh|laakh|hazaar|hazar|"
+    r"million|billion|mah)\b",
+    re.I,
+)
+
+
+def _two_digit_word(n: int) -> str:
+    if n < 20:
+        return _ONES_WORDS[n]
+    tens = (n // 10) * 10
+    rem = n % 10
+    return f"{_TENS_WORDS[tens]}-{_ONES_WORDS[rem]}" if rem else _TENS_WORDS[tens]
+
+
+def _expand_year_to_spoken(year: int) -> str:
+    """Convert 4-digit historical year (1100-2099) into natural spoken year (prevents 'one thousand nine hundred...')."""
+    if 2000 <= year <= 2009:
+        return "two thousand" if year == 2000 else f"two thousand {_ONES_WORDS[year - 2000]}"
+    hi = year // 100
+    lo = year % 100
+    hi_word = _two_digit_word(hi)
+    if lo == 0:
+        return f"{hi_word} hundred"
+    if lo < 10:
+        return f"{hi_word} oh {_ONES_WORDS[lo]}"
+    return f"{hi_word} {_two_digit_word(lo)}"
+
 
 def normalize_hinglish_for_tts(text: str) -> str:
-    """Normalize Hinglish script for crisp Cartesia Sonic-3.6 pronunciation without XML tags or markdown clutter."""
+    """Normalize Hinglish script for crisp Cartesia Sonic-3.6 pronunciation (including natural year reading)."""
     t = clean_manual_punctuation(text)
     t = _EMOJI_STRIP_RE.sub("", t)
     t = re.sub(r"[*_`#]", "", t)
     # Spoken unit & currency expansions so Sonic doesn't mumble symbols
     t = re.sub(r"₹\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 rupaye", t)
     t = re.sub(r"\$\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 dollars", t)
+    t = re.sub(r"\b(\d+(?:\.\d+)?)\s*%", r"\1 percent", t)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*C\b", r"\1 degree Celsius", t, flags=re.I)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*F\b", r"\1 degree Fahrenheit", t, flags=re.I)
     t = re.sub(r"\b(\d[\d,]*(?:\.\d+)?)\s*km/h\b", r"\1 kilometer per hour", t, flags=re.I)
     t = re.sub(r"\b(\d[\d,]*(?:\.\d+)?)\s*m/s\b", r"\1 meter per second", t, flags=re.I)
     t = re.sub(r"\b(\d+(?:\.\d+)?)x\b", r"\1 guna", t, flags=re.I)
+
+    # Convert 4-digit calendar years (1100-2099, un-comma'd, not followed by quantity/unit) -> natural spoken years
+    def _replace_year(m: re.Match) -> str:
+        start, end = m.span()
+        prev_ch = t[start - 1] if start > 0 else " "
+        if prev_ch in (",", ".", "₹", "$", "#"):
+            return m.group(0)
+        tail = t[end : end + 24]
+        if _YEAR_QTY_UNIT_RE.match(tail):
+            return m.group(0)
+        yr = int(m.group(1))
+        if 1100 <= yr <= 2099:
+            return _expand_year_to_spoken(yr)
+        return m.group(0)
+
+    t = re.sub(r"\b(1[1-9]\d{2}|20\d{2})\b", _replace_year, t)
 
     def _fix_upper_token(m: re.Match) -> str:
         tok = m.group(0)
@@ -228,15 +284,15 @@ def format_storytelling_script(
 
 
 def _pause_seconds_for_phrase(text: str) -> float:
-    """Choose natural breathing and dramatic-reveal pause length (0.25-0.32s on twists/questions)."""
+    """Choose tight Shorts-paced breathing and dramatic-reveal pause length (<= 0.18s)."""
     t = text.strip()
     if t.endswith("?"):
-        return 0.30
+        return 0.18
     if t.endswith("!") or "!!" in t or t.endswith("...") or t.endswith("—"):
-        return 0.26
+        return 0.16
     if t.endswith(","):
-        return 0.15
-    return 0.22
+        return 0.10
+    return 0.14
 
 
 def _map_words_to_tokens(phrase_text: str, rel_words: list[dict], cursor: float, dur: float) -> list[dict]:
@@ -554,18 +610,45 @@ def _extract_interaction_binary(resp_json: dict, media_type: str) -> bytes:
     raise RuntimeError(f"Gemini Interactions response did not contain '{media_type}' output.")
 
 
+def _ensure_wav_headroom(wav_path: Path, target_peak_ratio: float = 0.89) -> bool:
+    """Prevent near-0dB PCM clipping in raw TTS WAVs by keeping peaks at or below ~-1.0 dBFS."""
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            params = wf.getparams()
+            if params.sampwidth != 2:
+                return False
+            raw = wf.readframes(wf.getnframes())
+        if not raw:
+            return False
+        samples = struct.unpack(f"<{len(raw) // 2}h", raw)
+        peak = max((abs(s) for s in samples), default=0)
+        limit = int(round(32767 * target_peak_ratio))
+        if peak <= limit or peak == 0:
+            return False
+        scale = limit / float(peak)
+        scaled = [int(round(s * scale)) for s in samples]
+        tmp_p = wav_path.with_name(f".{wav_path.stem}.norm.wav")
+        with wave.open(str(tmp_p), "wb") as wf:
+            wf.setparams(params)
+            wf.writeframes(struct.pack(f"<{len(scaled)}h", *scaled))
+        os.replace(tmp_p, wav_path)
+        return True
+    except Exception:
+        return False
+
+
 def _trim_dead_air_and_realign(
     out_resolved: Path,
     phrases: list[dict],
     duration: float,
     word_source: str,
-    max_pause_sec: float = 0.22,
+    max_pause_sec: float = 0.16,
 ) -> tuple[list[dict], float, bool, float, str]:
-    """Compress lead dead-air and long pauses in WAV, then re-align phrase boundaries cleanly."""
+    """Compress lead dead-air and long pauses in WAV below max_pause_sec, then re-align boundaries."""
     try:
-        vad_info = detect_speech_segments(out_resolved, min_silence=max_pause_sec)
+        vad_info = detect_speech_segments(out_resolved, min_silence=max(0.14, float(max_pause_sec)))
         segs = vad_info.get("speech_segments") or []
-        has_lead_air = bool(segs and float(segs[0]["start"]) > 0.06)
+        has_lead_air = bool(segs and float(segs[0]["start"]) > 0.05)
         has_long_gaps = bool(vad_info.get("silences"))
         if segs and (has_lead_air or has_long_gaps):
             tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
@@ -573,7 +656,7 @@ def _trim_dead_air_and_realign(
                 out_resolved,
                 tight_tmp,
                 max_pause=max_pause_sec,
-                min_silence=max_pause_sec,
+                min_silence=max(0.14, float(max_pause_sec)),
             )
             os.replace(tight_tmp, out_resolved)
             new_dur = float(tight_res["new_duration"])
@@ -594,7 +677,7 @@ def synthesize_gemini_tts_wav(
     out_phrases_json: Path | None = None,
     out_vtt_path: Path | None = None,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.22,
+    max_pause_sec: float = 0.16,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
 ) -> dict:
@@ -724,7 +807,7 @@ def generate_cartesia_voiceover(
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.22,
+    max_pause_sec: float = 0.16,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
 ) -> dict:
@@ -831,6 +914,8 @@ def generate_cartesia_voiceover(
             res["duration"] = new_dur
             res["dead_air_trimmed"] = True
             res["original_duration"] = orig_d
+    if res is not None and out_resolved.exists():
+        res["peak_headroom_clamped"] = _ensure_wav_headroom(out_resolved)
 
     resolved_vtt = (
         out_vtt_path.resolve()

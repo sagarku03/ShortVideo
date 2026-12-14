@@ -890,11 +890,14 @@ def score_script(
     )
     clarity_score = max(20, min(100, clarity_score))
 
-    # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words)
+    # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words) + <=3.5s Hook Pacing Check
     hook_res = score_single_hook(raw_sentences[0], mode=mode)
+    hook_words_cnt = sent_word_counts[0]
+    has_heavy_year_in_hook = bool(re.search(r"\b(?:1[1-9]\d{2}|20\d{2})\b", raw_sentences[0]))
+    hook_sluggish = mode == "shorts" and (hook_words_cnt >= 14 or (hook_words_cnt >= 12 and has_heavy_year_in_hook))
     opening_window = " ".join(raw_sentences[:2])
     early_payoff_hits = len(CONCRETE_RE.findall(opening_window)) + len(STAKE_RE.findall(opening_window))
-    hook_payoff_score = round(hook_res["verdict"] * 0.65 + min(35, 10 + early_payoff_hits * 12))
+    hook_payoff_score = round(hook_res["verdict"] * 0.65 + min(35, 10 + early_payoff_hits * 12) - (8 if hook_sluggish else 0))
 
     # 4. Dual Mid-Story Re-Hooks (~20-52% & ~52-82% for 1-minute hold) + ABT Causal Flow
     n_s = len(raw_sentences)
@@ -991,6 +994,8 @@ def score_script(
     if early_payoff_hits == 0:
         swipe_risks.append("0-8s Micro-Payoff weak: lacks concrete scale/number/stake in first 2 sentences.")
         fixes.append("Put a physical number or immediate visible fallout inside Sentence 1-2 (<8s).")
+    if hook_sluggish:
+        fixes.append(f"Sentence 1 has {hook_words_cnt} words (~>3.5s) — tighten opening hook to <=10-12 crisp spoken words for 0-3s stop.")
 
     if not has_mid_rehook and n_s >= 4:
         swipe_risks.append("Early/Mid Re-Hook missing (~20-52% mark) — needed to hold viewers into Act 2.")

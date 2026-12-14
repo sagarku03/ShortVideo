@@ -1246,11 +1246,16 @@ def discover_topics(
             continue
         dedup_seen.add(title_k)
         dedup_seen.add(ck_preview)
+        ignore_cooldown = (
+            (outliers_path is not None and c.get("lane") == "OUTLIER")
+            or (comments_path is not None and c.get("lane") == "AUDIENCE_DEMAND")
+            or (bool(seed_trends) and c.get("lane") == "TREND_HYBRID")
+        )
         res = score_topic_candidate(
             c,
             past_history=past_history,
             channel_memory=channel_mem,
-            suggested_history=suggested_map,
+            suggested_history=None if ignore_cooldown else suggested_map,
         )
         if res.get("is_duplicate_published"):
             filtered_duplicates.append({"title": res["title"], "match": res.get("duplicate_match_summary")})
