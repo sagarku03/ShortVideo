@@ -5,7 +5,7 @@ description: "Complete 2D Hindi Spy & Intelligence Documentary Production Engine
 
 # 2D Hindi Spy & Intelligence Documentary Production Engine (ISI vs RAW)
 
-> **ShortVideo Google Flow Studio plugin (v1.2.6):** write prompts with this skill, then generate with `flow_generate_media_smart`. Ask the user *Agent Mode or Standard mode (without Agent)?* first. Agent Mode auto-splits >24 prompts into parts of ≤24; Standard mode cleanly exits Agent Mode automatically and auto-switches to Agent Mode on Google 'unusual activity' blocks.
+> **ShortVideo Google Flow Studio plugin (v1.2.8):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
 
 A specialized production pipeline for high-performing Hindi 2D-animation intelligence and historical documentaries on Google Flow (Veo 3.1 / Omni Flash & 🍌 Nano Banana 2.1 / Imagen 3).
 

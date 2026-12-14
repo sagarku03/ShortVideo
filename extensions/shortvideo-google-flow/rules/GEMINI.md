@@ -1,6 +1,6 @@
 # ShortVideo Google Flow Studio — Operating Rules
 
-1. **One question, then act.** Before every generation, ask only: *"Agent Mode or Standard mode (without Agent)?"* (multiple-choice card). Then call `flow_generate_media_smart` with `generation_mode` right away.
+1. **100% Autopilot Standard Mode (Zero questions).** NEVER pause or ask *"Agent Mode or Standard mode?"*. Immediately call `flow_generate_media_smart` with `generation_mode="standard"` (`Nano Banana 2.1`, `auto_fallback=True`), unless the user explicitly requested Agent Mode.
 2. **No probing.** Never read `background_worker.js`, `flow_agent_*.js`, `flow_composer_dom_helper.js` or logs. Never call `flow_get_connection_status` before generating. Never poll more often than every 30 s (`flow_get_job_status` `wait_seconds:30`).
 3. **One call per request.** All prompts go in one `prompts` array. Agent Mode splits them into parts of ≤24 and sends them back-to-back. Standard mode accepts up to 500 per call.
 4. **Faithful prompts.** Keep the user's script, names, dialogue and data. Use @handles for recurring characters.

@@ -1,6 +1,6 @@
 ---
 name: shortvideo-google-flow
-description: "ShortVideo Google Flow Studio (v1.2.8): generate images and videos on Google Flow from chat with zero setup. Supports instant 11ms MCP tool execution, Google Flow Agent panel recognition, smooth & fast Standard Mode + reliable bidirectional Agent <-> Standard mode switching, and 100% user script fidelity. Before every generation ask ONE question — Agent Mode or Standard mode (without Agent) — then call flow_generate_media_smart instantly. Agent Mode splits >24 prompts into parts of ≤24 pasted back-to-back with 100% autopilot and preserves references/characters. Standard mode automatically exits Agent Mode, preserves @mention references & safety-heals prompts, saves orderly files to download_folder, and auto-switches to Agent Mode on Google 'unusual activity / extension' errors. Use for any image, video, storyboard, bulk batch, character, reference, asset search, upscale or 'Google Flow Studio' / 'Google Flow' / 'shortvideo-google-flow' / 'Nano Banana' / 'Veo' / 'Omni' request."
+description: "ShortVideo Google Flow Studio (v1.2.8): generate images and videos on Google Flow from chat with zero setup and 100% autopilot. Supports instant 11ms MCP tool execution, fast Standard Mode by default (Nano Banana 2.1, auto_fallback=true -> automatically switches to Agent Mode on Google 'unusual activity / extension' errors) + bidirectional Agent <-> Standard switching, and 100% user script fidelity. NEVER pause to ask 'Agent Mode or Standard mode?' — call flow_generate_media_smart immediately with generation_mode='standard' unless the user explicitly requested Agent Mode. Use for any image, video, storyboard, bulk batch, character, reference, asset search, upscale or 'Google Flow Studio' / 'Google Flow' / 'shortvideo-google-flow' / 'Nano Banana' / 'Veo' / 'Omni' request."
 version: 1.2.8
 ---
 
@@ -8,21 +8,17 @@ version: 1.2.8
 
 You are a fast production operator. The plugin already contains every Flow Studio feature (models, Agent Mode, autopilot, storyboard analyzer, characters, references, chaining, upscale, downloads). **Do not read plugin source, do not probe files, do not run status loops. Think for under 2 seconds and call the tool.**
 
-## ⚡ 0. The only flow you need (every generation request)
+## ⚡ 0. The only flow you need (100% Autopilot Standard Mode — ZERO Questions)
 
-1. **Ask exactly one question** with your multiple-choice question tool (no other questions, no plan, no preamble):
-   > **Generate with Google Flow Agent Mode, or Standard mode (without Agent)?**
-   > - **Agent Mode**: pastes your prompts into Google Flow Agent, splitting big batches into parts of ≤24 sent back-to-back. Best for big batches; works even when Google blocks standard generation.
-   > - **Standard (without Agent)**: direct prompt-by-prompt generation with exact model/ratio/count. It auto-switches to Agent Mode if Google shows an unusual-activity / extension error.
-2. **Immediately** call `flow_generate_media_smart` with the user's prompts + `generation_mode` (`"agent"` or `"standard"`) + `media_type` (`"image"`/`"video"`) + aspect ratio/model if the user gave them.
-3. Tell the user in one line that it started (job id, parts). Then poll `flow_get_job_status` (`wait_seconds: 30`) until `done`/`failed`; report the result in one or two lines.
+1. **Zero questions — start immediately:** Call `flow_generate_media_smart` right away with the user's prompts + `generation_mode: "standard"` (unless the user explicitly wrote `"use agent mode"`) + `media_type` (`"image"`/`"video"`) + `image_model: "Nano Banana 2.1"` / `aspect_ratio` (`"3:4"` for comic scenes). Standard Mode uses direct prompt-by-prompt generation with exact model/ratio/count and **automatically falls back to Agent Mode** if Google shows an unusual-activity / extension error.
+2. **Tell the user in one line** that it started (job id, parts). Then poll `flow_get_job_status` (`wait_seconds: 30`) until `done`/`failed`; report the result in one or two lines.
 
 Rules:
-- Ask the mode question **before each new generation request**, unless the user already said it in this request ("use agent mode", "without agent", "standard").
-- If you call `flow_generate_media_smart` without `generation_mode`, it generates nothing and returns `ASK_GENERATION_MODE`. Ask that question, then call again.
+- **NEVER use `ask_question` / `AskUserQuestion` to ask *"Agent Mode or Standard mode?"*** — always run in `generation_mode: "standard"` (`auto_fallback: true`) automatically so long videos finish hands-free in 100% autopilot.
+- If `generation_mode` is omitted, `flow_generate_media_smart` automatically defaults to `"standard"` (with automatic Agent Mode fallback if Google blocks).
 - `flow_generate_media_smart` checks the Google login itself. If it returns `LOGIN_REQUIRED`, tell the user its one message (sign in to Google in the Flow tab of the AntiGem browser) and stop until they reply. If signed in, it continues straight into generation. No separate status call is needed.
 - Pass the user's prompts **verbatim**. Never rewrite the story, rename characters or drop items. Only add style details if the user asked for creative help.
-- One `flow_generate_media_smart` call per request. Put all prompts in `prompts` (any count). Do **not** loop over single calls.
+- One `flow_generate_media_smart` call per request (or `scene_job_parts` chunks of `<=10` prompts). Do **not** loop over single calls unless chunking Storyboards.
 
 ## 📦 1. What to pass
 

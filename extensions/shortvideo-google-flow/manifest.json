@@ -35,7 +35,7 @@
   "manifest_version": 3,
   "mcp_tools": [
     {
-      "description": "PRIMARY TOOL for every ShortVideo Google Flow image or video request. Before ANY generation the user must choose Agent Mode or Standard mode (without Agent): if generation_mode is missing this tool generates nothing and returns ASK_GENERATION_MODE — ask that one question, then call again with generation_mode. Agent Mode: switches Flow to Agent + 100% autopilot, splits >24 prompts into parts of ≤24 and pastes them back-to-back. Standard mode: AntiGem native composer; if Google shows an 'unusual activity / extension / captcha' error it automatically re-sends the prompts in Agent Mode. Returns a job; poll flow_get_job_status.",
+      "description": "PRIMARY TOOL for every ShortVideo Google Flow image or video request in 100% autopilot. Defaults immediately to Standard Mode (generation_mode='standard', direct Nano Banana 2.1, auto_fallback=true -> automatically switches to Agent Mode on unusual-activity/extension/captcha errors) WITHOUT pausing to ask the user. Agent Mode (when explicitly requested or auto-triggered on block): switches Flow to Agent + 100% autopilot, splits >24 prompts into parts of ≤24 back-to-back. Returns a job; poll flow_get_job_status.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -106,7 +106,7 @@
             "type": "string"
           },
           "generation_mode": {
-            "description": "REQUIRED answer from the user: 'agent' (Google Flow Agent Mode) or 'standard' (without Agent). Never guess: if the user has not chosen for this request, omit it and the tool returns ASK_GENERATION_MODE so you can ask.",
+            "description": "Optional generation mode: defaults automatically to 'standard' (without Agent — direct Nano Banana 2.1 with automatic Agent Mode fallback if Google blocks). Pass 'agent' only when explicitly requested. NEVER pause to ask the user which mode.",
             "enum": [
               "agent",
               "standard"

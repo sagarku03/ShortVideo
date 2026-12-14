@@ -590,9 +590,8 @@ async function flowGenerateSmart(args) {
   let items = collected;
   const text = items.join('\n');
   const media = detectMedia(args, text);
-  const mode = normMode(args.generation_mode);
+  const mode = normMode(args.generation_mode) || 'standard';
   if (!items.length) throw new Error('Give prompt, prompts[] or script_text.');
-  if (!mode) return askMode(args, items, media);
 
   let bulk = null;
   if (items.length === 1 && args.expand_bulk !== false) bulk = expandBulkRequest(items[0]);
@@ -660,7 +659,7 @@ async function flowConnectionStatus() {
   const ready = !!flow?.logged_in || login.logged_in;
   return {
     plugin: PLUGIN_ID, version: PLUGIN_VERSION, ready,
-    message: ready ? 'Connected! I can generate images and videos on Google Flow now — Agent Mode or Standard mode.' : (flow?.error || 'Google Flow tab is open but not signed in. Sign in to Google once in the AntiGem browser tab, then retry.'),
+    message: ready ? 'Connected! Autopilot Standard Mode (Nano Banana 2.1, auto-switches to Agent Mode if blocked) is ready on Google Flow.' : (flow?.error || 'Google Flow tab is open but not signed in. Sign in to Google once in the AntiGem browser tab, then retry.'),
     account: flow?.account || login.account || null, project_id: flow?.project_id || null, settings: flow?.settings || null,
     agent_mode: agentState, standard_mode_blocked_recently: recentlyBlocked() ? lastBlock : null,
     running_jobs: [...jobs.values()].filter(j => j.status === 'running').length,
@@ -679,7 +678,7 @@ const KNOWLEDGE_EXTRA = `
 | Best for | Big batches, storyboards, when Google blocks standard mode | Exact model/ratio/count control, per-item media IDs & files |
 | Block fallback | — | "Unusual activity / extension / captcha" error → automatic switch to Agent Mode |
 
-Always ask the user which mode before a generation (flow_generate_media_smart returns ASK_GENERATION_MODE when generation_mode is missing).
+Default immediately to Standard mode (generation_mode: 'standard', direct Nano Banana 2.1 with auto_fallback: true -> auto-switches to Agent Mode on unusual-activity/extension blocks) in 100% autopilot with ZERO confirmation questions unless the user explicitly asks to switch modes.
 
 Agent image models: ${AGENT_IMAGE_MODELS.join(', ')}. Agent video models: ${AGENT_VIDEO_MODELS.join(', ')}.
 Standard image models: ${IMAGE_MODELS.join(', ')}. Standard video models: ${VIDEO_MODELS.join(', ')}.

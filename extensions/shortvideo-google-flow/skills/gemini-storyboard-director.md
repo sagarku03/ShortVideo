@@ -5,7 +5,7 @@ description: "Advanced multimodal storyboard director and cinematic choreography
 
 # Gemini Multimodal Storyboard Director Skill
 
-> **ShortVideo Google Flow Studio plugin (v1.2.6):** write prompts with this skill, then generate with `flow_generate_media_smart`. Ask the user *Agent Mode or Standard mode (without Agent)?* first. Agent Mode auto-splits >24 prompts into parts of ≤24; Standard mode cleanly exits Agent Mode automatically and auto-switches to Agent Mode on Google 'unusual activity' blocks.
+> **ShortVideo Google Flow Studio plugin (v1.2.8):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
 
 Based on Google DeepMind & Gemini multimodal storytelling samples from `philschmid/gemini-samples`.
 

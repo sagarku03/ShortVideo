@@ -1575,6 +1575,14 @@ def main():
             _upd._resolve_fetch_target = orig_res
             _upd._fetch_github_api_metadata = orig_api
 
+        # Zero-Question Autopilot Standard Mode Guard: ensure no ASK_GENERATION_MODE popup remains
+        drv_txt = (ROOT / "shortvideo" / "flow_browser_driver.py").read_text(encoding="utf-8")
+        assert '"ASK_GENERATION_MODE"' not in drv_txt, "flow_browser_driver must not return ASK_GENERATION_MODE"
+        rtr_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "flow_mcp_router.js").read_text(encoding="utf-8")
+        assert "normMode(args.generation_mode) || 'standard'" in rtr_txt, "flow_mcp_router.js must default generation_mode to standard"
+        ext_skill_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "SKILL.md").read_text(encoding="utf-8")
+        assert "ASK_GENERATION_MODE" not in ext_skill_txt and "NEVER pause" in ext_skill_txt, "extension SKILL.md must forbid mode popup"
+
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
 

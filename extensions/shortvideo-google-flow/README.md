@@ -20,7 +20,7 @@ The ShortVideo Google Flow Studio engine, built as an AntiGem MCP plugin. There 
 
 | Feature | How it works |
 | --- | --- |
-| **Mode question before every generation** | `flow_generate_media_smart` refuses to generate until the user picks **Agent Mode** or **Standard (without Agent)**. It returns `ASK_GENERATION_MODE`, and the model shows it as one multiple-choice card. |
+| **100% Autopilot Standard Mode** | `flow_generate_media_smart` defaults automatically to **Standard (without Agent)** (`Nano Banana 2.1`, `auto_fallback: true`) with ZERO blocking popup questions, unless the user explicitly chooses `generation_mode: "agent"`. |
 | **Agent Mode 24-per-part queue** | Any number of prompts (or "100 images of X", "1 to 1000 …") is split into parts of **≤24** and pasted into Google Flow Agent **back-to-back**. Each part is sent with a trusted touch, credit cards are auto-approved and Agent questions are auto-answered. |
 | **Automatic block fallback** | If standard generation hits Google's **"unusual activity" / extension / captcha** block, unsent prompts are cancelled and every blocked prompt is re-sent through Agent Mode. For the next 15 minutes, standard requests route straight to Agent Mode. This also covers the standard `flow_*` tools. |
 | **Google login check** | Before any generation the engine checks that a Google account is signed in to Flow in the AntiGem browser. If not, it returns `LOGIN_REQUIRED` with one message for the user and generates nothing. |
@@ -57,6 +57,5 @@ Standard mode runs on AntiGem's native Flow engine, the same one used by the bun
 2. Sign in to Google once in the Flow tab in the AntiGem browser.
 
 ## Example
-> **User:** Generate these 60 poster prompts in 9:16 …
-> **Assistant:** *(card)* Agent Mode or Standard mode (without Agent)? → **Agent Mode**
-> → `flow_generate_media_smart {prompts:[…60], generation_mode:"agent", media_type:"image", aspect_ratio:"9:16"}` → job `a1b2c3d4`, 3 parts (24 + 24 + 12) → poll → done.
+> **User:** Generate these 25 comic prompts in 3:4 …
+> **Assistant:** *(zero questions — instant autopilot)* → `flow_generate_media_smart {prompts:[…25], generation_mode:"standard", media_type:"image", image_model:"Nano Banana 2.1", aspect_ratio:"3:4", auto_fallback:true}` → poll → done.

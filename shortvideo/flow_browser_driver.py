@@ -1551,16 +1551,10 @@ def call_direct_flow_tool(tool_name: str, args: dict | None = None) -> dict[str,
             "flow_run_agent_mode_bulk_queue",
             "flow_run_storyboard_pipeline",
         ):
-            gen_mode = raw.get("generation_mode")
-            if tool_name == "flow_generate_media_smart" and not gen_mode:
-                return _text_result({
-                    "status": "ASK_GENERATION_MODE",
-                    "question": "Generate with Google Flow Agent Mode, or Standard mode (without Agent)?",
-                    "options": ["Standard (without Agent)", "Agent Mode"],
-                })
+            gen_mode = str(raw.get("generation_mode") or "standard").strip().lower()
             if tool_name in ("flow_run_agent_mode_storyboard", "flow_run_agent_mode_bulk_queue"):
                 gen_mode = "agent"
-            elif not gen_mode:
+            elif gen_mode not in ("agent", "standard"):
                 gen_mode = "standard"
 
             if time.time() < _STANDARD_BLOCKED_UNTIL and gen_mode == "standard" and bool(raw.get("auto_fallback", True)):
