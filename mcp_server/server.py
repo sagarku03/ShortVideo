@@ -194,8 +194,9 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_render_mp4_video",
         "description": (
-            "Render a mobile-player-safe 2K (1440x2560) 60fps H.264 High@L5.1 MP4 Short/Reel from project.json "
-            "and save by default inside Download/ShortVideos/ (with synced .srt, _cover.png & SEO pack)."
+            "Render a mobile-player-safe 2K (1440x2560) 60fps H.264 High@L5.1 MP4 Short/Reel from project.json, "
+            "auto-save topic+script to GitHub memory ([skip ci]), and save in Download/ShortVideos/ with .srt, _cover.png & "
+            "multiplatform_seo.copy_paste_markdown (output verbatim so EVERY SEO field is in its own 1-click ```text code block)."
         ),
         "inputSchema": {
             "type": "object",
@@ -707,7 +708,8 @@ CORE_TOOLS = [
         "name": "shortvideo_finish_and_render_episode",
         "description": (
             "Fast 1-call post-Flow pipeline: syncs ~/flow-media in parallel, cleans dual corner watermarks, enforces "
-            "NON_2D_STYLE strict-2D QA, scaffolds project.json, validates, runs scroll-stop/ad/channel audits, and renders 2K 60fps MP4."
+            "NON_2D_STYLE strict-2D QA, scaffolds project.json, validates, audits, auto-saves topic+script to GitHub ([skip ci]), "
+            "renders 2K 60fps MP4, and returns multiplatform_seo.copy_paste_markdown (present VERBATIM so EVERY SEO field has its own 1-click ```text code block; NEVER combine fields into one code block)."
         ),
         "inputSchema": {
             "type": "object",
@@ -734,9 +736,9 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_generate_social_seo_pack",
         "description": (
-            "Generate & lint unified YouTube Shorts (with GEO/AI Citation breakdown, chapters & 5 High-CTR Title Variants), "
-            "Instagram Reels (125-char '...more' preview, <=5 specific tags, search terms in body), Facebook Reels (40-80 char punch, <=2 tags), "
-            "and AI-slop humanizer audit from project.json or raw topic/captions."
+            "Generate & lint unified YouTube Shorts, Instagram Reels, and Facebook Reels SEO pack + copy_paste_markdown "
+            "(where EVERY field — Title, Description/Caption, Tags, Hashtags, Pinned Comment — is isolated in its own 1-click "
+            "```text code block; always present copy_paste_markdown verbatim instead of merging fields into one block)."
         ),
         "inputSchema": {
             "type": "object",

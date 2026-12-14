@@ -2060,6 +2060,12 @@ def build_video(
                 k: (publish_pack.get("facebook_reels") or {}).get(k)
                 for k in ("title", "caption", "tags", "tags_csv", "hashtags", "pinned_comment")
             },
+            "copy_paste_markdown": publish_pack.get("copy_paste_markdown"),
+            "delivery_format_instruction": (
+                "Output multiplatform_seo['copy_paste_markdown'] verbatim in chat so every field "
+                "(Title, Description/Caption, Tags, Hashtags, Pinned Comment) stays in its OWN separate "
+                "1-click ```text code block. NEVER glue multiple fields into one code block."
+            ),
         } if "publish_pack" in locals() and isinstance(publish_pack, dict) else None,
         "render_sec": round(time.monotonic() - t_start, 2),
     }

@@ -92,6 +92,9 @@ def install_skills():
     gemini_skills = home / ".gemini" / "config" / "skills"
     if gemini_skills.exists():
         targets.append(gemini_skills / "shortvideo")
+    opencode_skills = home / ".config" / "opencode" / "skills"
+    if (home / ".config" / "opencode").exists():
+        targets.append(opencode_skills / "shortvideo")
 
     for target_dir in targets:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -202,6 +205,8 @@ def install_flow_extension():
         ]
         if (home / ".gemini" / "config" / "skills").exists():
             skill_targets.append(home / ".gemini" / "config" / "skills" / "shortvideo-google-flow")
+        if (home / ".config" / "opencode").exists():
+            skill_targets.append(home / ".config" / "opencode" / "skills" / "shortvideo-google-flow")
         for tdir in skill_targets:
             tdir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_skill, tdir / "SKILL.md")

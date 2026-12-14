@@ -639,39 +639,47 @@ def build_multiplatform_seo_pack(
             "issues": human_audit["issues"],
         },
     }
+    copy_md = format_seo_copy_blocks_markdown(pack)
+    pack["copy_paste_markdown"] = copy_md
     if out_json is not None:
         out_json.parent.mkdir(parents=True, exist_ok=True)
         out_json.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         if seo_txt_path is not None:
-            ig = pack["instagram_reels"]
-            fb = pack["facebook_reels"]
-            yt = pack["youtube_shorts"]
-            seo_txt = "\n".join([
-                "=== 1. YOUTUBE SHORTS ===",
-                f"Title: {yt['title']}",
-                f"Tags: {yt['tags_csv']}",
-                f"Hashtags: {' '.join(yt['hashtags'])}",
-                f"Pinned Comment: {yt['pinned_comment']}",
-                "Description:",
-                yt["description"],
-                "",
-                "=== 2. INSTAGRAM REELS ===",
-                f"Cover/Alt Title: {ig['title']}",
-                f"Topics: {', '.join(ig['topics'])}",
-                f"Tags: {ig['tags_csv']}",
-                f"Hashtags: {' '.join(ig['hashtags'])}",
-                f"Pinned Comment: {ig['pinned_comment']}",
-                "Caption:",
-                ig["caption"],
-                "",
-                "=== 3. FACEBOOK REELS ===",
-                f"Title: {fb['title']}",
-                f"Tags: {fb['tags_csv']}",
-                f"Hashtags: {' '.join(fb['hashtags'])}",
-                f"Pinned Comment: {fb['pinned_comment']}",
-                "Description / Caption:",
-                fb["caption"],
-                "",
-            ])
-            seo_txt_path.write_text(seo_txt, encoding="utf-8")
+            seo_txt_path.write_text(copy_md + "\n", encoding="utf-8")
     return pack
+
+
+def format_seo_copy_blocks_markdown(pack: dict) -> str:
+    """Render each SEO field into its OWN standalone 1-click copyable Markdown code block across all 3 platforms."""
+    yt = pack.get("youtube_shorts") or {}
+    ig = pack.get("instagram_reels") or {}
+    fb = pack.get("facebook_reels") or {}
+
+    def _blk(label: str, value: str) -> str:
+        clean = str(value or "").replace("```", "").strip()
+        return f"**{label}:**\n```text\n{clean}\n```"
+
+    sections = [
+        "### 1. YouTube Shorts",
+        _blk("Title", str(yt.get("title") or "")),
+        _blk("Description", str(yt.get("description") or "")),
+        _blk("Tags (tags_csv)", str(yt.get("tags_csv") or "")),
+        _blk("Hashtags", " ".join(yt.get("hashtags") or [])),
+        _blk("Pinned Comment", str(yt.get("pinned_comment") or "")),
+        "",
+        "### 2. Instagram Reels",
+        _blk("Cover / Alt Title", str(ig.get("title") or "")),
+        _blk("Caption", str(ig.get("caption") or "")),
+        _blk("Topics", ", ".join(ig.get("topics") or [])),
+        _blk("Tags (tags_csv)", str(ig.get("tags_csv") or "")),
+        _blk("Hashtags", " ".join(ig.get("hashtags") or [])),
+        _blk("Pinned Comment", str(ig.get("pinned_comment") or "")),
+        "",
+        "### 3. Facebook Reels",
+        _blk("Title", str(fb.get("title") or "")),
+        _blk("Description / Caption", str(fb.get("caption") or "")),
+        _blk("Tags (tags_csv)", str(fb.get("tags_csv") or "")),
+        _blk("Hashtags", " ".join(fb.get("hashtags") or [])),
+        _blk("Pinned Comment", str(fb.get("pinned_comment") or "")),
+    ]
+    return "\n\n".join(sections)

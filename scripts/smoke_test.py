@@ -1455,6 +1455,9 @@ def main():
             ex_mp4,
         )
         assert "Option 1 ya Option 2" in debate_seo["youtube_shorts"]["pinned_comment"], debate_seo["youtube_shorts"]["pinned_comment"]
+        assert "copy_paste_markdown" in debate_seo and debate_seo["copy_paste_markdown"].count("```text") == 16, debate_seo.get("copy_paste_markdown")
+        assert "Title:" not in debate_seo["copy_paste_markdown"].split("```text")[1], debate_seo["copy_paste_markdown"]
+        assert fin_res["render"]["multiplatform_seo"]["copy_paste_markdown"].count("```text") == 16, fin_res["render"]["multiplatform_seo"]
 
         try:
             _val_url("http://[::1]/")
