@@ -237,15 +237,6 @@ def _normalize_platforms(platforms: Iterable[str] | str | None, default_all: boo
     return out
 
 
-def _empty_ledger() -> dict:
-    return {
-        "schema_version": 1,
-        "channel": "@SochWhatIf",
-        "updated_at": None,
-        "videos": [],
-    }
-
-
 def _read_json_file(path: Path) -> dict | None:
     if not path.exists():
         return None

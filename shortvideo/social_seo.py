@@ -94,11 +94,6 @@ _ENGAGE_ASK_RE = re.compile(
 )
 
 
-def _format_chapter_ts(seconds: float) -> str:
-    sec = max(0, int(round(float(seconds))))
-    return f"{sec // 60:02d}:{sec % 60:02d}"
-
-
 def _looks_mostly_english(text: str) -> bool:
     """Return True when text contains standard English structure words rather than Roman Hinglish."""
     low = f" {text.lower()} "

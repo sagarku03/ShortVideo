@@ -595,15 +595,6 @@ def align_phrases_to_audio(
         seg_active_cum.append(seg_active_cum[-1] + max(0.0, float(s["end"]) - float(s["start"])))
     total_active = max(0.25, seg_active_cum[-1])
 
-    def _active_time_at(t: float) -> float:
-        for i, s in enumerate(fine_segs):
-            s0, s1 = float(s["start"]), float(s["end"])
-            if t <= s0:
-                return seg_active_cum[i]
-            if t <= s1:
-                return seg_active_cum[i] + (t - s0)
-        return total_active
-
     def _wall_time_at_active(a: float) -> float:
         a = max(0.0, min(total_active, a))
         for i, s in enumerate(fine_segs):

@@ -109,17 +109,6 @@ def _ncc_map_numpy(
         return np.where(denom >= 1e-4, cov / denom, -1.0)
 
 
-def _best_ncc_numpy(roi_lum: "np.ndarray", roi_int: "np.ndarray", roi_sq_int: "np.ndarray", size: int) -> tuple[int, int, float]:
-    """Compute peak (x, y, score) from exact 2D Normalized Cross-Correlation over an ROI."""
-    ncc_map = _ncc_map_numpy(roi_lum, roi_int, roi_sq_int, size)
-    if ncc_map is None:
-        return 0, 0, -1.0
-    vw = ncc_map.shape[1]
-    flat_idx = int(np.argmax(ncc_map))
-    by, bx = divmod(flat_idx, vw)
-    return int(bx), int(by), float(ncc_map[by, bx])
-
-
 def _valid_corner(x: int, y: int, size: int, w: int, h: int) -> bool:
     cx = x + size / 2.0
     cy = y + size / 2.0

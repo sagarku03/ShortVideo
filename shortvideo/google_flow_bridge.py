@@ -217,12 +217,6 @@ def _resolve_antigem_flow_candidates() -> tuple[list[tuple[str, str]], str | Non
     return [("shortvideo-google-flow", found_bundled_url)], found_dev
 
 
-def _resolve_antigem_flow_endpoint() -> tuple[str | None, str | None]:
-    """Discover primary AntiGem WebView Flow extension MCP URL and X-Device-Id."""
-    cands, dev_id = _resolve_antigem_flow_candidates()
-    return (cands[0][1] if cands else None), dev_id
-
-
 def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str, dict]:
     """Translate clean bundled flow_* tools into built-in AntiGem google-flow (v2.1) fallback payloads."""
     raw = dict(args or {})

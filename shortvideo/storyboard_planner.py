@@ -420,12 +420,6 @@ def _word_objects_in_window(word_timings: list[dict], f_start: float, f_end: flo
     return [{"word": str(best["word"]), "start": st, "end": en, "duration_ms": max(1, int(round((en - st) * 1000)))}]
 
 
-def _words_in_window(word_timings: list[dict], f_start: float, f_end: float, fallback_text: str) -> str:
-    """Return the exact words spoken inside [f_start, f_end] without future-phrase drift."""
-    objs = _word_objects_in_window(word_timings, f_start, f_end)
-    return " ".join(o["word"] for o in objs) if objs else fallback_text
-
-
 def _slice_phrase_for_frame(text: str, frame_idx: int, total_frames: int) -> str:
     """Return the approximate spoken sub-clause slice for a frame inside a multi-cut phrase."""
     words = text.split()

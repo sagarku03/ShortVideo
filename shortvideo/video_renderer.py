@@ -568,13 +568,6 @@ def _find_caption_state(t: float, chunks, chunk_ptr: int):
     return chunk_ptr, None, None
 
 
-def draw_caption(frame: Image.Image, t: float, chunks, sub_font: ImageFont.FreeTypeFont):
-    """Draw clean steady word-by-word captions (Yellow active word, White others) without pop/bounce."""
-    _, c_idx, active_idx = _find_caption_state(t, chunks, 0)
-    if c_idx is not None:
-        _render_caption_group(frame, chunks[c_idx][2], active_idx, sub_font)
-
-
 _HW_ENCODER_CANDIDATES = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mediacodec")
 _ENCODER_PROBE_CACHE: dict[str, str] = {}
 _FILTER_PROBE_CACHE: set[str] | None = None
