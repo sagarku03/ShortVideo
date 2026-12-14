@@ -156,6 +156,24 @@ def register_mcp_configs(python_bin: Path):
             codex_cfg.write_text(existing.rstrip() + "\n" + block, encoding="utf-8")
             print(f"[OK] Registered MCP server in {codex_cfg}")
 
+    opencode_cfg = home / ".config" / "opencode" / "opencode.jsonc"
+    if opencode_cfg.exists():
+        try:
+            oc_data = json.loads(opencode_cfg.read_text(encoding="utf-8"))
+            if isinstance(oc_data, dict):
+                mcp_obj = oc_data.setdefault("mcp", {})
+                servers_obj = mcp_obj.setdefault("servers", {})
+                servers_obj["shortvideo"] = {
+                    "type": "local",
+                    "command": [str(python_bin), "-m", "mcp_server"],
+                    "protocol": "legacy",
+                    "environment": env_block,
+                }
+                opencode_cfg.write_text(json.dumps(oc_data, indent=2) + "\n", encoding="utf-8")
+                print(f"[OK] Registered MCP server in {opencode_cfg}")
+        except Exception:
+            pass
+
 
 def _dirs_match_files(src_dir: Path, dst_dir: Path) -> bool:
     """Return True if src_dir and dst_dir have the exact same relative files and matching JS/JSON/MD contents."""

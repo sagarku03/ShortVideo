@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 
 from . import __version__
@@ -28,6 +29,7 @@ from .social_seo import build_multiplatform_seo_pack
 from .storyboard_planner import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
 from .topic_discovery import discover_topics
 from .scene_continuity import check_visual_continuity
+from .updater import GITHUB_REPO_URL, check_for_updates, update_repository
 from .voiceover_tts import format_storytelling_script, generate_cartesia_voiceover
 from .watermark_remover import batch_clean_watermarks
 from .word_timing_sync import sync_phrases_with_groq
@@ -315,7 +317,17 @@ def main():
     p_fe.add_argument("--fps", type=int, default=60)
     p_fe.add_argument("--output", default=None)
 
-    sub.add_parser("doctor", help="Check ffmpeg, skills, and MCP server registration across AntiGem/Claude/Codex")
+    p_cu = sub.add_parser("check-update", help="Check installed ShortVideo version vs official GitHub repository")
+    p_cu.add_argument("--branch", default="main")
+    p_cu.add_argument("--offline", action="store_true", help="Inspect local repo only without querying GitHub")
+
+    p_up = sub.add_parser("update", help="Pull latest ShortVideo from GitHub, preserve memory, and reinstall skills/MCP/CLI")
+    p_up.add_argument("--branch", default="main")
+    p_up.add_argument("-y", "--yes", action="store_true", help="Confirm applying the update without interactive prompt")
+    p_up.add_argument("--no-reinstall", action="store_true", help="Pull git only without running install.py")
+    p_up.add_argument("--no-register-mcp", action="store_true", help="Skip refreshing MCP client configs during install.py")
+
+    sub.add_parser("doctor", help="Check ffmpeg, skills, GitHub repo link, and MCP server registration across agents")
 
     args = parser.parse_args()
 
@@ -719,6 +731,25 @@ def main():
             output_path=args.output,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "check-update":
+        print(json.dumps(check_for_updates(branch=args.branch, check_remote=not args.offline), indent=2, ensure_ascii=False))
+    elif args.cmd == "update":
+        confirm = bool(args.yes)
+        if not confirm and sys.stdin.isatty():
+            chk = check_for_updates(branch=args.branch, check_remote=True)
+            print(chk.get("summary", ""))
+            if not chk.get("update_available"):
+                print(json.dumps(chk, indent=2, ensure_ascii=False))
+                return
+            ans = input("Update ShortVideo from GitHub now? [y/N]: ").strip().lower()
+            confirm = ans in {"y", "yes"}
+        res = update_repository(
+            branch=args.branch,
+            confirm=confirm,
+            reinstall=not args.no_reinstall,
+            register_mcp=not args.no_register_mcp,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "doctor":
         home = Path.home()
         mcp_files = {}
@@ -735,8 +766,18 @@ def main():
                     mcp_files[str(p)] = "shortvideo" in data.get("mcpServers", {})
                 except Exception as exc:
                     mcp_files[str(p)] = f"error: {exc}"
+        opencode_cfg = home / ".config" / "opencode" / "opencode.jsonc"
+        if opencode_cfg.exists():
+            try:
+                oc_data = json.loads(opencode_cfg.read_text(encoding="utf-8"))
+                mcp_files[str(opencode_cfg)] = "shortvideo" in (oc_data.get("mcp") or {}).get("servers", {})
+            except Exception as exc:
+                mcp_files[str(opencode_cfg)] = f"error: {exc}"
+        local_info = check_for_updates(check_remote=False)
         print(json.dumps({
             "version": __version__,
+            "github_repo_url": GITHUB_REPO_URL,
+            "local_repo": local_info.get("local_repo"),
             "ffmpeg": shutil.which("ffmpeg"),
             "ffprobe": shutil.which("ffprobe"),
             "shortvideo_cli": shutil.which("shortvideo"),

@@ -1,6 +1,8 @@
 """Spec-compliant MCP stdio JSON-RPC 2.0 server for ShortVideo (clean still sequential mode)."""
 
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -46,6 +48,7 @@ from shortvideo.social_seo import (
 from shortvideo.storyboard_planner import DEFAULT_WATERMARK, build_continuity_plan, build_project_scaffold, get_playbook
 from shortvideo.topic_discovery import discover_topics
 from shortvideo.scene_continuity import check_visual_continuity
+from shortvideo.updater import check_for_updates, get_repo_root, update_repository
 from shortvideo.voiceover_tts import generate_cartesia_voiceover
 from shortvideo.word_timing_sync import sync_phrases_with_groq
 from . import __version__
@@ -795,12 +798,126 @@ CORE_TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "shortvideo_check_for_updates",
+        "description": (
+            "Check currently installed ShortVideo version/commit vs the official GitHub repository "
+            "(https://github.com/sagarku03/ShortVideo). Reports installed vs latest version, release notes, "
+            "and commits behind. If update_available=true, ALWAYS show the changes to the user and ask "
+            "'Kya aapko update karna hai?' BEFORE calling shortvideo_update_repository."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "branch": {"type": "string", "description": "GitHub branch to check (default 'main')."},
+                "check_remote": {"type": "boolean", "description": "Query GitHub API and git fetch (default true)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_update_repository",
+        "description": (
+            "Update ShortVideo directly from https://github.com/sagarku03/ShortVideo after user confirmation: "
+            "pulls latest commits/release safely while preserving channel video memory, runs install.py to refresh "
+            "CLI/MCP/skills/Flow extension ZIP, and refreshes running MCP tools from disk."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "branch": {"type": "string", "description": "GitHub branch to pull (default 'main')."},
+                "confirm": {"type": "boolean", "description": "Must be true after user confirms they want to update."},
+                "reinstall": {"type": "boolean", "description": "Re-run install.py to sync skills, CLI, and Flow ZIP (default true)."},
+                "register_mcp": {"type": "boolean", "description": "Refresh MCP registrations across AntiGem/Claude/Codex/Gemini/OpenCode (default true)."},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _CORE_NAMES = {t["name"] for t in CORE_TOOLS}
 _BUNDLED_FLOW_TOOLS = [t for t in load_bundled_flow_mcp_tools() if t["name"] not in _CORE_NAMES]
 _BUNDLED_FLOW_NAMES = {t["name"] for t in _BUNDLED_FLOW_TOOLS}
 TOOLS = CORE_TOOLS + _BUNDLED_FLOW_TOOLS
+
+
+def _read_disk_repo_marker() -> tuple[str, str]:
+    """Read tiny VERSION + git ref marker so an already-running MCP server detects disk updates."""
+    root = get_repo_root()
+    ver = ""
+    head_ref = ""
+    try:
+        vf = root / "VERSION"
+        if vf.exists():
+            ver = vf.read_text(encoding="utf-8", errors="ignore").strip()
+    except Exception:
+        pass
+    try:
+        hf = root / ".git" / "HEAD"
+        if hf.exists():
+            raw_head = hf.read_text(encoding="utf-8", errors="ignore").strip()
+            if raw_head.startswith("ref: "):
+                ref_p = root / ".git" / raw_head[5:].strip()
+                head_ref = ref_p.read_text(encoding="utf-8", errors="ignore").strip() if ref_p.exists() else raw_head
+            else:
+                head_ref = raw_head
+    except Exception:
+        pass
+    return (ver, head_ref)
+
+
+_BOOT_REPO_MARKER = _read_disk_repo_marker()
+_CODE_UPDATED_IN_PROCESS = False
+
+
+def _disk_code_changed() -> bool:
+    """Return True when disk repo version/commit changed after this MCP process started."""
+    if os.environ.get("SHORTVIDEO_MCP_ONESHOT") == "1":
+        return False
+    return _CODE_UPDATED_IN_PROCESS or (_read_disk_repo_marker() != _BOOT_REPO_MARKER)
+
+
+def _refresh_tools_from_disk() -> bool:
+    """Reload TOOLS list in a clean subprocess after self-update so tools/list reflects new schemas."""
+    global TOOLS, _CORE_NAMES, _BUNDLED_FLOW_NAMES
+    try:
+        root = get_repo_root()
+        proc = subprocess.run(
+            [sys.executable, "-c", "import json; from mcp_server.server import TOOLS; print(json.dumps(TOOLS))"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            refreshed = json.loads(proc.stdout.strip())
+            if isinstance(refreshed, list) and refreshed:
+                TOOLS = refreshed
+                _CORE_NAMES = {t["name"] for t in refreshed if not str(t.get("name", "")).startswith("flow_")}
+                _BUNDLED_FLOW_NAMES = {t["name"] for t in refreshed if str(t.get("name", "")).startswith("flow_")}
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _delegate_tool_call_to_fresh_subprocess(name: str, args: dict) -> dict:
+    """Execute tool call in a clean subprocess so updated disk code runs without stale bytecode."""
+    root = get_repo_root()
+    env = dict(os.environ)
+    env["SHORTVIDEO_MCP_ONESHOT"] = "1"
+    env["PYTHONPATH"] = str(root)
+    proc = subprocess.run(
+        [sys.executable, "-m", "mcp_server", "--call-tool", name],
+        cwd=str(root),
+        input=json.dumps(args or {}, ensure_ascii=False),
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout).strip() or f"Subprocess tool call failed ({proc.returncode})")
+    return json.loads(proc.stdout.strip())
 
 
 def _resolve_timed_phrases_with_meta(
@@ -834,7 +951,12 @@ def _resolve_timed_phrases(audio_path: str, args: dict) -> list[dict] | None:
 
 
 def handle_tool_call(name: str, args: dict) -> dict:
-    """Dispatch MCP tool invocation to shared shortvideo modules."""
+    """Dispatch MCP tool invocation to shared shortvideo modules (delegating to disk code after self-update)."""
+    global _CODE_UPDATED_IN_PROCESS
+
+    if _disk_code_changed() and name != "shortvideo_update_repository":
+        return _delegate_tool_call_to_fresh_subprocess(name, args)
+
     if name == "shortvideo_read_production_rules":
         return {"version": __version__, **get_playbook()}
 
@@ -1292,6 +1414,24 @@ def handle_tool_call(name: str, args: dict) -> dict:
             fallback_on_error=False if args.get("api_key") else True,
         )
 
+    if name == "shortvideo_check_for_updates":
+        return check_for_updates(
+            branch=str(args.get("branch", "main")),
+            check_remote=bool(args.get("check_remote", True)),
+        )
+
+    if name == "shortvideo_update_repository":
+        res = update_repository(
+            branch=str(args.get("branch", "main")),
+            confirm=bool(args.get("confirm", True)),
+            reinstall=bool(args.get("reinstall", True)),
+            register_mcp=bool(args.get("register_mcp", True)),
+        )
+        if res.get("updated"):
+            _CODE_UPDATED_IN_PROCESS = True
+            res["tools_refreshed_in_memory"] = _refresh_tools_from_disk()
+        return res
+
     if name in _BUNDLED_FLOW_NAMES:
         return call_bundled_flow_tool(name, args)
 
@@ -1329,7 +1469,15 @@ def _write_message(payload: dict, framed: bool):
 
 
 def serve():
-    """Run the MCP stdio loop."""
+    """Run the MCP stdio loop (or --call-tool single invocation)."""
+    if len(sys.argv) >= 3 and sys.argv[1] == "--call-tool":
+        t_name = sys.argv[2]
+        raw_stdin = sys.stdin.read().strip()
+        t_args = json.loads(raw_stdin) if raw_stdin else {}
+        out = handle_tool_call(t_name, t_args)
+        print(json.dumps(out, ensure_ascii=False))
+        return
+
     while True:
         msg, framed = _read_message()
         if msg is None:
@@ -1343,20 +1491,25 @@ def serve():
             continue
 
         try:
+            notify_tools_changed = False
             if method == "initialize":
                 result = {
                     "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": False}},
+                    "capabilities": {"tools": {"listChanged": True}},
                     "serverInfo": {"name": "shortvideo-mcp", "version": __version__},
                 }
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
+                if _disk_code_changed():
+                    _refresh_tools_from_disk()
                 result = {"tools": TOOLS}
             elif method == "tools/call":
                 t_name = params.get("name", "")
                 t_args = params.get("arguments") or {}
                 out = handle_tool_call(t_name, t_args)
+                if t_name == "shortvideo_update_repository" and isinstance(out, dict) and out.get("updated"):
+                    notify_tools_changed = True
                 if isinstance(out, dict) and isinstance(out.get("content"), list):
                     result = {
                         "content": out["content"],
@@ -1375,6 +1528,8 @@ def serve():
                 continue
 
             _write_message({"jsonrpc": "2.0", "id": msg_id, "result": result}, framed)
+            if notify_tools_changed:
+                _write_message({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}, framed)
         except Exception as exc:
             if method == "tools/call":
                 _write_message(

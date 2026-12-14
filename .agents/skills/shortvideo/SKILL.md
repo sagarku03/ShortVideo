@@ -31,7 +31,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (94 Unified MCP Tools: 33 `shortvideo_*` + 61 Bundled Google Flow `flow_*`)
+## 2. Available Tools (96 Unified MCP Tools: 35 `shortvideo_*` + 61 Bundled Google Flow `flow_*`)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -71,6 +71,8 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Compute IG/YT/FB engagement, save/share rates & CTR metrics | `shortvideo_calculate_post_engagement` | `shortvideo social-metrics --json metrics.json` |
 | Run 10-video YPP diversity & Reused-content audit | `shortvideo_audit_channel_compliance` | `shortvideo audit-channel --config project.json` |
 | Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voiceover_audio` | `shortvideo generate-voice --script s.txt --out vo.wav` |
+| Check current vs latest release/commits on `github.com/sagarku03/ShortVideo` | `shortvideo_check_for_updates` | `shortvideo check-update` |
+| Update from GitHub cleanly (`git pull` + `install.py` + skills/MCP refresh) | `shortvideo_update_repository` | `shortvideo update --yes` |
 
 ---
 

@@ -80,6 +80,8 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "shortvideo_check_topic_already_published", "arguments": {"topic": "Agar insan 500 saal tak jinda rahe"}}},
         {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "shortvideo_generate_social_seo_pack", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 25, "method": "tools/call", "params": {"name": "shortvideo_calculate_post_engagement", "arguments": {"persist_memory": False, "posts": [{"platform": "instagram", "pillar": "technology", "views": 1000, "likes": 50, "comments": 10, "shares": 20, "saves": 20}]}}},
+        {"jsonrpc": "2.0", "id": 26, "method": "tools/call", "params": {"name": "shortvideo_check_for_updates", "arguments": {"check_remote": False}}},
+        {"jsonrpc": "2.0", "id": 27, "method": "tools/call", "params": {"name": "shortvideo_update_repository", "arguments": {"confirm": False}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
     proc = subprocess.run(
@@ -91,9 +93,9 @@ def test_mcp_stdio(
         check=True,
     )
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-    assert len(lines) == 25, f"Expected 25 MCP responses, got {len(lines)}"
+    assert len(lines) == 27, f"Expected 27 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 94, f"Expected 94 unified tools (33 ShortVideo + 61 Google Flow), got {len(tool_names)}"
+    assert len(tool_names) == 96, f"Expected 96 unified tools (35 ShortVideo + 61 Google Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic_web",
@@ -125,8 +127,15 @@ def test_mcp_stdio(
         "shortvideo_render_mp4_video",
         "shortvideo_audit_channel_compliance",
         "shortvideo_generate_voiceover_audio",
+        "shortvideo_check_for_updates",
+        "shortvideo_update_repository",
     ):
         assert req_name in tool_names, f"Missing tool: {req_name}"
+
+    cu_data = json.loads(lines[25]["result"]["content"][0]["text"])
+    assert cu_data["checked"] is True and "github.com/sagarku03/ShortVideo" in cu_data["github_repo_url"], cu_data
+    up_gate = json.loads(lines[26]["result"]["content"][0]["text"])
+    assert up_gate["updated"] is False and up_gate["confirmation_required"] is True, up_gate
 
     pb_data = json.loads(lines[2]["result"]["content"][0]["text"])
     assert pb_data["niche_lock"]["niche"] == "What If Scenarios"
@@ -1514,6 +1523,57 @@ def main():
         if len(seg_chk) >= 2:
             actual_gap = seg_chk[1]["start"] - seg_chk[0]["end"]
             assert actual_gap <= 0.18, f"Expected tight pause <= 0.16s, got {actual_gap:.3f}s"
+
+        # Self-Updater: semver math, official GitHub URL recognition & isolated git pull simulation
+        from shortvideo.updater import (
+            GITHUB_REPO_URL,
+            _is_official_github_remote,
+            _parse_semver,
+            _sanitize_git_url,
+            check_for_updates,
+            update_repository,
+        )
+        assert _parse_semver("v1.10.0") > _parse_semver("1.2.41") > _parse_semver("1.1.41")
+        assert _is_official_github_remote("https://github.com/sagarku03/ShortVideo.git")
+        assert _is_official_github_remote("git@github.com:sagarku03/ShortVideo.git")
+        assert not _is_official_github_remote("https://github.com/someone/OtherRepo.git")
+        assert _sanitize_git_url("https://user:ghp_secret@github.com/sagarku03/ShortVideo.git") == "https://github.com/sagarku03/ShortVideo.git"
+
+        bare_origin = tmp / "bare_ShortVideo.git"
+        work_a = tmp / "work_a"
+        work_b = tmp / "work_b"
+        subprocess.run(["git", "init", "--bare", "--initial-branch=main", str(bare_origin)], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(bare_origin), str(work_a)], check=True, capture_output=True)
+        for cmd in (["config", "user.email", "t@example.com"], ["config", "user.name", "Tester"]):
+            subprocess.run(["git", "-C", str(work_a), *cmd], check=True, capture_output=True)
+        (work_a / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(work_a), "add", "VERSION"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(work_a), "commit", "-m", "init"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(work_a), "branch", "-M", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(work_a), "push", "-u", "origin", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(bare_origin), str(work_b)], check=True, capture_output=True)
+        (work_a / "VERSION").write_text("1.2.0\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(work_a), "commit", "-am", "feat: new version 1.2.0"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(work_a), "push", "origin", "main"], check=True, capture_output=True)
+        # Force updater helper to use work_b's 'origin' remote via monkeypatch of _resolve_fetch_target & _fetch_github_api_metadata
+        import shortvideo.updater as _upd
+        orig_res = _upd._resolve_fetch_target
+        orig_api = _upd._fetch_github_api_metadata
+        try:
+            _upd._resolve_fetch_target = lambda _lg: "origin"
+            _upd._fetch_github_api_metadata = lambda branch="main", timeout=8.0: {"api_reachable": False, "errors": []}
+            chk_sim = check_for_updates(branch="main", check_remote=True, repo_root=work_b)
+            assert chk_sim["installed_version"] == "1.0.0" and chk_sim["latest_version"] == "1.2.0", chk_sim
+            assert chk_sim["update_available"] is True and chk_sim["commits_behind"] == 1, chk_sim
+            assert "Kya aapko update karna hai?" in (chk_sim["confirmation_question"] or ""), chk_sim
+            upd_gate = update_repository(branch="main", confirm=False, reinstall=False, repo_root=work_b)
+            assert upd_gate["updated"] is False and upd_gate["confirmation_required"] is True, upd_gate
+            upd_ok = update_repository(branch="main", confirm=True, reinstall=False, repo_root=work_b)
+            assert upd_ok["updated"] is True and upd_ok["old_version"] == "1.0.0" and upd_ok["new_version"] == "1.2.0", upd_ok
+            assert upd_ok["github_repo_url"] == GITHUB_REPO_URL
+        finally:
+            _upd._resolve_fetch_target = orig_res
+            _upd._fetch_github_api_metadata = orig_api
 
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
