@@ -392,27 +392,56 @@ def test_mcp_stdio(
     mem_loaded = load_channel_memory(memory_path=mem_file)
     assert mem_loaded["outlier_runs"] == 1 and mem_loaded["retention_runs"] == 1
 
-    from shortvideo.published_history import check_topic_duplicate, list_published_videos, mark_video_published, record_rendered_video
+    from shortvideo.published_history import (
+        check_topic_duplicate,
+        list_published_videos,
+        load_suggested_history,
+        mark_video_published,
+        record_rendered_video,
+        record_suggested_topics,
+    )
 
     iso_ledger = cfg_path.parent / "published_videos.json"
+    sample_scr = "Agar aaj raat Chand 2x kareeb aa jaye toh Mumbai ka samundar kaise badlega? Chaliye dekhte hain."
     rec_res = record_rendered_video(
         topic="What if the Moon moved 2x closer to Earth?",
         title="Chand 2x Kareeb Aa Jaye Toh?",
+        script_text=sample_scr,
+        duration_sec=42.5,
+        resolution="1440x2560",
+        fps=60,
+        sync_git=False,
         ledger_path=iso_ledger,
     )
-    assert rec_res["recorded"] and rec_res["status"] == "rendered", rec_res
+    assert rec_res["recorded"] and rec_res["status"] == "rendered" and rec_res["script_saved"] and rec_res["word_count"] >= 10, rec_res
     pub_res = mark_video_published(
         canonical_key=rec_res["canonical_key"],
         sync_git=False,
         ledger_path=iso_ledger,
     )
     assert pub_res["status"] == "published" and pub_res["record"]["platforms"] == ["instagram", "youtube", "facebook"], pub_res
+    assert pub_res["record"].get("script_text") == sample_scr, pub_res["record"]
     dup_hi = check_topic_duplicate("Agar chand do guna paas aa jaye toh kya hoga?", ledger_path=iso_ledger)
     assert dup_hi["is_duplicate"] and dup_hi["matched_video"]["canonical_key"] == rec_res["canonical_key"], dup_hi
     dup_fresh = check_topic_duplicate("Agar Antarctica ki saari barf pighal jaye?", ledger_path=iso_ledger)
     assert not dup_fresh["is_duplicate"], dup_fresh
-    lst_res = list_published_videos(status="published", ledger_path=iso_ledger)
-    assert lst_res["published_count"] == 1 and lst_res["platform_counts"]["facebook"] == 1, lst_res
+    lst_res = list_published_videos(status="published", include_scripts=True, ledger_path=iso_ledger)
+    assert lst_res["published_count"] == 1 and lst_res["scripts_saved_count"] == 1 and lst_res["platform_counts"]["facebook"] == 1, lst_res
+
+    # Test cross-chat suggested-topics cooldown rotation (isolated temp ring-buffer)
+    iso_sug = cfg_path.parent / "suggested_topics.json"
+    record_suggested_topics([{"canonical_key": "fake_prev_topic", "topic": "Fake Prev", "category": "science_space"}], suggested_path=iso_sug)
+    assert "fake_prev_topic" in load_suggested_history(suggested_path=iso_sug)
+
+    # Confirm categorized multi-category topic engine returns 10 categories x 10 unique topics cleanly
+    cat_topics = discover_topics(mode="categorized", per_category=10, include_live_trends=False, record_suggestions=False)
+    assert len(cat_topics.get("categorized_topics") or {}) == 10, cat_topics.get("categories_order")
+    assert cat_topics.get("total_categorized_suggestions") == 100, cat_topics.get("total_categorized_suggestions")
+    seen_cat_keys = []
+    for cid, cblk in cat_topics["categorized_topics"].items():
+        assert cblk["count"] == 10, f"Category {cid} returned {cblk['count']}"
+        seen_cat_keys.extend(t["canonical_key"] for t in cblk["topics"])
+    assert len(seen_cat_keys) == len(set(seen_cat_keys)), "Duplicate topics appeared across categories!"
 
     # Confirm real discover_topics filters out already-published Kohinoor / Oxygen / 500 Years / Tesla topics
     ev_topics = discover_topics(mode="evergreen", count=25, include_live_trends=False)
@@ -1145,6 +1174,7 @@ def main():
             target_frame_sec=0.5,
             include_web_research=False,
             allow_unapproved=True,
+            force_duplicate=True,
         )
         assert prep_res["status"] == "READY_FOR_FLOW" and Path(prep_res["flow_jobs_path"]).exists(), prep_res
         n_auto = prep_res["frame_count"]

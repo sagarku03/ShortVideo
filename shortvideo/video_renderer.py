@@ -1998,7 +1998,14 @@ def build_video(
     try:
         from .published_history import record_rendered_video
 
-        ledger_info = record_rendered_video(config_path=config_path, output_path=resolved_output)
+        ledger_info = record_rendered_video(
+            config_path=config_path,
+            output_path=resolved_output,
+            duration_sec=round(duration, 2),
+            resolution=f"{width}x{height}",
+            fps=fps,
+            sync_git=True,
+        )
     except Exception as exc:
         ledger_info = {"recorded": False, "error": str(exc)}
 
@@ -2009,6 +2016,8 @@ def build_video(
         "media_scan": scan_info,
         "render_verification": render_verification,
         "ledger_recorded": bool(ledger_info.get("recorded")),
+        "ledger_script_saved": bool(ledger_info.get("script_saved")),
+        "ledger_git_sync": ledger_info.get("git_sync"),
         "canonical_key": ledger_info.get("canonical_key"),
         "quality": quality,
         "duration": round(duration, 3),

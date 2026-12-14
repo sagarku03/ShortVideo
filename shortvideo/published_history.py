@@ -15,13 +15,14 @@ import re
 import subprocess
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPO_LEDGER_PATH = REPO_ROOT / "registry" / "published_videos.json"
 DEFAULT_LOCAL_LEDGER_PATH = Path.home() / ".config" / "shortvideo" / "published_videos.json"
+DEFAULT_SUGGESTED_PATH = Path.home() / ".config" / "shortvideo" / "suggested_topics.json"
 DEFAULT_PLATFORMS = ["instagram", "youtube", "facebook"]
 VALID_PLATFORMS = {"instagram", "youtube", "facebook"}
 
@@ -93,6 +94,19 @@ _CONCEPT_SYNONYMS: dict[str, str] = {
     "closer": "closer", "close": "closer", "करीब": "closer", "पास": "closer",
     "2x": "double", "duguna": "double", "doguna": "double", "guna": "double", "double": "double",
     "twice": "double", "दोगुना": "double",
+    # Language, Light, Mobile, Loan/EMI, Job/Work, Snow, Gravity
+    "bhasha": "language", "bhashaon": "language", "zabaan": "language", "boli": "language",
+    "language": "language", "languages": "language", "tongue": "language", "भाषा": "language",
+    "roshni": "light", "ujala": "light", "light": "light", "lights": "light", "bulb": "light",
+    "bulbs": "light", "रोशनी": "light", "उजाला": "light",
+    "mobile": "mobile", "mobiles": "mobile", "phone": "mobile", "phones": "mobile",
+    "smartphone": "mobile", "smartphones": "mobile", "cellphone": "mobile", "मोबाइल": "mobile", "फोन": "mobile",
+    "loan": "loan", "loans": "loan", "emi": "loan", "karz": "loan", "karza": "loan", "debt": "loan",
+    "debts": "loan", "mortgage": "loan", "लोन": "loan", "कर्ज": "loan",
+    "maaf": "waive", "waive": "waive", "waived": "waive", "forgive": "waive", "forgiven": "waive", "माफ": "waive",
+    "kaam": "job", "job": "job", "jobs": "job", "work": "job", "naukri": "job", "employment": "job",
+    "काम": "job", "नौकरी": "job",
+    "snow": "ice", "snowfall": "ice", "baraf": "ice",
 }
 
 
@@ -105,6 +119,17 @@ def get_sdcard_ledger_path() -> Path:
     except OSError:
         pass
     return Path.home() / ".config" / "shortvideo" / "published_ledger_mirror.json"
+
+
+def get_sdcard_suggested_path() -> Path:
+    """Return shared phone storage ring-buffer for recently suggested topics across chats."""
+    sd_dir = Path("/sdcard/Download/ShortVideos")
+    try:
+        if Path("/sdcard").exists() and os.access(Path("/sdcard"), os.W_OK):
+            return sd_dir / ".shortvideo_suggested.json"
+    except OSError:
+        pass
+    return Path.home() / ".config" / "shortvideo" / "suggested_mirror.json"
 
 
 def _now_iso() -> str:
@@ -275,6 +300,13 @@ def _merge_video_records(base: dict, incoming: dict) -> dict:
         merged["rendered_at"] = base.get("rendered_at") or incoming.get("rendered_at")
     if merged["status"] == "published" and not merged.get("published_at"):
         merged["published_at"] = base.get("published_at") or incoming.get("published_at") or _now_iso()
+    # Preserve longest non-empty script_text cleanly across rendered -> published upgrades
+    b_scr = str(base.get("script_text") or "").strip()
+    i_scr = str(incoming.get("script_text") or "").strip()
+    if len(b_scr) > len(i_scr):
+        merged["script_text"] = b_scr
+    elif i_scr:
+        merged["script_text"] = i_scr
     return merged
 
 
@@ -390,12 +422,18 @@ def check_topic_duplicate(
             best_sim, best_reason, best_rec = 1.0, "EXACT_CANONICAL_KEY", rec
             break
 
-        # Strip generic framing/time modifiers; keep real geographic/entity anchors unless no other subject exists
+        # Strip generic framing/time modifiers; keep real distinctive subject anchors
         generic_filler = {"whatif", "what", "if", "hoga", "video", "scenario"}
         wrapper_modifiers = generic_filler | {
             "disappear", "stop", "crash", "ban", "fail", "earth", "india", "history", "future",
-            "day", "year", "second", "minute", "hour", "week", "today", "tomorrow",
+            "day", "year", "second", "minute", "hour", "week", "today", "tomorrow", "month", "decade",
             "kal", "abhi", "rahe", "rakha", "jaye", "jayein", "poori", "duniya", "hota", "kabhi", "bana",
+            "subah", "shaam", "raat", "ghar", "shehar", "desh", "zindagi", "samay", "waqt", "time",
+            "free", "band", "gayab", "zero", "badal", "badlega", "invent", "invented", "became", "become",
+            "made", "create", "created", "started", "start", "exist", "existed", "never", "takra", "takraye",
+            "hit", "hits", "collide", "strike", "2024", "2025", "2026", "2027",
+            "log", "people", "world", "globe", "planet", "system", "rate", "value", "price", "mile",
+            "milne", "lage", "chale", "ruke", "rukega", "badh", "gir", "pehle", "baad", "sabko", "har", "human",
         }
         c_core = c_concepts - generic_filler
         r_core = r_concepts - generic_filler
@@ -410,9 +448,20 @@ def check_topic_duplicate(
 
         overlap = c_core & r_core
         min_len = max(1, min(len(c_core), len(r_core)))
-        overlap_ratio = len(overlap) / min_len
-        raw_subj_ratio = len(shared_subjects) / max(1, min(len(c_subjects), len(r_subjects)))
-        subj_boost = (raw_subj_ratio * 0.85) if (len(shared_subjects) >= 2 or max(len(c_subjects), len(r_subjects)) <= 3) else 0.0
+        raw_overlap_ratio = len(overlap) / min_len
+        subj_union = max(1, len(c_subjects | r_subjects))
+        subj_jaccard = len(shared_subjects) / subj_union
+        # Require >=2 shared distinctive subjects OR high subject-set Jaccard (prevent 1 common noun false-matching unrelated topics)
+        if len(shared_subjects) >= 2:
+            overlap_ratio = raw_overlap_ratio
+            subj_boost = min(0.92, (len(shared_subjects) / max(1, min(len(c_subjects), len(r_subjects)))) * 0.85)
+        elif subj_jaccard >= 0.45:
+            overlap_ratio = raw_overlap_ratio
+            subj_boost = subj_jaccard * 0.88
+        else:
+            # Single shared noun inside two different multi-subject topics is weak partial overlap at most
+            overlap_ratio = min(0.32, (len(overlap) / max(1, len(c_core | r_core))) * 1.15)
+            subj_boost = subj_jaccard * 0.65
         jaccard = len(overlap) / max(1, len(c_core | r_core))
 
         # Tier 2: Explicit number + core subject fingerprint match (e.g., 500 + human/lifespan, 5 + oxygen, 7 + upi)
@@ -420,11 +469,11 @@ def check_topic_duplicate(
         entity_num_score = 0.0
         reason = "CONCEPT_OVERLAP"
         if shared_nums and shared_subjects:
-            if len(shared_subjects) >= 2 or len(c_subjects) <= 2:
+            if len(shared_subjects) >= 2 or (subj_jaccard >= 0.45 and len(c_subjects) <= 2):
                 entity_num_score = 0.90
                 reason = "ENTITY_NUMBER_MATCH"
             else:
-                entity_num_score = max(0.50, overlap_ratio)
+                entity_num_score = max(0.35, min(0.60, overlap_ratio))
                 reason = "ENTITY_NUMBER_PARTIAL"
 
         # Normalized string fuzzy comparison
@@ -466,15 +515,112 @@ def check_topic_duplicate(
     }
 
 
-def _extract_title_from_cfg(cfg: dict) -> str:
+def _extract_title_lines_pair(cfg: dict) -> tuple[str, str]:
     lines = cfg.get("title_lines") or []
-    parts = []
-    for line in lines:
+    rendered: list[str] = []
+    for line in lines[:2]:
         if isinstance(line, list):
-            parts.append("".join(str(seg.get("text", "")) for seg in line if isinstance(seg, dict) and seg.get("type") != "emoji"))
+            rendered.append("".join(str(seg.get("text", "")) for seg in line if isinstance(seg, dict) and seg.get("type") != "emoji").strip())
         elif isinstance(line, str):
-            parts.append(line)
-    return " ".join(p.strip() for p in parts if p.strip()).strip()
+            rendered.append(line.strip())
+    l1 = rendered[0] if len(rendered) > 0 else ""
+    l2 = rendered[1] if len(rendered) > 1 else ""
+    return l1, l2
+
+
+def _extract_title_from_cfg(cfg: dict) -> str:
+    l1, l2 = _extract_title_lines_pair(cfg)
+    return " ".join(p for p in (l1, l2) if p).strip()
+
+
+def _srt_to_plain_text(srt_path: Path) -> str:
+    if not srt_path.exists():
+        return ""
+    try:
+        raw = srt_path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return ""
+    lines: list[str] = []
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if not s or s.isdigit() or "-->" in s:
+            continue
+        lines.append(s)
+    return re.sub(r"\s+", " ", " ".join(lines)).strip()
+
+
+def _extract_episode_details(
+    cfg: dict,
+    config_path: Path | None = None,
+    output_path: Path | None = None,
+    script_text: str | None = None,
+) -> dict:
+    """Gather full episode script, header lines, and video specs for persistent GitHub repo memory."""
+    ep_dir = config_path.parent if config_path else None
+    ep_meta: dict = {}
+    if ep_dir and (ep_dir / "episode_meta.json").exists():
+        try:
+            ep_meta = json.loads((ep_dir / "episode_meta.json").read_text(encoding="utf-8"))
+        except Exception:
+            ep_meta = {}
+
+    resolved_script = (script_text or cfg.get("script_text") or "").strip()
+    if not resolved_script and ep_dir:
+        for cand_name in ("script.txt", "narration.txt"):
+            cand_p = ep_dir / cand_name
+            if cand_p.exists():
+                try:
+                    resolved_script = re.sub(r"\s+", " ", cand_p.read_text(encoding="utf-8")).strip()
+                except Exception:
+                    resolved_script = ""
+                if resolved_script:
+                    break
+    if not resolved_script and cfg.get("phrases"):
+        resolved_script = " ".join(
+            str(p.get("text", "")).strip() for p in cfg.get("phrases") or [] if isinstance(p, dict)
+        ).strip()
+    if not resolved_script and output_path:
+        srt_cand = Path(output_path).with_suffix(".srt")
+        resolved_script = _srt_to_plain_text(srt_cand)
+
+    l1, l2 = _extract_title_lines_pair(cfg)
+    l1 = l1 or str(ep_meta.get("line1_text") or "").strip()
+    l2 = l2 or str(ep_meta.get("line2_text") or "").strip()
+
+    duration_sec = None
+    if cfg.get("phrases"):
+        try:
+            ends = [float(p["end"]) for p in cfg["phrases"] if isinstance(p, dict) and p.get("end") is not None]
+            if ends:
+                duration_sec = round(max(ends), 2)
+        except Exception:
+            pass
+    if duration_sec is None and cfg.get("scenes"):
+        try:
+            ends = [float(s["end"]) for s in cfg["scenes"] if isinstance(s, dict) and s.get("end") is not None]
+            if ends:
+                duration_sec = round(max(ends), 2)
+        except Exception:
+            pass
+
+    w = cfg.get("width")
+    h = cfg.get("height")
+    resolution = f"{w}x{h}" if (w and h) else None
+    fps = int(cfg["fps"]) if cfg.get("fps") else None
+    word_count = len(re.findall(r"[^\s]+", resolved_script)) if resolved_script else 0
+
+    out_details = {
+        "topic_override": str(ep_meta.get("topic") or "").strip(),
+        "header_line1": l1,
+        "header_line2": l2,
+        "script_text": resolved_script,
+        "word_count": word_count,
+        "duration_sec": duration_sec,
+        "resolution": resolution,
+        "fps": fps,
+        "output_filename": Path(output_path).name if output_path else None,
+    }
+    return out_details
 
 
 def record_rendered_video(
@@ -483,9 +629,14 @@ def record_rendered_video(
     topic: str | None = None,
     title: str | None = None,
     canonical_key: str | None = None,
+    script_text: str | None = None,
+    duration_sec: float | None = None,
+    resolution: str | None = None,
+    fps: int | None = None,
+    sync_git: bool = True,
     ledger_path: Path | None = None,
 ) -> dict:
-    """Record a newly rendered Short/Reel locally + /sdcard (skipping temporary test renders)."""
+    """Record every newly rendered Short/Reel (topic + full script + specs) and sync to GitHub memory automatically."""
     if ledger_path is None and (_is_temp_path(config_path) or _is_temp_path(output_path)):
         return {"recorded": False, "reason": "skipped_temp_test_render"}
 
@@ -497,9 +648,10 @@ def record_rendered_video(
         except Exception:
             cfg = {}
 
+    details = _extract_episode_details(cfg, config_path=cfg_path_obj, output_path=output_path, script_text=script_text)
     resolved_title = (title or _extract_title_from_cfg(cfg) or (Path(output_path).stem if output_path else "") or (cfg_path_obj.parent.name if cfg_path_obj else "")).strip()
     phrases_txt = " ".join(str(p.get("text", "")) for p in (cfg.get("phrases") or [])[:4] if isinstance(p, dict)).strip()
-    resolved_topic = (topic or cfg.get("topic") or resolved_title or phrases_txt).strip()
+    resolved_topic = (topic or cfg.get("topic") or details.get("topic_override") or resolved_title or phrases_txt).strip()
     if not resolved_topic and not resolved_title:
         return {"recorded": False, "reason": "missing_topic_and_title"}
 
@@ -520,10 +672,20 @@ def record_rendered_video(
         "platforms": [],
         "concept_tags": sorted(concepts),
         "aliases": [x for x in dict.fromkeys([resolved_title, resolved_topic]) if x],
+        "header_line1": details.get("header_line1") or "",
+        "header_line2": details.get("header_line2") or "",
+        "script_text": details.get("script_text") or "",
+        "word_count": details.get("word_count") or 0,
+        "duration_sec": round(float(duration_sec), 2) if duration_sec else details.get("duration_sec"),
+        "resolution": resolution or details.get("resolution"),
+        "fps": int(fps) if fps else details.get("fps"),
+        "output_filename": details.get("output_filename"),
         "output_path": str(output_path) if output_path else None,
         "project_dir": str(Path(config_path).parent) if config_path else None,
         "rendered_at": now,
     }
+    # Strip empty None optional fields cleanly
+    new_rec = {k: v for k, v in new_rec.items() if v is not None or k in ("platforms", "concept_tags", "aliases")}
 
     ledger = load_published_ledger(ledger_path=ledger_path, merge_mirrors=(ledger_path is None))
     videos = ledger["videos"]
@@ -536,28 +698,33 @@ def record_rendered_video(
     if not updated:
         videos.insert(0, new_rec)
 
-    # Save rendered locks ONLY to local + /sdcard mirrors unless explicit ledger_path given
-    # (GitHub repo ledger is committed on mark_video_published when user confirms upload).
-    if ledger_path is not None:
-        written = save_published_ledger(ledger, ledger_path=ledger_path, sync_mirrors=False)
-    else:
-        written = []
-        out_data = {
-            "schema_version": 1,
-            "channel": ledger.get("channel", "@SochWhatIf"),
-            "updated_at": now,
-            "videos": videos,
-        }
-        payload = json.dumps(out_data, indent=2, ensure_ascii=False) + "\n"
-        for tgt in (DEFAULT_LOCAL_LEDGER_PATH, get_sdcard_ledger_path()):
-            try:
-                tgt.parent.mkdir(parents=True, exist_ok=True)
-                tgt.write_text(payload, encoding="utf-8")
-                written.append(str(tgt))
-            except Exception:
-                pass
+    # Save to repo registry/published_videos.json + local + /sdcard mirrors AND push to GitHub
+    # automatically so every built video (even if user forgets to say "publish") is permanently
+    # stored in GitHub memory with its topic, script, and metadata.
+    written = save_published_ledger(
+        ledger,
+        ledger_path=ledger_path,
+        sync_mirrors=(ledger_path is None),
+    )
 
-    return {"recorded": True, "canonical_key": ckey, "status": "rendered", "written_paths": written}
+    git_res = None
+    if sync_git and ledger_path is None:
+        short_name = (new_rec.get("title") or ckey)[:45]
+        git_res = sync_ledger_to_github(
+            ledger_path=DEFAULT_REPO_LEDGER_PATH,
+            commit_message=f"chore(memory): auto-save built video '{short_name}' [skip ci]",
+            push=True,
+        )
+
+    return {
+        "recorded": True,
+        "canonical_key": ckey,
+        "status": "rendered",
+        "script_saved": bool(new_rec.get("script_text")),
+        "word_count": int(new_rec.get("word_count") or 0),
+        "written_paths": written,
+        "git_sync": git_res,
+    }
 
 
 def sync_ledger_to_github(
@@ -702,6 +869,11 @@ def mark_video_published(
     alias_list = [x for x in dict.fromkeys([base_title, base_topic] + list(aliases or [])) if x]
     urls_clean = {k: str(v).strip() for k, v in (platform_urls or {}).items() if k in VALID_PLATFORMS and v}
 
+    details = _extract_episode_details(
+        cfg,
+        config_path=Path(config_path) if config_path else None,
+        output_path=Path(cfg.get("output_path")) if cfg.get("output_path") else None,
+    )
     pub_rec = {
         "canonical_key": base_key,
         "topic": base_topic,
@@ -712,6 +884,19 @@ def mark_video_published(
         "aliases": alias_list,
         "published_at": now,
     }
+    if details.get("header_line1"):
+        pub_rec["header_line1"] = details["header_line1"]
+    if details.get("header_line2"):
+        pub_rec["header_line2"] = details["header_line2"]
+    if details.get("script_text"):
+        pub_rec["script_text"] = details["script_text"]
+        pub_rec["word_count"] = details["word_count"]
+    if details.get("duration_sec"):
+        pub_rec["duration_sec"] = details["duration_sec"]
+    if details.get("resolution"):
+        pub_rec["resolution"] = details["resolution"]
+    if details.get("fps"):
+        pub_rec["fps"] = details["fps"]
     if urls_clean:
         pub_rec["platform_urls"] = urls_clean
     if notes:
@@ -758,8 +943,12 @@ def mark_video_published(
     }
 
 
-def list_published_videos(status: str = "all", ledger_path: Path | None = None) -> dict:
-    """Return tracked published/rendered video ledger summary and counts per platform."""
+def list_published_videos(
+    status: str = "all",
+    include_scripts: bool = True,
+    ledger_path: Path | None = None,
+) -> dict:
+    """Return tracked published/rendered video ledger summary, saved scripts, and counts per platform."""
     ledger = load_published_ledger(ledger_path=ledger_path, merge_mirrors=(ledger_path is None))
     videos = ledger.get("videos") or []
     st_filter = (status or "all").strip().lower()
@@ -767,6 +956,9 @@ def list_published_videos(status: str = "all", ledger_path: Path | None = None) 
         filtered = [v for v in videos if v.get("status") == st_filter]
     else:
         filtered = videos
+
+    if not include_scripts:
+        filtered = [{k: val for k, val in v.items() if k != "script_text"} for v in filtered]
 
     plat_counts = {p: 0 for p in DEFAULT_PLATFORMS}
     for v in videos:
@@ -783,9 +975,97 @@ def list_published_videos(status: str = "all", ledger_path: Path | None = None) 
         "total_tracked": len(videos),
         "published_count": sum(1 for v in videos if v.get("status") == "published"),
         "rendered_pending_count": sum(1 for v in videos if v.get("status") == "rendered"),
+        "scripts_saved_count": sum(1 for v in videos if bool(str(v.get("script_text") or "").strip())),
         "platform_counts": plat_counts,
         "videos": filtered,
     }
+
+
+def load_suggested_history(
+    suggested_path: Path | None = None,
+    cooldown_hours: int = 72,
+) -> dict[str, dict]:
+    """Load ring-buffer of recently suggested What-If topics so fresh chats never repeat the same ideas."""
+    sources = [Path(suggested_path)] if suggested_path else [DEFAULT_SUGGESTED_PATH, get_sdcard_suggested_path()]
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max(1, int(cooldown_hours)))
+    active: dict[str, dict] = {}
+    for src in sources:
+        if not src.exists():
+            continue
+        try:
+            raw = json.loads(src.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for row in raw.get("suggestions") or []:
+            if not isinstance(row, dict):
+                continue
+            ck = str(row.get("canonical_key") or "").strip()
+            if not ck:
+                continue
+            ts_str = str(row.get("suggested_at") or "").strip()
+            try:
+                ts = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                if ts < cutoff:
+                    continue
+            except Exception:
+                pass
+            prev = active.get(ck)
+            if prev is None or str(row.get("suggested_at", "")) > str(prev.get("suggested_at", "")):
+                active[ck] = row
+    return active
+
+
+def record_suggested_topics(
+    topics: list[dict],
+    suggested_path: Path | None = None,
+    max_history: int = 240,
+) -> list[str]:
+    """Persist suggested canonical keys to local + /sdcard ring-buffer to rotate fresh topics across chats."""
+    if not topics:
+        return []
+    targets = [Path(suggested_path)] if suggested_path else [DEFAULT_SUGGESTED_PATH, get_sdcard_suggested_path()]
+    existing: dict[str, dict] = {}
+    for src in targets:
+        if not src.exists():
+            continue
+        try:
+            raw = json.loads(src.read_text(encoding="utf-8"))
+            for row in raw.get("suggestions") or []:
+                if isinstance(row, dict) and row.get("canonical_key"):
+                    ck = str(row["canonical_key"])
+                    prev = existing.get(ck)
+                    if prev is None or str(row.get("suggested_at", "")) > str(prev.get("suggested_at", "")):
+                        existing[ck] = row
+        except Exception:
+            continue
+
+    now = _now_iso()
+    for item in topics:
+        if not isinstance(item, dict):
+            continue
+        ck = str(item.get("canonical_key") or generate_canonical_key(f"{item.get('topic', '')} {item.get('title', '')}")).strip()
+        if not ck:
+            continue
+        existing[ck] = {
+            "canonical_key": ck,
+            "topic": str(item.get("topic") or "")[:160],
+            "category": str(item.get("category") or ""),
+            "suggested_at": now,
+        }
+
+    ordered = sorted(existing.values(), key=lambda r: str(r.get("suggested_at") or ""), reverse=True)[:max_history]
+    payload = json.dumps({"schema_version": 1, "updated_at": now, "suggestions": ordered}, indent=2, ensure_ascii=False) + "\n"
+    written: list[str] = []
+    for tgt in targets:
+        try:
+            tgt.parent.mkdir(parents=True, exist_ok=True)
+            tgt.write_text(payload, encoding="utf-8")
+            written.append(str(tgt))
+        except Exception:
+            pass
+    return written
 
 
 def hydrate_ledger_on_install() -> dict:

@@ -418,23 +418,35 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_find_whatif_topics",
         "description": (
-            "3-way What-If topic tool: (A) evaluate an explicit user-provided 'topic', (B) auto-pick the #1 Trending-Hybrid/Evergreen/Outlier topic, "
-            "or (C) suggest 10-20 MMR-diversified calibrated scored topics via Google Trends RSS, Wikimedia, and YouTube Suggest."
+            "MANDATORY What-If topic engine (NEVER brainstorm topics from AI memory alone). "
+            "Fetches 120+ live India & Global signals in parallel, hard-blocks ALL previously built/rendered/published "
+            "videos in GitHub memory (registry/published_videos.json), rotates out recently suggested topics across chats "
+            "so fresh chats NEVER repeat the same ideas, and supports: "
+            "(A) explicit user 'topic' scoring, (B) mode='auto' #1 hybrid pick, or "
+            "(C) mode='categorized' returning 10 fresh unseen topics PER category across ALL 10 categories "
+            "(india_trending, global_trending, evergreen_classics, science_space, earth_nature, economy, "
+            "technology, human_body, history, society_paradox)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "mode": {"type": "string", "enum": ["auto", "trending", "evergreen", "outliers", "comments"], "description": "Topic discovery mode (default 'auto' hybrid mix)."},
+                "mode": {"type": "string", "enum": ["auto", "categorized", "trending", "evergreen", "outliers", "comments"], "description": "Discovery mode: use 'categorized' whenever user asks for topic suggestions (returns 10 per category); 'auto' for #1 winner."},
                 "topic": {"type": "string", "description": "Optional explicit user topic to evaluate & package directly instead of auto-discovering."},
-                "geo": {"type": "string", "description": "Country code for live Google Trends (default 'IN')."},
-                "count": {"type": "integer", "description": "Number of top calibrated & MMR-diversified topics to return (e.g. 5 or 10-20, max 25)."},
+                "geo": {"type": "string", "description": "Primary country code for live Google Trends (default 'IN'; also checks global US/GB)."},
+                "count": {"type": "integer", "description": "Number of summary ranked topics to return (default 5 for auto, 10-100; ignored cap in categorized mode where per_category applies)."},
+                "per_category": {"type": "integer", "description": "Topics returned PER category when mode='categorized' (default 10, max 15)."},
+                "categories": {"type": "array", "items": {"type": "string"}, "description": "Optional category subset IDs (default: all 10 categories)."},
+                "exclude_recently_suggested": {"type": "boolean", "description": "Rotate out recently suggested topics from previous chats so ideas never repeat (default true)."},
+                "record_suggestions": {"type": "boolean", "description": "Save returned suggestions to local cooldown history (default true for live runs)."},
+                "variety_seed": {"type": "string", "description": "Optional rotation seed (auto-generated fresh entropy per call when omitted)."},
                 "projects_dir": {"type": "string", "description": "Optional folder of prior *_project directories to avoid repeating past topics."},
                 "outliers_path": {"type": "string", "description": "Optional path to collected competitor videos JSON."},
                 "comments_path": {"type": "string", "description": "Optional path to exported viewer comments (.json/.csv/.txt) to convert Part-2/question demand into AUDIENCE_DEMAND candidates."},
-                "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends, News RSS, Wikimedia, HN, and YT Autocomplete signals (default true)."},
+                "include_live_trends": {"type": "boolean", "description": "Fetch live Google Trends IN/US/GB, News RSS, Wikimedia EN/HI, HN, Reddit & YT Autocomplete (default true)."},
                 "run_deep_research": {"type": "boolean", "description": "Execute 50+ source real-time deep web research for explicit/top-1 selected topic (default true)."},
                 "min_sources": {"type": "integer", "description": "Minimum live web sources to verify (default 50)."},
                 "agent_sources": {"type": "array", "items": {"type": "object"}, "description": "Optional verified sources gathered by the agent's native web search tool ({title, url, snippet, published_date, full_text})."},
+                "seed_trends": {"type": "array", "items": {"type": "object"}, "description": "Optional extra live India/Global trend seeds found via native search_web."},
                 "seed_keywords": {"type": "array", "items": {"type": "string"}, "description": "Optional extra search queries for live YouTube Autocomplete."},
             },
             "additionalProperties": False,
@@ -627,13 +639,14 @@ CORE_TOOLS = [
     {
         "name": "shortvideo_list_published_videos",
         "description": (
-            "Return all tracked published & rendered videos from the persistent cross-install ledger "
-            "(registry/published_videos.json + /sdcard + ~/.config), including per-platform Instagram/YouTube/Facebook counts."
+            "Return all tracked built/rendered & published videos from the persistent GitHub + /sdcard + ~/.config memory "
+            "(registry/published_videos.json), including topic, title, full saved script_text, specs, and IG/YT/FB platform counts."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "status": {"type": "string", "enum": ["all", "published", "rendered", "archived"], "description": "Filter status (default 'all')."},
+                "include_scripts": {"type": "boolean", "description": "Include full saved script_text for every episode (default true)."},
             },
             "additionalProperties": False,
         },
@@ -1063,10 +1076,16 @@ def handle_tool_call(name: str, args: dict) -> dict:
             mode=args.get("mode", "auto"),
             geo=args.get("geo", "IN"),
             count=int(args.get("count", 5)),
+            per_category=int(args["per_category"]) if args.get("per_category") is not None else None,
+            categories=args.get("categories"),
+            exclude_recently_suggested=bool(args.get("exclude_recently_suggested", True)),
+            record_suggestions=args.get("record_suggestions"),
+            variety_seed=args.get("variety_seed"),
             projects_dir=Path(args["projects_dir"]).resolve() if args.get("projects_dir") else None,
             outliers_path=Path(args["outliers_path"]).resolve() if args.get("outliers_path") else None,
             comments_path=Path(args["comments_path"]).resolve() if args.get("comments_path") else None,
             include_live_trends=bool(args.get("include_live_trends", True)),
+            seed_trends=args.get("seed_trends"),
             seed_keywords=args.get("seed_keywords"),
             topic=args.get("topic"),
             run_deep_research=bool(args.get("run_deep_research", True)),
@@ -1165,7 +1184,10 @@ def handle_tool_call(name: str, args: dict) -> dict:
         )
 
     if name == "shortvideo_list_published_videos":
-        return list_published_videos(status=str(args.get("status", "all")))
+        return list_published_videos(
+            status=str(args.get("status", "all")),
+            include_scripts=bool(args.get("include_scripts", True)),
+        )
 
     if name == "shortvideo_check_topic_already_published":
         return check_topic_duplicate(

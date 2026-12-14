@@ -134,15 +134,19 @@ def main():
     p_script.add_argument("--closing", default=None, help="Optional closing line override")
     p_script.add_argument("--mode", choices=["shorts", "long"], default="shorts")
 
-    p_top = sub.add_parser("find-topics", help="Autonomously find & rank Trending-Hybrid, Evergreen, and Outlier What-If topics")
-    p_top.add_argument("--mode", choices=["auto", "trending", "evergreen", "outliers", "comments"], default="auto")
-    p_top.add_argument("--geo", default="IN", help="Google Trends country code (default IN)")
+    p_top = sub.add_parser("find-topics", help="Autonomously find & rank Categorized / Trending-Hybrid / Evergreen / Outlier What-If topics")
+    p_top.add_argument("--mode", choices=["auto", "categorized", "trending", "evergreen", "outliers", "comments"], default="auto")
+    p_top.add_argument("--geo", default="IN", help="Google Trends primary country code (default IN; also checks US/GB)")
     p_top.add_argument("--count", type=int, default=5)
+    p_top.add_argument("--per-category", type=int, default=None, help="Topics per category in categorized mode (e.g. 10)")
+    p_top.add_argument("--category", action="append", dest="categories", help="Optional category filter (repeatable)")
+    p_top.add_argument("--no-cooldown", action="store_true", help="Do not rotate out recently suggested topics from earlier chats")
+    p_top.add_argument("--no-record", action="store_true", help="Do not save returned suggestions into cooldown ring-buffer")
     p_top.add_argument("--projects-dir", default=None, help="Optional folder of prior *_project dirs to avoid repeats")
     p_top.add_argument("--outliers-json", default=None, help="Optional collected competitor videos JSON")
     p_top.add_argument("--comments-json", default=None, help="Optional viewer comments .json/.csv/.txt to mine AUDIENCE_DEMAND topics")
     p_top.add_argument("--topic", default=None, help="Optional explicit user topic to evaluate instead of auto-discovering")
-    p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local Evergreen/Outlier bank only")
+    p_top.add_argument("--offline", action="store_true", help="Skip live network trend fetches and use local curated bank only")
 
     p_fc = sub.add_parser("fact-check", help="Run 50+ source consensus web audit + retention self-correction loop gate")
     p_fc.add_argument("--script", required=True, help="Script file path or inline script text")
@@ -277,8 +281,9 @@ def main():
     p_mp.add_argument("--notes", default=None)
     p_mp.add_argument("--no-push", action="store_true", help="Update ledger locally without git push")
 
-    p_lg = sub.add_parser("list-published", help="List tracked published and rendered videos from cross-platform persistent ledger")
+    p_lg = sub.add_parser("list-published", help="List tracked built/rendered and published videos from cross-platform persistent memory")
     p_lg.add_argument("--status", default="all", choices=["all", "published", "rendered", "archived"])
+    p_lg.add_argument("--no-scripts", action="store_true", help="Omit full script_text from output")
 
     p_cd = sub.add_parser("check-duplicate", help="Check if a Hinglish/Hindi/English topic overlaps a previously published video")
     p_cd.add_argument("topic", help="Candidate topic text")
@@ -491,6 +496,10 @@ def main():
             mode=args.mode,
             geo=args.geo,
             count=args.count,
+            per_category=args.per_category,
+            categories=args.categories,
+            exclude_recently_suggested=not args.no_cooldown,
+            record_suggestions=False if args.no_record else None,
             projects_dir=Path(args.projects_dir).resolve() if args.projects_dir else None,
             outliers_path=Path(args.outliers_json).resolve() if args.outliers_json else None,
             comments_path=Path(args.comments_json).resolve() if args.comments_json else None,
@@ -677,7 +686,7 @@ def main():
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "list-published":
-        print(json.dumps(list_published_videos(status=args.status), indent=2, ensure_ascii=False))
+        print(json.dumps(list_published_videos(status=args.status, include_scripts=not args.no_scripts), indent=2, ensure_ascii=False))
     elif args.cmd == "check-duplicate":
         print(json.dumps(check_topic_duplicate(args.topic, title=args.title), indent=2, ensure_ascii=False))
     elif args.cmd == "sync-memory":

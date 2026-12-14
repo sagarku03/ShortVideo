@@ -7,10 +7,13 @@ and @SochWhatIf Niche + YPP Ad-Safety) — zero paid external APIs required.
 """
 
 import json
+import os
+import random
 import re
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,23 +28,35 @@ from .hook_retention_scoring import (
     score_hooks,
     score_single_hook,
 )
-from .published_history import check_topic_duplicate, generate_canonical_key, load_published_ledger
+from .published_history import (
+    _is_temp_path,
+    check_topic_duplicate,
+    generate_canonical_key,
+    load_published_ledger,
+    load_suggested_history,
+    record_suggested_topics,
+)
 from .analytics_memory import load_channel_memory
+from .topic_bank import CURATED_WHATIF_BANK, TOPIC_CATEGORIES
 from .web_research import _parse_date_any, validate_public_url
 
-_HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.1 (+https://github.com/sagarku03/ShortVideo)"}
+_HTTP_HEADERS = {"User-Agent": "SochWhatIfStudio/1.2 (+https://github.com/sagarku03/ShortVideo)"}
 
-# Strictly banned by NICHE_LOCK (psychology/moralizing) or high-risk YPP Sensitive Events (gore/tragedy/hate)
+# Strictly banned by NICHE_LOCK (psychology/moralizing), YPP Sensitive Events (gore/tragedy/hate),
+# or partisan political brawls / celebrity gossip / sports live scores.
 _DISALLOWED_TOPIC_RE = re.compile(
     r"\b(?:dopamine|self[- ]help|morning routine|mindset hack|psychology trick|attract girls|"
-    r"crush|sigma|motivational|astrology|horoscope|rashifal|"
+    r"crush|sigma|motivational|astrology|horoscope|rashifal|kundli|vastu|"
     r"murder|suicide|rape|gore|genocide|porn|nsfw|terrorism|communal riot|"
-    r"share price|ipo gmp|lottery|exam result|men's basketball|womens basketball|live score)\b",
+    r"share price|ipo gmp|lottery|exam result|men's basketball|womens basketball|live score|"
+    r"bigg boss|box office|divorce|wedding|netanyahu|trump|biden|modi|rahul gandhi|"
+    r"parliament|election|poll|vote|minister|tariff|bilateral|ceasefire|airstrike|hostage)\b",
     re.I,
 )
 
 _TRAGIC_SENSITIVE_RE = re.compile(
-    r"\b(?:killed|dead bodies|massacre|plane crash victims|terror attack|assassination|murdered)\b",
+    r"\b(?:kill|kills|killed|killing|dead|dies|died|death|deaths|dead bodies|massacre|"
+    r"fatal|casualties|injured|injury|trapped|plane crash|terror attack|assassination|murdered|shooting|shot)\b",
     re.I,
 )
 
@@ -59,580 +74,141 @@ _AROUSAL_SHARE_WORDS = {
     "shock", "ulta", "reverse", "zero", "last", "aakhiri", "khatam", "udega", "andhera", "alert",
 }
 
-# Domain adapters converting live trend topics into safe, high-TAM News-Pegged Evergreen What-If scenarios
+# Domain adapters converting clean live trend subjects into Ad-Safe Hinglish What-If scenarios
 _DOMAIN_ADAPTERS = [
     {
         "category": "economy",
-        "match": r"\b(?:gold|silver|sona|bitcoin|crypto|rupee|dollar|rbi|bank|upi|tax|share market|nifty|sensex|petrol|diesel|fuel)\b",
-        "template_hinglish": "Agar {entity} Ki Value Aaj Raat 10x Badh Ya Gir Jaye, Toh Aapke Ghar Ki Savings Ka Kya Hoga?",
-        "title_tpl": "Agar {short_entity} 10x Crash Ho Jaye?",
+        "match": r"\b(?:gold|silver|sona|bitcoin|crypto|rupee|dollar|rbi|bank|banking|upi|tax|nifty|sensex|petrol|diesel|fuel|inflation|rent|emi)\b",
+        "templates_hinglish": [
+            "Agar {entity} Ki Value Aaj Raat 10x Badh Ya Gir Jaye, Toh Aapke Ghar Ki Savings Ka Kya Hoga?",
+            "Agar {entity} Kal Subah Se Bilkul Free Ya Zero Ho Jaye, Toh Bharat Ki Market Kaise Chalegi?",
+            "Agar {entity} Kal 7 Din Ke Liye Poori Tarah Freeze Ho Jaye, Toh Sabse Pehle Kya Rukega?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} 10x Crash Ho?",
+            "Agar {short_entity} 7 Din Freeze Ho?",
+            "Agar {short_entity} Kal Palat Jaye?",
+        ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "90% Crash Ho Jaye? 💰",
+        "line2": "10x Palat Jaye? 💰",
         "worlds": [
-            "World 1: Middle-Class Indian Living Room & Local Jewellery/Bank Counter (warm daylight, realistic clutter)",
-            "World 2: Chaotic Stock Exchange / Digital Payment Terminal Fallout (cool emergency blue-amber lighting)",
+            "World 1: Middle-Class Indian Living Room & Local Market Counter (warm daylight)",
+            "World 2: Stock Exchange & Digital Payment Terminal Screen Fallout (amber-blue)",
         ],
     },
     {
         "category": "technology",
-        "match": r"\b(?:ai|chatgpt|gemini|openai|google|apple|iphone|android|5g|internet|server|outage|upi|cyber|hacker|drone|chip|semiconductor|tesla|starlink)\b",
-        "template_hinglish": "Agar {entity} Technology Achanak 7 Din Ke Liye Poori Duniya Mein Band Ho Jaye, Toh Aapka Pehla Ghanta Kaisa Hoga?",
-        "title_tpl": "Agar {short_entity} 7 Din Band Ho Jaye?",
+        "match": r"\b(?:ai|chatgpt|gemini|openai|google|apple|iphone|android|5g|6g|internet|server|outage|whatsapp|instagram|meta|youtube|cyber|hacker|drone|chip|semiconductor|tesla|starlink|robot|robots|quantum|battery)\b",
+        "templates_hinglish": [
+            "Agar {entity} Kal 7 Din Ke Liye Poori Duniya Mein Band Ho Jaye, Toh Aapka Pehla Ghanta Kaisa Hoga?",
+            "Agar {entity} Aaj Se Har Jagah 100 Guna Tez Aur Free Ho Jaye, Toh Agle Saal Kya Badlega?",
+            "Agar {entity} Achanak Ek Raat Mein Gayab Ho Jaye, Toh Hamari Daily Zindagi Ki Raftar Kitni Rukegi?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} 7 Din Band Ho?",
+            "Agar {short_entity} Gayab Ho Jaye?",
+            "Agar {short_entity} 10x Badal Jaye?",
+        ],
         "line1": "Agar {UPPER_ENTITY}",
         "line2": "7 Din Band Ho Jaye? ⚡",
         "worlds": [
-            "World 1: Bustling Indian Metro Commute & Smartphone Street Market (sudden froze screens blackout)",
-            "World 2: Darkened Data Center Corridor & Analog Paper Emergency Desk (stark red backup glow)",
+            "World 1: Bustling Indian Metro Commute With Frozen Phone Screens (warm morning)",
+            "World 2: Darkened Data Center Corridor & Analog Paper Backup Desk (stark red glow)",
         ],
     },
     {
         "category": "science_space",
-        "match": r"\b(?:isro|nasa|moon|chand|sun|solar|eclipse|grahan|asteroid|comet|mars|space|satellite|rocket|spacex|black hole|aurora)\b",
-        "template_hinglish": "Agar {entity} Apni Jagah Se Sirf 5% Bhi Hil Jaye, Toh Agle 24 Ghante Mein Prithvi Par Kya Dikhega?",
-        "title_tpl": "Agar {short_entity} 5% Shift Ho Jaye?",
+        "match": r"\b(?:isro|nasa|moon|chand|sun|solar|eclipse|grahan|asteroid|comet|mars|space|satellite|rocket|spacex|black hole|aurora|gaganyaan|chandrayaan|gravity|universe)\b",
+        "templates_hinglish": [
+            "Agar {entity} Apni Jagah Se Sirf 5% Bhi Badal Jaye, Toh Agle 24 Ghante Mein Prithvi Par Kya Dikhega?",
+            "Agar Kal Subah {entity} Achanak Duniya Ki Nazar Ke Saamne 2x Kareeb Aa Jaye Toh?",
+            "Agar {entity} Ka Asar Seedha Aapke Shehar Ke Aasmaan Par Dikhe, Toh Pehli Cheez Kya Hogi?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} 5% Shift Ho?",
+            "Agar {short_entity} Earth Par Dikhe?",
+            "Agar {short_entity} Palat Jaye?",
+        ],
         "line1": "Agar {UPPER_ENTITY}",
         "line2": "5% Hil Jaye Toh? 🚀",
         "worlds": [
-            "World 1: Rooftop Night-Sky Observation Deck in India (deep indigo sky & glowing horizon)",
-            "World 2: Global Tide & Weather Control Room Map (stark radar cyan + warning orange)",
+            "World 1: Rooftop Night-Sky Observation Deck In India (deep indigo & glowing horizon)",
+            "World 2: Global Tide & Space Control Room Map (stark radar cyan + orange)",
         ],
     },
     {
         "category": "earth_nature",
-        "match": r"\b(?:rain|monsoon|heatwave|flood|earthquake|cyclone|glacier|ocean|river|ganga|yamuna|air|aqi|pollution|climate|volcano)\b",
-        "template_hinglish": "Agar {entity} Ka Natural Pattern Ek Mahine Ke Liye Ulta Chale, Toh Hamare Shehron Mein Pehli Tabahi Kahan Hogi?",
-        "title_tpl": "Agar {short_entity} Ulta Chalne Lage?",
+        "match": r"\b(?:rain|monsoon|heatwave|flood|earthquake|cyclone|glacier|ocean|river|ganga|yamuna|air|aqi|pollution|climate|volcano|himalaya|forest|wildlife)\b",
+        "templates_hinglish": [
+            "Agar {entity} Ka Natural Pattern Ek Mahine Ke Liye Ulta Chale, Toh Hamare Shehron Mein Kya Badlega?",
+            "Agar Kal Se {entity} Poore Bharat Mein 10 Guna Zyada Tez Ho Jaye Toh?",
+            "Agar {entity} Achanak 30 Din Ke Liye Poori Tarah Tham Jaye, Toh Prakriti Kaise React Karegi?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} Ulta Chale?",
+            "Agar {short_entity} 10x Badhe?",
+            "Agar {short_entity} 30 Din Ruke?",
+        ],
         "line1": "Agar {UPPER_ENTITY}",
         "line2": "Ulta Chalne Lage? 🌍",
         "worlds": [
-            "World 1: Everyday Indian City Street & Riverfront Embankment (dramatic sky shift)",
-            "World 2: Satellite Coastal Relief Map & Submerged Highway Perspective (slate storm blue)",
+            "World 1: Everyday Indian City Street & Riverfront Embankment (dramatic sky)",
+            "World 2: Satellite Coastal Relief Map & Weather Radar Perspective (storm blue)",
         ],
     },
     {
-        "category": "geopolitics",
-        "match": r"\b(?:canal|strait|hormuz|suez|oil|trade|tariff|sanction|passport|visa|border|port|shipping|arctic|un|treaty)\b",
-        "template_hinglish": "Agar {entity} Route 30 Din Ke Liye Block Ho Jaye, Toh Aapki Rasoi Se Petrol Pump Tak Kya Badlega?",
-        "title_tpl": "Agar {short_entity} 30 Din Block Ho Jaye?",
+        "category": "human_body",
+        "match": r"\b(?:sleep|neend|brain|heart|dna|longevity|blood|vaccine|virus|sleepy|oxygen|nutrition|muscle|eye|vision|memory)\b",
+        "templates_hinglish": [
+            "Agar Kal Se {entity} Insaan Ke Shareer Mein Hamesha Ke Liye Badal Jaye, Toh Roz Ki Zindagi Kaisi Hogi?",
+            "Agar Aaj Se Har Insaan Mein {entity} Ka Asar 2 Guna Tez Ho Jaye Toh?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} Badal Jaye?",
+            "Agar {short_entity} 2x Tez Ho?",
+        ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "30 Din Block Ho? ⚠️",
+        "line2": "2x Badal Jaye Toh? 🧠",
         "worlds": [
-            "World 1: Maritime Choke-Point Sea Route With Anchored Cargo Ships (misty teal ocean)",
-            "World 2: Local Indian Grocery Market & Fuel Pump Price Board (tense amber evening glow)",
+            "World 1: Relatable Indian Morning Living Room Comic Scene (warm sunlight)",
+            "World 2: Clean X-Ray / Microscopic Human Biology Cutaway Illustration (crisp cyan)",
+        ],
+    },
+    {
+        "category": "society_paradox",
+        "match": r"\b(?:canal|strait|hormuz|suez|passport|visa|border|port|shipping|metro|train|flight|airport|highway|traffic|school|exam|workweek)\b",
+        "templates_hinglish": [
+            "Agar {entity} System 30 Din Ke Liye Poori Tarah Band Ho Jaye, Toh Aapki Daily Life Mein Pehla Kya Badlega?",
+            "Agar Kal Se {entity} Poori Duniya Mein Bilkul Free Aur Open Ho Jaye Toh?",
+        ],
+        "title_tpls": [
+            "Agar {short_entity} 30 Din Ruke?",
+            "Agar {short_entity} Free Ho Jaye?",
+        ],
+        "line1": "Agar {UPPER_ENTITY}",
+        "line2": "30 Din Band Ho? ⚠️",
+        "worlds": [
+            "World 1: Busy Indian Metro / Airport Gate Or Maritime Route (vivid daylight)",
+            "World 2: Local Market Price Board & Empty Station Platform (amber twilight)",
         ],
     },
     {
         "category": "history",
-        "match": r"\b(?:kohinoor|taj mahal|harappa|mughal empire|british empire|titanic|library of alexandria|ashoka|roman empire|ancient|temple|fort|dynasty)\b",
-        "template_hinglish": "Agar Itihaas Mein {entity} Ka Ek Faisla Ulta Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Dikhti?",
-        "title_tpl": "Agar {short_entity} Itihaas Palat Jaye?",
+        "match": r"\b(?:taj mahal|harappa|mughal empire|british empire|titanic|library of alexandria|ashoka|roman empire|ancient monument|indus valley|independence|partition|divided|separated|world war)\b",
+        "templates_hinglish": [
+            "Agar Itihaas Mein {entity} Ka Ek Faisla Ulta Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Dikhti?",
+        ],
+        "title_tpls": ["Agar {short_entity} Itihaas Palat Jaye?"],
         "line1": "Agar {UPPER_ENTITY}",
         "line2": "Kabhi Na Hota Toh? 🏛️",
         "worlds": [
-            "World 1: Dramatic Historical Turning-Point Hall / Archive (warm parchment & candle/lantern contrast)",
-            "World 2: Alternate Present-Day 2026 Modern City Skyline & Museum Vault (crisp museum cool slate)",
+            "World 1: Dramatic Historical Turning-Point Hall (warm parchment contrast)",
+            "World 2: Alternate Present-Day 2026 City Skyline (crisp cool slate)",
         ],
     },
 ]
 
-EVERGREEN_WHATIF_BANK = [
-    {
-        "topic": "Agar Bharat Ka UPI System 7 Din Ke Liye Poori Tarah Band Ho Jaye Toh Kya Hoga?",
-        "category": "technology",
-        "title": "Agar UPI 7 Din Band Ho Jaye?",
-        "line1": "Agar Bharat Ka UPI",
-        "line2": "7 Din Band Ho Jaye? ⚡",
-        "hooks": [
-            "Agar kal subah poore Bharat ka UPI 7 din band ho jaye, toh pehle 2 ghante mein aapke haath mein kya hoga?",
-            "Aap sochte ho cash wapas aa jayega — par UPI rukne ke 60 minute baad hi ATMs khaali kyun honge?",
-        ],
-        "worlds": [
-            "World 1: Busy Indian Chai Stall & Metro Ticket Counter With Frozen QR Codes (warm chaotic morning)",
-            "World 2: Crowded ATM Street Queue & Dark Banking Server Room (cool cobalt + red alert lights)",
-        ],
-        "tam_score": 96,
-        "novelty_angle": "Minute-1 micro-transaction freeze across 40 crore daily UPI scans, not vague banking theory",
-    },
-    {
-        "topic": "Agar Duniya Mein Sabko Unlimited Sona Free Milne Lage Toh Aapke Ghar Ka Gold Kitne Ka Bachega?",
-        "category": "economy",
-        "title": "Sabko Free Sona Mile Toh?",
-        "line1": "Agar Sabko Sona",
-        "line2": "Bilkul Free Mile? 💰",
-        "hooks": [
-            "Agar kal aasmaan se sabko unlimited free sona milne lage, toh 48 ghante mein aap ameer honge ya barbaad?",
-            "Aapko lagta hai sona sabko ameer karega — par pehle 24 ghante mein hi bread ₹5,000 ki kyun hogi?",
-        ],
-        "worlds": [
-            "World 1: Overflowing Glittering Jewellery Shop & Home Locker (warm gold highlight)",
-            "World 2: Empty Hyperinflation Grocery Shelf With Shocked Shoppers (desaturated harsh tungsten)",
-        ],
-        "tam_score": 94,
-        "novelty_angle": "Contrarian scarcity-collapse chain showing why electronics cheapen while jewellery crashes",
-    },
-    {
-        "topic": "Agar Samundar Ke Neeche Ki Internet Cables Aaj Ek Saath Kat Jayein Toh Kya Hoga?",
-        "category": "technology",
-        "title": "Ocean Cables Kat Jayein Toh?",
-        "line1": "Agar Samundar Ki",
-        "line2": "Cables Kat Jayein? 🌐",
-        "hooks": [
-            "Duniya ka 99% internet satellites nahi samundar ki patli taarein chalati hain — agar aaj sab kat jayein toh kya hoga?",
-            "Agar samundar ke neeche ki internet cables aaj kat jayein, toh pehle 10 minute mein aapka phone kya dikhayega?",
-        ],
-        "worlds": [
-            "World 1: Deep Dark Ocean Floor With Glowing Snapped Fiber Cable (cyan abyssal contrast)",
-            "World 2: Indian Home & Flight Control Tower With Spinning Offline Screens (stark warning red)",
-        ],
-        "tam_score": 92,
-        "novelty_angle": "Breaks the satellite myth inside 5 seconds and tracks banking/aviation dominoes",
-    },
-    {
-        "topic": "Agar Kal Se Aapko Zindagi Bhar Kabhi Neend Na Aaye Toh Aapke Shareer Ka Kya Hoga?",
-        "category": "science_space",
-        "title": "Agar Neend Gayab Ho Jaye?",
-        "line1": "Agar Insaan Ko",
-        "line2": "Neend Na Aaye Toh? 🧠",
-        "hooks": [
-            "Agar aaj se aapko zindagi bhar ek minute bhi sone ki zaroorat na pade, toh kya aapko 8 extra ghante free milenge?",
-            "Sab sochte hain neend khatam hone se kaam double hoga — par pehle 30 din mein office shift 16 ghante ki kaise hogi?",
-        ],
-        "worlds": [
-            "World 1: Bright 3 AM Indian City Balcony With Wide-Awake Streets (electric neon dusk)",
-            "World 2: Exhausted 24-Hour Office Desk & Midnight Rush Hour Traffic (cool sterile fluorescent)",
-        ],
-        "tam_score": 95,
-        "novelty_angle": "Second-person economic + biological twist: extra hours get eaten by 16-hour workdays",
-    },
-    {
-        "topic": "Agar Samundar Ka Saara Namak Ek Raat Mein Gayab Ho Jaye Toh Prithvi Ka Kya Hoga?",
-        "category": "earth_nature",
-        "title": "Samundar Meetha Ho Jaye Toh?",
-        "line1": "Agar Samundar Ka",
-        "line2": "Namak Gayab Ho Jaye? 🌊",
-        "hooks": [
-            "Agar aaj raat duniya ke saare samundar meetha paani ban jayein, toh kya peene ke paani ki kami khatam ho jayegi?",
-            "Lagta hai samundar meetha hone se sabki pyaas bujhegi — par 72 ghante mein Europe kyun jam jayega?",
-        ],
-        "worlds": [
-            "World 1: Coastal Indian Beach & Deep Blue Ocean Surface (crisp sunlit coastal palette)",
-            "World 2: Frozen North Atlantic Current Map & Collapsing Marine Food Chain (icy steel blue)",
-        ],
-        "tam_score": 89,
-        "novelty_angle": "Thermohaline conveyor halt freezing cities + mass marine oxygen collapse",
-    },
-    {
-        "topic": "Agar Titanic Us Raat Iceberg Se Bach Jaati Toh Aaj 2026 Ki Sea Safety Kaisi Hoti?",
-        "category": "history",
-        "title": "Titanic Bach Jaati Toh Kya Hota?",
-        "line1": "Agar Titanic Us Raat",
-        "line2": "Bach Jaati Toh? 🚢",
-        "hooks": [
-            "Agar 1912 mein Titanic iceberg se takrayi hi na hoti, toh kya aaj aakhiri cruise ships zyada safe hoti?",
-            "Titanic ke doobne se 1,500 jaanein gayin — par agar woh bach jaati toh aaj har saal kitne hazaar log doobte?",
-        ],
-        "worlds": [
-            "World 1: 1912 Moonlit North Atlantic Deck & Captain's Bridge (icy brass-and-indigo contrast)",
-            "World 2: Alternate Timeline Crowded Modern Mega-Ship With Too Few Lifeboats (storm grey)",
-        ],
-        "tam_score": 91,
-        "novelty_angle": "SOLAS maritime law paradox: surviving meant zero 24-hour radio & lifeboat mandates",
-    },
-    {
-        "topic": "Agar Duniya Ki Saari Nadiyan Aaj Se Ulta Pahaadon Ki Taraf Behne Lagein Toh Kya Hoga?",
-        "category": "earth_nature",
-        "title": "Nadiyan Ulta Behein Toh?",
-        "line1": "Agar Saari Nadiyan",
-        "line2": "Ulta Behne Lagein? 🌊",
-        "hooks": [
-            "Agar kal subah Ganga aur saari nadiyan samundar se pahaadon ki taraf ulta behne lagein, toh pehle kaunsa shehar doobega?",
-            "Socho agar har nadi aaj se ulta behne lage — 6 ghante mein aapke ghar ke nal se kya niklega?",
-        ],
-        "worlds": [
-            "World 1: Iconic Indian Riverbank Ghat Watching Water Flow Upstream (golden mist & stunned crowd)",
-            "World 2: Saltwater Flooded Plains & Dry Coastal Delta Cross-Section (moody teal & mud brown)",
-        ],
-        "tam_score": 88,
-        "novelty_angle": "Freshwater-saltwater backflow ruining farms + flooded mountain valleys",
-    },
-    {
-        "topic": "Agar Prithvi Par Gravity Sirf 10 Second Ke Liye 50% Kam Ho Jaye Toh Kya Udega?",
-        "category": "science_space",
-        "title": "10 Sec Gravity Aadhi Ho Jaye?",
-        "line1": "Agar Gravity 10 Sec",
-        "line2": "Aadhi Ho Jaye Toh? ⚡",
-        "hooks": [
-            "Agar aapke shehar mein gravity sirf 10 second ke liye aadhi ho jaye, toh aapke aas-paas pehli cheez kya udegi?",
-            "Lagta hai aadhi gravity mein aap bas ooncha koodoge — par 11th second mein zameen par wapas girte hi kya tootega?",
-        ],
-        "worlds": [
-            "World 1: Indian Street Traffic & Rooftop Cricket Ground Floating Slightly (bright noon shock)",
-            "World 2: 11th-Second Slam Impact Inside Living Room & Cracked Asphalt Road (dusty amber aftermath)",
-        ],
-        "tam_score": 95,
-        "novelty_angle": "Focuses on the deadly 11th-second snap-back impact & atmosphere expansion",
-    },
-    {
-        "topic": "Agar Kal Se Har Desh Ka Passport Aur Visa System Hamesha Ke Liye Khatam Ho Jaye Toh Kya Hoga?",
-        "category": "geopolitics",
-        "title": "Saare Passports Khatam Ho Jayein?",
-        "line1": "Agar Saare Borders",
-        "line2": "Khatam Ho Jayein? ✈️",
-        "hooks": [
-            "Agar kal se duniya ke saare borders aur visas khatam ho jayein, toh pehle 30 din mein sabse zyada bheed kis shehar mein hogi?",
-            "Aapko lagta hai koi bhi kahin bhi bas jayega — par pehle hafte mein hi ghar ka kiraya aur salaries kahan pahunchengi?",
-        ],
-        "worlds": [
-            "World 1: Airport Terminal With Torn Passport Checkpoints & Open Gates (bright bustling terminal)",
-            "World 2: Mega-City Skyline Rent Board Spike & Rural Ghost Town Contrast (warm vs cold split)",
-        ],
-        "tam_score": 90,
-        "novelty_angle": "Rent shock, brain-drain reversal & tax-system Domino effect in 30 days",
-    },
-    {
-        "topic": "Agar 1969 Mein Neil Armstrong Chand Par Pahunchne Ke Baad Wapas Na Laut Paate Toh Kya Hota?",
-        "category": "history",
-        "title": "Apollo 11 Wapas Na Aata Toh?",
-        "line1": "Agar Apollo 11 Chand",
-        "line2": "Se Na Lauta Hota? 🌕",
-        "hooks": [
-            "1969 mein agar Apollo 11 ka engine chand par start hi na hota, toh NASA ne pehle se kya secret speech likh rakhi thi?",
-            "Agar Neil Armstrong chand se wapas na aate, toh aaj 2026 mein ISRO aur SpaceX ke rockets ban paate ya nahi?",
-        ],
-        "worlds": [
-            "World 1: Dusty Silent Lunar Surface & Stranded Eagle Lander Module (high-contrast silver/black)",
-            "World 2: 1969 White House & Space Control Room Reading Secret Disaster Speech (sepia tension)",
-        ],
-        "tam_score": 89,
-        "novelty_angle": "Real historical William Safire contingency speech + 20-year spacefreeze fallout",
-    },
-    {
-        "topic": "Agar Duniya Ki Saari Bees Aur Madhumakkhiyan Kal Gayab Ho Jayein Toh Kya Bachega?",
-        "category": "earth_nature",
-        "title": "Madhumakkhiyan Gayab Ho Jayein?",
-        "line1": "Agar Madhumakkhiyan",
-        "line2": "Kal Gayab Ho Jayein? 🐝",
-        "hooks": [
-            "Agar kal subah duniya ki saari madhumakkhiyan gayab ho jayein, toh aapko lagta hai sirf shahad khatam hoga?",
-            "Lagta hai bees sirf honey banati hain — par 90 din baad aapki thali se kaunse 70% phal aur sabzi gayab honge?",
-        ],
-        "worlds": [
-            "World 1: Quiet Empty Orchard Flower Field With Zero Buzzing Wings (sunlit stillness)",
-            "World 2: Barren Supermarket Produce Aisle With Empty Wooden Crates (cool fluorescent reality)",
-        ],
-        "tam_score": 88,
-        "novelty_angle": "Translates pollination collapse directly onto the everyday Indian kitchen plate & coffee",
-    },
-    {
-        "topic": "Agar Aaj Se Har Insaan Ki Umr Fixed 150 Saal Ho Jaye Toh Zindagi Kaisi Badlegi?",
-        "category": "economy",
-        "title": "Insaan 150 Saal Jeene Lage Toh?",
-        "line1": "Agar Insaan 150 Saal",
-        "line2": "Zinda Rehne Lage? ⏳",
-        "hooks": [
-            "Agar kal se har insaan 150 saal jeene lage, toh aapko lagta hai 60 ki umr mein retirement milegi?",
-            "150 saal ki umr achi lagti hai — par jab aap 110 saal ke honge, tab aapka retirement age kya hoga?",
-        ],
-        "worlds": [
-            "World 1: Bustling 5-Generation Indian Dining Table With 120-Year-Old Great-Grandfather (warm amber)",
-            "World 2: Overcrowded City Skyline & 'Retirement Age: 115' Office Billboard (slate dystopian)",
-        ],
-        "tam_score": 91,
-        "novelty_angle": "Pension collapse, 115-year retirement age & promotion deadlock",
-    },
-    {
-        "topic": "Agar Duniya Ka Sabse Bada Sahara Desert Kal Hara-Bhara Jungle Ban Jaye Toh Amazon Ka Kya Hoga?",
-        "category": "earth_nature",
-        "title": "Sahara Jungle Bana Toh Amazon Khatam?",
-        "line1": "Agar Sahara Registan",
-        "line2": "Jungle Ban Jaye Toh? 🌴",
-        "hooks": [
-            "Agar Sahara registan kal poora hara-bhara jungle ban jaye, toh kya Amazon rainforest bach payega?",
-            "Aap sochte ho hara Sahara duniya ko thanda karega — par wahi dhool na udne se Amazon kaise sookh jayega?",
-        ],
-        "worlds": [
-            "World 1: Lush Emerald Rainforest Replacing Sahara Sand Dunes (vibrant tropical green)",
-            "World 2: Atlantic Wind Stream Map Showing Starved Dry Amazon Canopy (dusty ochre & storm blue)",
-        ],
-        "tam_score": 90,
-        "novelty_angle": "Real NASA CALIPSO dust-phosphorus teleconnection: green Sahara starves Amazon",
-    },
-    {
-        "topic": "Agar Duniya Ki Saari Oil Aur Petrol Reserves Ek Raat Mein Sookh Jayein Toh Pehle Week Kya Hoga?",
-        "category": "economy",
-        "title": "Petrol Ek Raat Mein Sookh Jaye Toh?",
-        "line1": "Agar Saara Petrol",
-        "line2": "Ek Raat Sookh Jaye? ⛽",
-        "hooks": [
-            "Agar aaj raat duniya ke saare petrol aur crude oil wells sookh jayein, toh aapko lagta hai sirf gaadiyan rukengi?",
-            "Lagta hai electric cars bacha lengi — par bina oil ke 72 ghante mein hospital aur dawaaiyan kaise rukengi?",
-        ],
-        "worlds": [
-            "World 1: Silent Highway Jammed With Empty Cars & Zero-Gauge Fuel Pumps (burnt orange dusk)",
-            "World 2: Empty Supermarket Cold Chain & Plastic/Pharma Factory Shutdown (cold industrial blue)",
-        ],
-        "tam_score": 92,
-        "novelty_angle": "Focuses on hidden oil dependencies: plastics, fertilizers, medicine & diesel trucks",
-    },
-    {
-        "topic": "Agar Chand Aaj Raat Prithvi Ke Aadhe Raaste Kareeb Aa Jaye Toh Samundar Kahan Pahunchenge?",
-        "category": "science_space",
-        "title": "Chand 2x Kareeb Aa Jaye Toh?",
-        "line1": "Agar Chand 2x Zyada",
-        "line2": "Kareeb Aa Jaye Toh? 🌕",
-        "hooks": [
-            "Agar aaj raat Chand apni jagah se aadhe faasle kareeb aa jaye, toh Mumbai aur Chennai mein raat 12 baje kya dikhega?",
-            "Aasmaan mein bada Chand sundar lagega — par uski gravity samundar ki lahron ko 8 guna ooncha kaise uthayegi?",
-        ],
-        "worlds": [
-            "World 1: Giant Looming Silver Moon Over Coastal Marine Drive Skyline (dramatic moonlight glow)",
-            "World 2: Towering Tidal Surge Crashing Over City Waterfront & Active Volcanoes (dark teal & lava)",
-        ],
-        "tam_score": 91,
-        "novelty_angle": "Inverse-cube tidal math (2x closer = 8x tides) + crustal volcano earthquakes",
-    },
-    {
-        "topic": "Agar Har Insaan Ek Doosre Ka Sach Aur Jhooth Maathe Par Padh Sake Toh Society Kitni Der Tikegi?",
-        "category": "technology",
-        "title": "Har Jhooth Maathe Par Dikhe Toh?",
-        "line1": "Agar Har Jhooth",
-        "line2": "Maathe Par Dikhe? 💡",
-        "hooks": [
-            "Agar kal se aapke jhooth bolte hi maathe par red light jalne lage, toh pehle 10 minute mein aap kis-se baat band karenge?",
-            "Sach bolna achha lagta hai — par 24 ghante mein hi courts, interviews aur diplomatic deals kaise tootenge?",
-        ],
-        "worlds": [
-            "World 1: Bright Office Job Interview Room With Red Lie Indicator Above Desk (crisp comedy tension)",
-            "World 2: Global Summit Table & Bustling Family Room In Awkward Silence (high contrast shadows)",
-        ],
-        "tam_score": 91,
-        "novelty_angle": "Concrete institutional/social-contract dominoes in interviews, trade & diplomacy",
-    },
-    {
-        "topic": "Agar Duniya Ka Saara Plastic Kal Ek Second Mein Gayab Ho Jaye Toh Hospital Aur Ghar Kaise Chalenge?",
-        "category": "technology",
-        "title": "Saara Plastic Gayab Ho Jaye Toh?",
-        "line1": "Agar Saara Plastic",
-        "line2": "Aaj Gayab Ho Jaye? ⚠️",
-        "hooks": [
-            "Aapko lagta hai saara plastic gayab hone se prithvi saaf ho jayegi — par 60 second mein hospitals aur bijli kaise rukegi?",
-        ],
-        "worlds": [
-            "World 1: Sudden Plastic-Free Kitchen & Crumbled Food Containers (warm morning contrast)",
-            "World 2: Hospital ICU & Naked Copper Power Wires Without Insulation (cool medical crisis tone)",
-        ],
-        "tam_score": 88,
-        "novelty_angle": "Contrarian twist: syringes, IV drips, wire insulation & car dashboards vanish instantly",
-    },
-    {
-        "topic": "Agar 1849 Mein Kohinoor Kabhi Bharat Se Bahar Na Gaya Hota Toh Aaj Kahan Hota?",
-        "category": "history",
-        "title": "Kohinoor Kabhi Na Jata Toh?",
-        "line1": "Agar Kohinoor Bharat",
-        "line2": "Se Na Gaya Hota? 💎",
-        "hooks": [
-            "Agar 1849 mein Kohinoor Lahore se kabhi London gaya hi na hota, toh aaj 2026 mein woh kis vault mein hota?",
-        ],
-        "worlds": [
-            "World 1: 1849 Royal Sikh Darbar Treasure Vault In Lahore (warm brass & torchlight)",
-            "World 2: 2026 Indian National Museum Vault Security Display (cool slate glass reflection)",
-        ],
-        "tam_score": 86,
-        "novelty_angle": "Traces 1849 Treaty of Lahore custody chain into post-1947 Partition split claims",
-    },
-    {
-        "topic": "Agar Bharat Mein Kal Se Har School Aur College Sirf AI Teachers Padhayein Toh Kya Hoga?",
-        "category": "technology",
-        "title": "School Mein Sirf AI Teacher?",
-        "line1": "Agar School Mein",
-        "line2": "Sirf AI Padhaye? 🤖",
-        "hooks": [
-            "Agar kal se har classroom mein insaan teacher hata kar AI hologram laga diya jaye, toh 6 mahine mein kya badlega?",
-        ],
-        "worlds": [
-            "World 1: Colorful Indian Classroom With Hologram Screen At Blackboard (bright crisp daylight)",
-            "World 2: Empty Playground & Identical Exam Answer Sheets Stacked High (cool sterile blue)",
-        ],
-        "tam_score": 85,
-        "novelty_angle": "Personalized 1-on-1 pace vs collapse of social empathy & copycat memorization",
-    },
-    {
-        "topic": "Agar Kal Se Duniya Ka Saara Cement Aur Concrete Ret Ban Jaye Toh Cities Kitni Der Tikengi?",
-        "category": "earth_nature",
-        "title": "Cement Ret Ban Jaye Toh?",
-        "line1": "Agar Saara Cement",
-        "line2": "Ret Ban Jaye Toh? 🏙️",
-        "hooks": [
-            "Agar aaj raat duniya ka saara concrete aur cement achanak ret ban jaye, toh 5 second baad kya khada bachega?",
-        ],
-        "worlds": [
-            "World 1: Skyline High-Rise Crumbling Into Fine Dust Clouds (stark amber chaos)",
-            "World 2: Old Bamboo, Wood & Stone Village Cottages Standing Safe (earthy warm calm)",
-        ],
-        "tam_score": 84,
-        "novelty_angle": "Highlights why dams, bridges & skyscrapers vanish while wooden/stone houses survive",
-    },
-    {
-        "topic": "Agar Duniya Ke Sabhi Nuclear Weapons Ek Saath Samundar Ki Sabse Gehri Khai Mein Phode Jayein?",
-        "category": "science_space",
-        "title": "Mariana Trench Mein Nuke?",
-        "line1": "Agar Mariana Trench",
-        "line2": "Mein Nuke Phodein? 💀",
-        "hooks": [
-            "Agar insaan apne saare 12,000 nuclear bombs 11 km gehri Mariana Trench mein phod de, toh kya Prithvi toot jayegi?",
-        ],
-        "worlds": [
-            "World 1: Pitch-Black 11km Ocean Abyss With Sinking Metallic Payload (abyssal teal)",
-            "World 2: Calm Surface Pacific Wave Swell & Atmospheric Vapor Plume (crisp oceanic slate)",
-        ],
-        "tam_score": 83,
-        "novelty_angle": "Hydrostatic pressure crushes the fireball within 1 second — surprising anti-apocalypse physics",
-    },
-    {
-        "topic": "Agar Kal Se Har Cigarette Aur Junk Food Ka Taste Paani Jaisa Bina Swad Ho Jaye?",
-        "category": "economy",
-        "title": "Junk Food Bina Swad Ho Jaye?",
-        "line1": "Agar Junk Food",
-        "line2": "Paani Jaisa Lage? 🍔",
-        "hooks": [
-            "Agar aaj se burger, pizza aur cold drink ka swad bilkul sada paani jaisa ho jaye, toh kitni billion-dollar industries band hongi?",
-        ],
-        "worlds": [
-            "World 1: Shocked Diner Staring At Tasteless Fast-Food Burger (warm diner neon)",
-            "World 2: Empty Mega Mall Food Court & Healthcare Boom Charts (clean crisp emerald)",
-        ],
-        "tam_score": 82,
-        "novelty_angle": "Tracks trilliion-dollar snack supply chain shock & 40% drop in lifestyle hospital visits",
-    },
-    {
-        "topic": "Agar Suez Canal Aur Strait of Hormuz 60 Din Ek Saath Band Ho Jayein Toh Bharat Mein Kya Mehnga Hoga?",
-        "category": "geopolitics",
-        "title": "2 Sea Routes Block Ho Jayein?",
-        "line1": "Agar 2 Sea Routes",
-        "line2": "60 Din Block Hon? 🚢",
-        "hooks": [
-            "Agar aaj duniya ki do sabse chhoti samundari galiyan 60 din band ho jayein, toh aapki rasoi ka budget kaise double hoga?",
-        ],
-        "worlds": [
-            "World 1: Jammed Red Sea Bottleneck Aerial Satellite View (teal sea & crimson lines)",
-            "World 2: Indian Kitchen Spice Jar, Cooking Oil Shelf & Rising Price Tag (amber alarm glow)",
-        ],
-        "tam_score": 81,
-        "novelty_angle": "Chokepoint economics connecting Cape of Good Hope detour directly to cooking oil & fertilizer",
-    },
-    {
-        "topic": "Agar Aapke Ghar Ki Bijli Aur Battery Ek Hafte Ke Liye Poori Duniya Mein Zero Ho Jaye?",
-        "category": "technology",
-        "title": "Duniya 7 Din Bina Bijli?",
-        "line1": "Agar Duniya 7 Din",
-        "line2": "Bina Bijli Rahe? 🔋",
-        "hooks": [
-            "Agar kal shaam 6 baje duniya ki har battery aur power plant ek saath band ho jaye, toh teesre din paani kahan se aayega?",
-        ],
-        "worlds": [
-            "World 1: Darkened Metropolitan Skyline With Glowing Candle Windows (deep midnight navy)",
-            "World 2: Dry High-Rise Water Tap & Silent Electric Pump Room (dusty grey urgency)",
-        ],
-        "tam_score": 90,
-        "novelty_angle": "Day-3 hidden crisis isn't light — electric water pumps stop filling overhead city tanks",
-    },
-    {
-        "topic": "Agar Duniya Mein Sabko Pata Chal Jaye Ki Woh Exact Kis Din Marega?",
-        "category": "science_space",
-        "title": "Apni Death Date Pata Ho Toh?",
-        "line1": "Agar Apni Death Date",
-        "line2": "Pehle Pata Ho Toh? ⏳",
-        "hooks": [
-            "Agar aapke phone par aaj ek countdown aa jaye jo aapka aakhiri din bataye, toh banks aur insurance ka kya hoga?",
-        ],
-        "worlds": [
-            "World 1: Glowing Countdown Timer Reflection On Office Commuter Glasses (moody teal)",
-            "World 2: Panicked Bank Loan Counter Refusing 30-Year Mortgages (dramatic red-amber contrast)",
-        ],
-        "tam_score": 87,
-        "novelty_angle": "Avoids preachy philosophy — tracks cold credit-market, insurance & retirement system collapse",
-    },
-    {
-        "topic": "Agar Antarctica Ki Saari Barf Ek Hafte Mein Pighal Jaye Toh Bharat Ka Kaunsa Shehar Sabse Pehle Doobega?",
-        "category": "earth_nature",
-        "title": "Antarctica Pighle Toh India?",
-        "line1": "Agar Antarctica Ek",
-        "line2": "Saath Pighal Jaye? 🧊",
-        "hooks": [
-            "Agar Antarctica ki 3 kilometer moti barf pighal jaye, toh samundar kitna oopar uthega aur Bharat ka map kaise badlega?",
-        ],
-        "worlds": [
-            "World 1: Giant Glaciers Crashing Into Ocean Under Bright Polar Sun (icy sapphire)",
-            "World 2: 60-Meter Rising Coastline Map Showing Submerged Mumbai & Kolkata Ports (slate alarm)",
-        ],
-        "tam_score": 89,
-        "novelty_angle": "Concrete 58–60m sea-level geometry redrawing Indian port infrastructure",
-    },
-    {
-        "topic": "Agar 1947 Mein Railways Aur Telegraph Network Kabhi Bana Hi Na Hota Toh Bharat Kaisa Hota?",
-        "category": "history",
-        "title": "India Mein Railways Na Hoti Toh?",
-        "line1": "Agar India Mein",
-        "line2": "Railways Na Hoti? 🚂",
-        "hooks": [
-            "Agar 1853 mein Bharat mein pehli train kabhi chali hi na hoti, toh aaj Delhi se Mumbai pahunchne mein kitne din lagte?",
-        ],
-        "worlds": [
-            "World 1: 1853 Coastal Pier Without Iron Tracks & Horse Carriages (warm sepia illustration)",
-            "World 2: Alternate 2026 Hyper-Highway Express Grid & Dense Cargo Canals (crisp daylight)",
-        ],
-        "tam_score": 78,
-        "novelty_angle": "Explores how bullock/river corridors vs early highway-aviation growth might have evolved",
-    },
-    {
-        "topic": "Agar Kal Se Har Gaadi Aur Bike Ki Top Speed Sirf 20 km/h Lock Ho Jaye Toh?",
-        "category": "economy",
-        "title": "Top Speed 20 km/h Lock Ho Jaye?",
-        "line1": "Agar Top Speed",
-        "line2": "20 km/h Lock Ho? 🚗",
-        "hooks": [
-            "Agar kal se duniya ki har car, train aur truck ki speed 20 km/h par lock ho jaye, toh pehle din kitni zindagiyan bachengi — aur kitni rukengi?",
-        ],
-        "worlds": [
-            "World 1: Bumper-to-Bumper Snail-Pace Expressway Under Hot Sun (muted ochre)",
-            "World 2: Spoiled Fruit Truck Stalled Hours Outside City Gate (urgent twilight contrast)",
-        ],
-        "tam_score": 77,
-        "novelty_angle": "Accidents drop 90%, yet emergency ambulances & perishable milk/veggie supply fails",
-    },
-    {
-        "topic": "Agar Insaanon Ke Paas Aaj Se Sirf 1,000 Shabd Bolne Ki Daily Limit Ho Jaye Toh?",
-        "category": "technology",
-        "title": "Roz Sirf 1000 Shabd Ki Limit?",
-        "line1": "Agar Din Mein Sirf",
-        "line2": "1,000 Shabd Milen? 🗣️",
-        "hooks": [
-            "Agar aaj se har insaan ko din mein sirf 1,000 shabd bolne ka quota mile, toh kaunsi jobs ek din mein band hongi?",
-        ],
-        "worlds": [
-            "World 1: Neon Word-Counter Wristband Blinking '12 LEFT' In Meeting Room (crisp comic contrast)",
-            "World 2: Quiet Bustling Sign-Language & Text-Only Courtroom Bench (cool editorial slate)",
-        ],
-        "tam_score": 80,
-        "novelty_angle": "Voice-word economy replacing calls, sales pitches & podcasts with micro-text treaties",
-    },
-    {
-        "topic": "Agar Prithvi Par Din 24 Ghante Ki Jagah Sirf 6 Ghante Ka Ho Jaye Toh Kya Badlega?",
-        "category": "science_space",
-        "title": "Din Sirf 6 Ghante Ka Ho Jaye?",
-        "line1": "Agar Din Sirf 6 Ghante",
-        "line2": "Ka Ho Jaye Toh? 🌪️",
-        "hooks": [
-            "Agar Prithvi aaj apni speed se 4 guna tez ghoomne lage aur din sirf 6 ghante ka ho jaye, toh hawaon ki raftaar kya hogi?",
-        ],
-        "worlds": [
-            "World 1: Sun Racing Across Sky At 4x Blur Over Indian Rooftop (vibrant golden horizon)",
-            "World 2: Permanent Equatorial Super-Hurricanes Whipping Coastal Cities (storm indigo)",
-        ],
-        "tam_score": 82,
-        "novelty_angle": "Fast day-night cycle seems fun until Coriolis super-cyclones flatten the equator",
-    },
-]
+EVERGREEN_WHATIF_BANK = CURATED_WHATIF_BANK
 
 
 def _parse_traffic_min(raw: str) -> int:
@@ -741,12 +317,25 @@ def fetch_wikimedia_spikes(project: str = "en.wikipedia", limit: int = 15, timeo
 def fetch_autocomplete_whatif(
     queries: list[str] | None = None,
     timeout: float = 4.0,
+    rng: random.Random | None = None,
 ) -> list[dict]:
-    """Fetch real-time YouTube search suggestions for rising What-If phrasing."""
-    seeds = queries or ["agar duniya ", "kya hota agar ", "what if earth ", "what if india "]
+    """Fetch real-time YouTube search suggestions for rising What-If phrasing with rotating seed variety."""
+    base_seeds = ["agar duniya ", "kya hota agar ", "what if earth ", "what if india "]
+    rotating_pool = [
+        "what if humans ", "what if space ", "what if future ", "what if money ",
+        "what if animals ", "what if ai ", "agar bharat ", "agar insaan ",
+        "what if ocean ", "what if sun ", "agar sab ", "kya hoga agar ",
+    ]
+    if queries:
+        seeds = list(queries)[:8]
+    else:
+        local_rng = rng or random.Random()
+        picked = local_rng.sample(rotating_pool, k=min(4, len(rotating_pool)))
+        seeds = base_seeds + picked
+
     seen = set()
     out = []
-    for q in seeds[:6]:
+    for q in seeds[:8]:
         url = (
             "https://suggestqueries.google.com/complete/search?"
             + urllib.parse.urlencode({"client": "firefox", "ds": "yt", "q": q})
@@ -899,7 +488,54 @@ def _strip_whatif_prefix(raw_q: str) -> str:
     ).strip()
 
 
-def _trend_to_whatif_candidate(item: dict) -> dict | None:
+def _extract_clean_trend_subject(raw_q: str, match_pattern: str | None = None) -> str:
+    """Extract a crisp 1-3 word subject noun phrase from a live news/trend headline."""
+    txt = re.sub(r"\s+", " ", str(raw_q or "").strip())
+    txt = re.sub(r"^(?:live!?\s*|breaking:?\s*|exclusive:?\s*|watch:?\s*|read:?\s*|today'?s\s+)", "", txt, flags=re.I).strip()
+    txt = re.sub(r"^after\s+\d+\s+\w+[,\s]+", "", txt, flags=re.I).strip()
+    noise_words = {
+        "says", "warns", "reports", "claims", "rises", "falls", "jumps", "forecast", "fears",
+        "after", "over", "amid", "for", "and", "the", "with", "from", "to", "in", "on",
+        "as", "at", "an", "a", "of", "by", "is", "are", "was", "were", "its", "their", "could",
+    }
+    all_words = [w.strip(".,?!'\"()[]{}:;") for w in txt.split() if w.strip(".,?!'\"()[]{}:;")]
+    if not all_words:
+        return ""
+    if match_pattern:
+        rx = re.compile(match_pattern, re.I)
+        for i, w in enumerate(all_words):
+            if rx.search(w):
+                start = max(0, i - 1)
+                end = min(len(all_words), i + 2)
+                cand_slice = [x for x in all_words[start:end] if x.lower() not in noise_words]
+                while cand_slice and cand_slice[0].lower() in noise_words:
+                    cand_slice.pop(0)
+                while cand_slice and cand_slice[-1].lower() in noise_words:
+                    cand_slice.pop()
+                if cand_slice:
+                    return " ".join(cand_slice[:2])
+    txt = re.split(r"\s*(?::|\||—|–|\s+-\s+|'s\s+(?:plan|remark|warning|deal))\s*", txt, maxsplit=1)[0].strip()
+    words = [w.strip(".,?!'\"()[]{}") for w in txt.split() if w.strip(".,?!'\"()[]{}") and w.lower() not in noise_words]
+    return " ".join(words[:2]) if words else ""
+
+
+def _detect_region_bucket(item: dict, combined_text: str) -> str:
+    src = str(item.get("source") or "").lower()
+    seed = str(item.get("seed") or "").lower()
+    if (
+        src.endswith("_in")
+        or "_in_" in src
+        or "hi.wikipedia" in src
+        or "india" in seed
+        or "agar " in seed
+        or "kya " in seed
+        or re.search(r"\b(?:india|bharat|indian|upi|rbi|mumbai|delhi|isro|himalaya|ganga|rupee)\b", combined_text, re.I)
+    ):
+        return "india_trending"
+    return "global_trending"
+
+
+def _trend_to_whatif_candidate(item: dict, frame_offset: int = 0) -> dict | None:
     """Convert a live trending topic/spike into an Ad-Safe News-Pegged Evergreen What-If scenario."""
     raw_q = str(item.get("query", "")).strip()
     ctx = str(item.get("context", "")).strip()
@@ -912,32 +548,55 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
     core_ent = _strip_whatif_prefix(raw_q) if is_whatif_query else raw_q
     if not core_ent or len(core_ent) < 3:
         core_ent = raw_q
-    # Skip autocomplete fragments that still contain dangling Hindi suffixes without full premise unless clean
-    if str(item.get("source", "")).startswith("youtube_autocomplete") and len(core_ent.split()) < 3:
-        return None
+    # Skip autocomplete noise / truncated "part N" / status fragments
+    if str(item.get("source", "")).startswith("youtube_autocomplete"):
+        if len(core_ent.split()) < 3 or re.search(r"\bpart\s*\d+\b", raw_q, re.I):
+            return None
 
-    short_ent = _clean_short_entity(core_ent, max_len=16)
-    title_ent = _smart_title_case(short_ent)
     matched_adapter = None
     for ad in _DOMAIN_ADAPTERS:
-        if re.search(ad["match"], combined, re.I):
+        # Match strictly on the actual headline/query text (never pubDate timestamps like "Sun, 14 Dec")
+        if re.search(ad["match"], raw_q, re.I):
             matched_adapter = ad
             break
 
     if matched_adapter is None and not is_whatif_query:
         return None
 
+    clean_subject = core_ent if is_whatif_query else _extract_clean_trend_subject(core_ent, matched_adapter["match"] if matched_adapter else None)
+    if not clean_subject or len(clean_subject) < 3:
+        return None
+    if matched_adapter and not is_whatif_query and not re.search(matched_adapter["match"], clean_subject, re.I):
+        return None
+    # Skip overly noisy/truncated multi-clause non-whatif headlines
+    if not is_whatif_query and len(clean_subject.split()) > 5:
+        clean_subject = " ".join(clean_subject.split()[:3])
+
+    short_ent = _clean_short_entity(clean_subject, max_len=16)
+    title_ent = _smart_title_case(short_ent)
+    region_bucket = _detect_region_bucket(item, combined)
+
     if matched_adapter and not is_whatif_query:
-        topic_text = matched_adapter["template_hinglish"].format(entity=core_ent)
-        title = matched_adapter["title_tpl"].format(short_entity=short_ent)[:40].strip()
+        tpl_list = matched_adapter.get("templates_hinglish") or [matched_adapter.get("template_hinglish", "Agar {entity} Badal Jaye Toh Kya Hoga?")]
+        title_list = matched_adapter.get("title_tpls") or [matched_adapter.get("title_tpl", "Agar {short_entity} Badal Jaye?")]
+        pick_idx = (abs(hash(clean_subject.lower())) + int(frame_offset)) % len(tpl_list)
+        # Avoid upside-down phrasing when the trend keyword itself already means a disruption ("outage/crash/ban")
+        if re.search(r"\b(?:outage|blackout|down|crash|ban|delay|cancelled)\b", clean_subject, re.I):
+            pick_idx = 0
+            topic_text = f"Agar Kal Se Bada {clean_subject} Poore Shehar Mein 7 Din Chal Jaye, Toh Kya Hoga?"
+            title = f"Agar {short_ent} 7 Din Chale?"[:40].strip()
+        else:
+            t_pick_idx = pick_idx % len(title_list)
+            topic_text = tpl_list[pick_idx].format(entity=clean_subject)
+            title = title_list[t_pick_idx].format(short_entity=short_ent)[:40].strip()
         line1 = _smart_title_case(matched_adapter["line1"].format(UPPER_ENTITY=title_ent)[:22].strip())
         line2 = matched_adapter["line2"]
         cat = matched_adapter["category"]
         worlds = matched_adapter["worlds"]
         hooks = [
             topic_text,
-            f"Aaj {core_ent} har jagah trend ho raha hai — par agar kal yeh 10x palat jaye toh aapka kya hoga?",
-            f"Sab {short_ent} ki news dekh rahe hain — lekin agar yeh kal se 7 din band ho jaye toh pehla asar kya dikhega?",
+            f"Aaj {clean_subject} har jagah trend ho raha hai — par agar kal yeh 10x palat jaye toh aapka kya hoga?",
+            f"Sab {short_ent} ki baat kar rahe hain — lekin agar yeh kal se 7 din band ho jaye toh pehla asar kya dikhega?",
         ]
     else:
         clean_q = _smart_title_case(raw_q.rstrip("?"))
@@ -949,17 +608,19 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
         line2 = f"Mein {title_ent[:13]} Ho? ⚡"
         cat = matched_adapter["category"] if matched_adapter else "science_space"
         worlds = matched_adapter["worlds"] if matched_adapter else [
-            f"World 1: Everyday Scene Impacted By '{core_ent}' (bright crisp comic daylight)",
+            f"World 1: Everyday Scene Impacted By '{clean_subject}' (bright crisp comic daylight)",
             f"World 2: Macro Systemic Fallout Map & Skyline After '{short_ent}' Shift (dramatic dusk contrast)",
         ]
         hooks = [
             f"{topic_text} Pehle 10 second mein hi duniya kaise badlegi?",
-            f"Agar kal sach mein {core_ent.lower()} ho jaye, toh aapke shehar mein pehle kya badlega?",
+            f"Agar kal sach mein {clean_subject.lower()} ho jaye, toh aapke shehar mein pehle kya badlega?",
         ]
 
     return {
         "topic": topic_text,
         "category": cat,
+        "bank_bucket": region_bucket,
+        "region_bucket": region_bucket,
         "lane": "TREND_HYBRID",
         "title": title,
         "line1": line1,
@@ -970,7 +631,7 @@ def _trend_to_whatif_candidate(item: dict) -> dict | None:
         "source_query": raw_q,
         "source_traffic": item.get("traffic_num") or item.get("views") or 0,
         "tam_score": 84,
-        "novelty_angle": f"News-pegged counterfactual converting '{raw_q}' trend into timeless cause-and-effect.",
+        "novelty_angle": f"Live-signal counterfactual inspired by '{clean_subject}' ({region_bucket}).",
     }
 
 
@@ -1005,12 +666,7 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
                     str(data.get("title", "")),
                     str(data.get("topic", "")),
                     _extract_title_lines_text(data),
-                    str(data.get("top_header", "")),
-                    str(data.get("line1", "")),
-                    str(data.get("line2", "")),
                 ]
-                for w in data.get("worlds") or []:
-                    texts.append(str(w))
                 joined = " ".join(t for t in texts if t).strip()
                 if joined:
                     toks = set(_extract_tokens(joined))
@@ -1030,6 +686,14 @@ def _scan_past_projects(projects_dir: Path | None = None) -> dict:
     }
 
 
+_PROJECT_GENERIC_TOKENS = {
+    "what", "whatif", "agar", "kya", "hoga", "hota", "bina", "duniya", "bharat", "india",
+    "earth", "world", "band", "gayab", "jaye", "jayein", "saara", "poori", "pehle", "baad",
+    "subah", "kal", "aaj", "din", "saal", "time", "days", "year", "years", "second", "seconds",
+    "mile", "nahi", "kabhi", "free", "zero", "badal", "badlega", "sabko", "shehar", "ghar",
+}
+
+
 def _past_overlap_ratio(candidate_text: str, past_history: dict, title: str = "") -> tuple[float, str | None]:
     # 1. Cross-lingual Hinglish/English semantic duplicate guard against persistent published ledger
     dup = check_topic_duplicate(candidate_text, title=title)
@@ -1040,15 +704,19 @@ def _past_overlap_ratio(candidate_text: str, past_history: dict, title: str = ""
         plats = ",".join(mv.get("platforms") or []) or mv.get("status", "tracked")
         best_match = f"[{mv.get('status')} | {plats}] {mv.get('title') or mv.get('topic')}"
 
-    # 2. Local project directory overlap check
-    c_toks = {t for t in _extract_tokens(f"{candidate_text} {title}") if len(t) >= 4}
+    # 2. Local project directory overlap check (distinctive subject tokens only, avoid generic word collisions)
+    c_toks = {t for t in _extract_tokens(f"{candidate_text} {title}") if len(t) >= 4 and t not in _PROJECT_GENERIC_TOKENS}
     if c_toks and past_history.get("items"):
         for it in past_history["items"]:
-            p_toks = {t for t in it["tokens"] if len(t) >= 4}
+            p_toks = {t for t in it["tokens"] if len(t) >= 4 and t not in _PROJECT_GENERIC_TOKENS}
             if not p_toks:
                 continue
-            inter = len(c_toks & p_toks)
-            ratio = inter / max(1, min(len(c_toks), len(p_toks)))
+            shared = c_toks & p_toks
+            if len(shared) < 2:
+                continue
+            jaccard = len(shared) / max(1, len(c_toks | p_toks))
+            min_ratio = len(shared) / max(1, min(len(c_toks), len(p_toks)))
+            ratio = jaccard if min_ratio < 0.65 else min_ratio
             if ratio > best_r:
                 best_r, best_match = ratio, it["summary"]
     return round(best_r, 3), best_match
@@ -1058,6 +726,7 @@ def score_topic_candidate(
     candidate: dict,
     past_history: dict | None = None,
     channel_memory: dict | None = None,
+    suggested_history: dict | None = None,
 ) -> dict:
     """Calibrated 5-pillar topic scorer (0-100) avoiding false score inflation across candidate lists."""
     topic = str(candidate.get("topic", "")).strip()
@@ -1145,10 +814,15 @@ def score_topic_candidate(
 
     tier = "S_TIER" if viral_score >= 85 else ("A_TIER" if viral_score >= 74 else ("B_TIER" if viral_score >= 60 else "WEAK"))
 
+    ckey = candidate.get("canonical_key") or generate_canonical_key(f"{topic} {title}")
+    is_recent = bool(suggested_history and ckey in suggested_history)
+
     return {
-        "canonical_key": candidate.get("canonical_key") or generate_canonical_key(f"{topic} {title}"),
+        "canonical_key": ckey,
         "topic": topic,
         "category": candidate.get("category", "science_space"),
+        "bank_bucket": candidate.get("bank_bucket") or candidate.get("category", "science_space"),
+        "region_bucket": candidate.get("region_bucket"),
         "lane": lane,
         "title": title,
         "line1": line1,
@@ -1161,6 +835,7 @@ def score_topic_candidate(
         "source_signal": candidate.get("source_signal", "evergreen_bank"),
         "past_overlap_ratio": overlap_ratio,
         "is_duplicate_published": overlap_ratio >= 0.45,
+        "recently_suggested": is_recent,
         "duplicate_match_summary": overlap_summary,
         "dimensions": dims,
         "viral_score": viral_score,
@@ -1202,53 +877,157 @@ def _evaluate_explicit_user_topic(raw_topic: str, past_history: dict) -> dict:
     return score_topic_candidate(cand, past_history=past_history)
 
 
-def _mmr_select_diverse(scored: list[dict], limit_n: int, mode: str) -> list[dict]:
-    """Select top-N topics using Maximal Marginal Relevance (MMR) to prevent homogeneous lists."""
+def _mmr_select_diverse(
+    scored: list[dict],
+    limit_n: int,
+    mode: str,
+    variety_rng: random.Random | None = None,
+    exclude_recent: bool = True,
+) -> list[dict]:
+    """Select top-N topics using MMR + cross-chat suggestion cooldown & session variety rotation."""
     if not scored:
         return []
-    if len(scored) <= limit_n:
-        return scored
 
-    selected: list[dict] = []
-    remaining = list(scored)
+    rng = variety_rng or random.Random()
+    fresh = [r for r in scored if not (exclude_recent and r.get("recently_suggested"))]
+    stale = [r for r in scored if r.get("recently_suggested")] if exclude_recent else []
 
-    if mode == "auto" and limit_n >= 3:
-        for lane_pref in ("TREND_HYBRID", "OUTLIER", "EVERGREEN"):
-            idx = next((i for i, r in enumerate(remaining) if r["lane"] == lane_pref and r["viral_score"] >= 58), None)
-            if idx is not None and len(selected) < limit_n:
-                selected.append(remaining.pop(idx))
+    def _pick_mmr(pool: list[dict], need_n: int, preselected: list[dict]) -> list[dict]:
+        selected: list[dict] = list(preselected)
+        jitter_map = {id(r): rng.uniform(0.0, 5.5) for r in pool}
+        remaining = sorted(
+            pool,
+            key=lambda r: (-(r["viral_score"] + jitter_map[id(r)]), -r["dimensions"]["TAM_RELATABILITY"]),
+        )
 
-    while remaining and len(selected) < limit_n:
-        if not selected:
-            selected.append(remaining.pop(0))
+        if mode in ("auto", "categorized") and len(selected) == 0 and need_n >= 3:
+            for lane_pref in ("TREND_HYBRID", "OUTLIER", "EVERGREEN"):
+                idx = next((i for i, r in enumerate(remaining) if r["lane"] == lane_pref and r["viral_score"] >= 58), None)
+                if idx is not None and len(selected) < need_n:
+                    selected.append(remaining.pop(idx))
+
+        while remaining and len(selected) < need_n:
+            if not selected:
+                selected.append(remaining.pop(0))
+                continue
+            best_idx = 0
+            best_mmr = -1e9
+            for i, cand in enumerate(remaining):
+                c_toks = {t for t in _extract_tokens(f"{cand['topic']} {cand['title']}") if len(t) >= 4}
+                max_sim = 0.0
+                same_cat_pen = 0.0
+                for prev in selected:
+                    p_toks = {t for t in _extract_tokens(f"{prev['topic']} {prev['title']}") if len(t) >= 4}
+                    if c_toks and p_toks:
+                        sim = len(c_toks & p_toks) / max(1, len(c_toks | p_toks))
+                        max_sim = max(max_sim, sim)
+                    if prev.get("category") == cand.get("category"):
+                        same_cat_pen += 2.8
+                eff_score = cand["viral_score"] + jitter_map[id(cand)]
+                mmr = (0.72 * eff_score) - (0.28 * (max_sim * 100.0)) - min(12.0, same_cat_pen)
+                if mmr > best_mmr:
+                    best_mmr = mmr
+                    best_idx = i
+            selected.append(remaining.pop(best_idx))
+        return selected
+
+    picked = _pick_mmr(fresh, limit_n, [])
+    if len(picked) < limit_n and stale:
+        picked = _pick_mmr(stale, limit_n, picked)
+
+    picked.sort(key=lambda r: (1 if r.get("recently_suggested") else 0, -r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
+    return picked[:limit_n]
+
+
+def _compact_topic_entry(r: dict) -> dict:
+    """Return a clean, token-efficient category entry preserving full creative/hook packaging."""
+    return {
+        "canonical_key": r["canonical_key"],
+        "topic": r["topic"],
+        "title": r["title"],
+        "line1": r["line1"],
+        "line2": r["line2"],
+        "category": r["category"],
+        "lane": r["lane"],
+        "viral_score": r["viral_score"],
+        "tier": r["tier"],
+        "source_signal": r["source_signal"],
+        "recently_suggested": bool(r.get("recently_suggested")),
+        "novelty_angle": r.get("novelty_angle", ""),
+        "hooks": (r.get("hooks") or [])[:2],
+        "worlds": (r.get("worlds") or [])[:2],
+    }
+
+
+def _build_categorized_suggestions(
+    scored: list[dict],
+    per_category: int = 10,
+    requested_categories: list[str] | None = None,
+    variety_rng: random.Random | None = None,
+    exclude_recent: bool = True,
+) -> dict[str, dict]:
+    """Assemble 10 unseen, non-overlapping topics per What-If niche category cleanly."""
+    rng = variety_rng or random.Random()
+    jitter = {id(r): rng.uniform(0.0, 5.5) for r in scored}
+    used_keys: set[str] = set()
+    used_titles: set[str] = set()
+
+    req_set = {c.strip().lower() for c in requested_categories} if requested_categories else None
+    out: dict[str, dict] = {}
+
+    def _matches_cat(r: dict, cid: str) -> bool:
+        if cid == "india_trending":
+            return r.get("region_bucket") == "india_trending" or r.get("bank_bucket") == "india_trending"
+        if cid == "global_trending":
+            return r.get("region_bucket") == "global_trending" or r.get("bank_bucket") == "global_trending"
+        if cid == "evergreen_classics":
+            return r.get("bank_bucket") == "evergreen_classics"
+        return r.get("category") == cid
+
+    def _rank_key(r: dict, cid: str) -> tuple:
+        rec_pen = 1 if (exclude_recent and r.get("recently_suggested")) else 0
+        # Put genuine live signals ahead of static backups inside India/Global Trending
+        live_bonus = 0 if (cid in ("india_trending", "global_trending") and r.get("lane") == "TREND_HYBRID") else 1
+        return (rec_pen, live_bonus, -(r["viral_score"] + jitter[id(r)]), -r["dimensions"]["TAM_RELATABILITY"])
+
+    for cat_meta in TOPIC_CATEGORIES:
+        cid = cat_meta["id"]
+        if req_set and cid not in req_set:
             continue
-        best_idx = 0
-        best_mmr = -1e9
-        for i, cand in enumerate(remaining):
-            c_toks = {t for t in _extract_tokens(f"{cand['topic']} {cand['title']}") if len(t) >= 4}
-            max_sim = 0.0
-            same_cat_pen = 0.0
-            for prev in selected:
-                p_toks = {t for t in _extract_tokens(f"{prev['topic']} {prev['title']}") if len(t) >= 4}
-                if c_toks and p_toks:
-                    sim = len(c_toks & p_toks) / max(1, len(c_toks | p_toks))
-                    max_sim = max(max_sim, sim)
-                if prev.get("category") == cand.get("category"):
-                    same_cat_pen += 2.5
-            mmr = (0.72 * cand["viral_score"]) - (0.28 * (max_sim * 100.0)) - min(10.0, same_cat_pen)
-            if mmr > best_mmr:
-                best_mmr = mmr
-                best_idx = i
-        selected.append(remaining.pop(best_idx))
 
-    selected.sort(key=lambda r: (-r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
-    return selected
+        pool = [r for r in scored if _matches_cat(r, cid)]
+        pool.sort(key=lambda r: _rank_key(r, cid))
+
+        chosen: list[dict] = []
+        for cand in pool:
+            ck = cand["canonical_key"]
+            tl = cand["title"].lower()
+            if ck in used_keys or tl in used_titles:
+                continue
+            used_keys.add(ck)
+            used_titles.add(tl)
+            chosen.append(_compact_topic_entry(cand))
+            if len(chosen) >= per_category:
+                break
+
+        out[cid] = {
+            "label": cat_meta["label"],
+            "count": len(chosen),
+            "topics": chosen,
+        }
+
+    return out
 
 
 def discover_topics(
     mode: str = "auto",
     geo: str = "IN",
     count: int = 5,
+    per_category: int | None = None,
+    categories: list[str] | None = None,
+    exclude_recently_suggested: bool = True,
+    record_suggestions: bool | None = None,
+    variety_seed: str | int | None = None,
     projects_dir: Path | None = None,
     outliers_path: Path | None = None,
     comments_path: Path | None = None,
@@ -1260,11 +1039,16 @@ def discover_topics(
     min_sources: int = 50,
     agent_sources: list[dict] | None = None,
 ) -> dict:
-    """Autonomously discover, filter, MMR-diversify, and deeply research What-If topics (50+ live sources)."""
+    """Autonomously discover, filter, categorize, rotate unseen ideas across chats, and deeply research What-If topics."""
     from .web_research import deep_research_topic
+
+    seed_val = variety_seed if variety_seed is not None else os.urandom(8).hex()
+    rng = random.Random(str(seed_val))
+    frame_offset = rng.randint(0, 17)
 
     past_history = _scan_past_projects(projects_dir)
     channel_mem = load_channel_memory()
+    suggested_map = load_suggested_history(cooldown_hours=72) if exclude_recently_suggested else {}
     blocked_summary = [
         f"{v.get('title') or v.get('topic')} [{v.get('status')}]"
         for v in (past_history.get("ledger_videos") or [])[:25]
@@ -1320,30 +1104,78 @@ def discover_topics(
             },
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
-                "2. Write crisp 28-55s (flexible 25-66s / 75-190w, 7-yr Bolchal Hindi, infinite loop) script grounded strictly in deep_research.consensus_facts + your native web search tool -> loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
-                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render -> once user uploads, call shortvideo_mark_video_published.",
+                "2. Write crisp 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, Aarav mascot, A-vs-B loop) script grounded strictly in deep_research.consensus_facts + native search_web -> loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+                "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render (auto-saves topic + full script to GitHub memory).",
             ],
         }
+
     candidates: list[dict] = []
     live_signals: dict = {"google_trends": [], "google_news": [], "wikimedia": [], "autocomplete": [], "hackernews": [], "reddit": [], "outliers": [], "comments": []}
 
-    want_trends = mode in ("auto", "trending")
-    want_evergreen = mode in ("auto", "evergreen")
-    want_outliers = mode in ("auto", "outliers") or bool(outliers_path)
-    want_comments = mode in ("auto", "comments") or bool(comments_path)
+    is_cat_mode = mode == "categorized" or (per_category is not None and int(per_category) > 0)
+    want_trends = mode in ("auto", "categorized", "trending")
+    want_evergreen = mode in ("auto", "categorized", "evergreen")
+    want_outliers = mode in ("auto", "categorized", "outliers") or bool(outliers_path)
+    want_comments = mode in ("auto", "categorized", "comments") or bool(comments_path)
+
+    outlier_rows = []
+    if want_outliers and outliers_path and Path(outliers_path).exists():
+        try:
+            out_res = rank_outliers(Path(outliers_path), min_multiple=1.5)
+            outlier_rows.extend(out_res.get("outliers", [])[:5])
+        except Exception:
+            pass
 
     if want_trends:
         trend_items: list[dict] = list(seed_trends or [])
         if include_live_trends and not seed_trends:
-            in_trends = fetch_google_trends_rss(geo=geo, limit=12)
-            global_trends = fetch_google_trends_rss(geo="US", limit=8) if geo.upper() != "US" else []
-            gnews_in = fetch_google_news_top_stories(geo=geo, limit=15)
-            gnews_us = fetch_google_news_top_stories(geo="US", limit=10) if geo.upper() != "US" else []
-            wiki_en = fetch_wikimedia_spikes("en.wikipedia", limit=12)
-            wiki_hi = fetch_wikimedia_spikes("hi.wikipedia", limit=8)
-            ac_queries = fetch_autocomplete_whatif(queries=seed_keywords)
-            hn_top = fetch_hackernews_curiosity(limit=10)
-            reddit_curiosity = fetch_reddit_curiosity(limit_per_sub=2)
+            def _fetch_yt_outliers():
+                if not (want_outliers and not outlier_rows):
+                    return []
+                try:
+                    from .analytics_memory import load_outlier_swipe_bank
+                    from .youtube_ytdlp import search_youtube_ytdlp
+
+                    found = []
+                    yt_hits = search_youtube_ytdlp("kya ho agar what if hindi", limit=8, shorts_only=True, timeout=7.0)
+                    for h in (yt_hits or [])[:4]:
+                        if h.get("views", 0) >= 50000:
+                            found.append({
+                                "title": h["title"],
+                                "channel": h["channel"],
+                                "multiple": round(max(1.5, h.get("velocity_per_day", 0.0) / 5000.0), 1),
+                            })
+                    for b in (load_outlier_swipe_bank().get("items") or [])[:3]:
+                        found.append(b)
+                    return found
+                except Exception:
+                    return []
+
+            with ThreadPoolExecutor(max_workers=9) as pool:
+                fut_in_tr = pool.submit(fetch_google_trends_rss, geo, 15, 4.0)
+                fut_us_tr = pool.submit(fetch_google_trends_rss, "US", 12, 4.0) if geo.upper() != "US" else None
+                fut_gb_tr = pool.submit(fetch_google_trends_rss, "GB", 8, 4.0)
+                fut_in_news = pool.submit(fetch_google_news_top_stories, geo, 18, 4.5)
+                fut_us_news = pool.submit(fetch_google_news_top_stories, "US", 15, 4.5) if geo.upper() != "US" else None
+                fut_wiki_en = pool.submit(fetch_wikimedia_spikes, "en.wikipedia", 15, 4.0)
+                fut_wiki_hi = pool.submit(fetch_wikimedia_spikes, "hi.wikipedia", 12, 4.0)
+                fut_ac = pool.submit(fetch_autocomplete_whatif, seed_keywords, 4.0, rng)
+                fut_hn = pool.submit(fetch_hackernews_curiosity, 12, 4.0)
+                fut_red = pool.submit(fetch_reddit_curiosity, None, 3, 4.0)
+                fut_yt_out = pool.submit(_fetch_yt_outliers)
+
+                in_trends = fut_in_tr.result()
+                global_trends = (fut_us_tr.result() if fut_us_tr else []) + fut_gb_tr.result()
+                gnews_in = fut_in_news.result()
+                gnews_us = fut_us_news.result() if fut_us_news else []
+                wiki_en = fut_wiki_en.result()
+                wiki_hi = fut_wiki_hi.result()
+                ac_queries = fut_ac.result()
+                hn_top = fut_hn.result()
+                reddit_curiosity = fut_red.result()
+                if not outlier_rows:
+                    outlier_rows.extend(fut_yt_out.result())
+
             live_signals["google_trends"] = in_trends + global_trends
             live_signals["google_news"] = gnews_in + gnews_us
             live_signals["wikimedia"] = wiki_en + wiki_hi
@@ -1357,38 +1189,11 @@ def discover_topics(
             live_signals["google_trends"] = trend_items
 
         for item in trend_items:
-            converted = _trend_to_whatif_candidate(item)
+            converted = _trend_to_whatif_candidate(item, frame_offset=frame_offset)
             if converted:
                 candidates.append(converted)
 
-    if want_outliers:
-        outlier_rows = []
-        if outliers_path and Path(outliers_path).exists():
-            try:
-                out_res = rank_outliers(Path(outliers_path), min_multiple=1.5)
-                outlier_rows.extend(out_res.get("outliers", [])[:5])
-            except Exception:
-                pass
-        elif include_live_trends:
-            try:
-                from .analytics_memory import load_outlier_swipe_bank
-                from .youtube_ytdlp import search_youtube_ytdlp
-
-                yt_hits = search_youtube_ytdlp("kya ho agar what if hindi", limit=10, shorts_only=True, timeout=18.0)
-                if yt_hits:
-                    for h in yt_hits[:5]:
-                        if h.get("views", 0) >= 50000:
-                            outlier_rows.append({
-                                "title": h["title"],
-                                "channel": h["channel"],
-                                "multiple": round(max(1.5, h.get("velocity_per_day", 0.0) / 5000.0), 1),
-                            })
-                bank = load_outlier_swipe_bank()
-                for b in (bank.get("items") or [])[:3]:
-                    outlier_rows.append(b)
-            except Exception:
-                pass
-
+    if want_outliers and outlier_rows:
         live_signals["outliers"] = outlier_rows[:5]
         for row in outlier_rows[:5]:
             t_raw = str(row.get("title", "")).strip()
@@ -1396,6 +1201,7 @@ def discover_topics(
                 candidates.append({
                     "topic": f"Naya Angle on Outlier ({row.get('multiple', 2.0)}x): {t_raw}",
                     "category": "history" if re.search(r"\b1[6-9]\d{2}\b", t_raw) else "science_space",
+                    "bank_bucket": "india_trending" if re.search(r"\b(?:india|bharat|hindi|kya|agar)\b", t_raw, re.I) else "global_trending",
                     "lane": "OUTLIER",
                     "title": t_raw[:40],
                     "line1": "Viral Outlier",
@@ -1423,39 +1229,85 @@ def discover_topics(
             pass
 
     if want_evergreen or not candidates:
-        for row in EVERGREEN_WHATIF_BANK:
+        for row in CURATED_WHATIF_BANK:
             item = dict(row)
             item["lane"] = "EVERGREEN"
-            item["source_signal"] = "evergreen_whatif_bank"
+            item["source_signal"] = f"curated_{row.get('bank_bucket', row.get('category', 'evergreen'))}"
             candidates.append(item)
 
-    # Deduplicate candidate titles, hard-block already published/rendered topics, and score survivors
+    # Deduplicate candidate keys/titles, hard-block already published/rendered videos, and score survivors
     dedup_seen = set()
     scored = []
     filtered_duplicates = []
     for c in candidates:
-        key = c["title"].lower()
-        if key in dedup_seen:
+        title_k = c["title"].lower()
+        ck_preview = c.get("canonical_key") or generate_canonical_key(f"{c['topic']} {c['title']}")
+        if title_k in dedup_seen or ck_preview in dedup_seen:
             continue
-        dedup_seen.add(key)
-        res = score_topic_candidate(c, past_history=past_history, channel_memory=channel_mem)
+        dedup_seen.add(title_k)
+        dedup_seen.add(ck_preview)
+        res = score_topic_candidate(
+            c,
+            past_history=past_history,
+            channel_memory=channel_mem,
+            suggested_history=suggested_map,
+        )
         if res.get("is_duplicate_published"):
             filtered_duplicates.append({"title": res["title"], "match": res.get("duplicate_match_summary")})
             continue
         if res["viral_score"] > 25:
             scored.append(res)
 
-    scored.sort(key=lambda r: (-r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
-    limit_n = max(1, min(25, int(count)))
-    top_n = _mmr_select_diverse(scored, limit_n, mode)
+    scored.sort(key=lambda r: (1 if r.get("recently_suggested") else 0, -r["viral_score"], -r["dimensions"]["TAM_RELATABILITY"]))
+
+    categorized_topics = None
+    total_categorized = 0
+    if is_cat_mode or int(count) >= 25:
+        resolved_per_cat = max(1, min(15, int(per_category or 10)))
+        categorized_topics = _build_categorized_suggestions(
+            scored,
+            per_category=resolved_per_cat,
+            requested_categories=categories,
+            variety_rng=rng,
+            exclude_recent=exclude_recently_suggested,
+        )
+        total_categorized = sum(block["count"] for block in categorized_topics.values())
+        limit_n = max(1, min(100, int(count) if int(count) != 5 else 10))
+    else:
+        limit_n = max(1, min(100, int(count)))
+
+    top_n = _mmr_select_diverse(
+        scored,
+        limit_n,
+        mode,
+        variety_rng=rng,
+        exclude_recent=exclude_recently_suggested,
+    )
     winner = top_n[0] if top_n else None
 
     lane_counts = {"TREND_HYBRID": 0, "EVERGREEN": 0, "OUTLIER": 0, "AUDIENCE_DEMAND": 0}
     for r in top_n:
         lane_counts[r["lane"]] = lane_counts.get(r["lane"], 0) + 1
 
+    # Record returned suggestions so fresh chats rotate out previously suggested ideas automatically
+    # (Skip test runs: offline unit tests, explicit seed_trends, or temp projects_dir)
+    should_record_suggestions = (
+        record_suggestions
+        if record_suggestions is not None
+        else (include_live_trends and not seed_trends and not _is_temp_path(projects_dir))
+    )
+    suggestions_recorded_count = 0
+    if should_record_suggestions:
+        to_record: list[dict] = list(top_n)
+        if categorized_topics:
+            for block in categorized_topics.values():
+                to_record.extend(block.get("topics") or [])
+        if to_record:
+            record_suggested_topics(to_record)
+            suggestions_recorded_count = len({t["canonical_key"] for t in to_record if t.get("canonical_key")})
+
     winner_research = None
-    if winner and include_live_trends and run_deep_research and int(count) <= 8:
+    if winner and include_live_trends and run_deep_research and not is_cat_mode and int(count) <= 8:
         dossier = deep_research_topic(
             topic=winner["topic"],
             min_sources=min_sources,
@@ -1477,11 +1329,14 @@ def discover_topics(
             "top_sources": dossier["sources"][:15],
         }
 
-    return {
+    out_payload = {
         "mode": mode,
         "geo": geo.upper(),
+        "variety_seed": str(seed_val),
         "past_projects_scanned": past_history["past_count"],
         "published_ledger_count": past_history["ledger_count"],
+        "recently_suggested_cooldown_count": len(suggested_map),
+        "suggestions_recorded_count": suggestions_recorded_count,
         "filtered_duplicate_count": len(filtered_duplicates),
         "filtered_duplicates": filtered_duplicates[:15],
         "blocked_published_topics": blocked_summary,
@@ -1502,12 +1357,17 @@ def discover_topics(
             "audience_comments_count": len(live_signals["comments"]),
             "winner_sources_checked": (winner_research or {}).get("sources_checked_count", 0),
             "research_date": (winner_research or {}).get("research_date"),
-            "sample_live_trends": [x.get("query") for x in (live_signals["google_news"] + live_signals["google_trends"])[:6]],
+            "sample_live_trends": [x.get("query") for x in (live_signals["google_news"] + live_signals["google_trends"])[:8]],
         },
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_opening_hooks and shortvideo_check_title_and_hook_fit.",
-            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 28-55s (flexible 25-66s / 80-175w, <=14w/sentence, simple daily Hindi) script & loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
-            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_storyboard -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/.",
-            "4. After user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_video_published to commit & push memory without bumping repo version.",
+            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, Aarav mascot, A-vs-B loop) script & loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+            "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_storyboard -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/ (auto-saves topic + full script to GitHub ledger automatically).",
+            "4. When user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_video_published to upgrade status -> published across all 3 platforms.",
         ],
     }
+    if categorized_topics is not None:
+        out_payload["categories_order"] = list(categorized_topics.keys())
+        out_payload["total_categorized_suggestions"] = total_categorized
+        out_payload["categorized_topics"] = categorized_topics
+    return out_payload
