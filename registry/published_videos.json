@@ -1,8 +1,36 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-14T10:35:47+00:00",
+  "updated_at": "2026-12-14T14:42:38+00:00",
   "videos": [
+    {
+      "canonical_key": "earth_global_timezone_chale",
+      "topic": "Agar Aaj Se Poori Duniya Mein Sirf Ek Global Timezone Chale Toh Kya Hoga?",
+      "title": "Sirf Ek Global Timezone Chale Toh? 🕒",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "chale",
+        "earth",
+        "global",
+        "timezone"
+      ],
+      "aliases": [
+        "Sirf Ek Global Timezone Chale Toh? 🕒",
+        "Agar Aaj Se Poori Duniya Mein Sirf Ek Global Timezone Chale Toh Kya Hoga?"
+      ],
+      "header_line1": "Sirf Ek Global",
+      "header_line2": "Timezone Chale Toh? 🕒",
+      "script_text": "Agar aapki ghadi aaj poori duniya se mil jaye, toh subah andhera hoga! Aaj duniya mein 38 alag timezones chalte hain. Sabhi desh ek ghadi maan lein, toh pehle ghante hi kamaal hoga! Aarav bina time convert kiye London aur Tokyo mein seedha baat karega. Par pehle din se hi ghar ki saari aadat tootegi! Aapki subah ki chai ke waqt bahar ghor raat hogi. Aur aadhi duniya mein office ke beech hi taareekh badal jayegi! Lekin saatvein din sabse bada jhatka abhi baaki hai! Aapka dimag sooraj dekh kar jagta hai, ghadi se nahi. China ke ek timezone mein aaj bhi sooraj 10 baje ugta hai! Isliye har shehar bina neend poora din thaka rahega. Toh kya chunoge — ek global ghadi ya apni sooraj wali subah?",
+      "word_count": 128,
+      "duration_sec": 36.3,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "ek_global_timezone_chale_toh.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/ek_global_timezone_chale_toh.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/ek_global_timezone",
+      "rendered_at": "2026-12-14T14:42:38+00:00"
+    },
     {
       "canonical_key": "india_never_got_independence",
       "topic": "What If India Never Got Independence?",
