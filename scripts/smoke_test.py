@@ -1464,9 +1464,13 @@ def main():
             ex_mp4,
         )
         assert "Option 1 ya Option 2" in debate_seo["youtube_shorts"]["pinned_comment"], debate_seo["youtube_shorts"]["pinned_comment"]
-        assert "copy_paste_markdown" in debate_seo and debate_seo["copy_paste_markdown"].count("```text") == 16, debate_seo.get("copy_paste_markdown")
-        assert "Title:" not in debate_seo["copy_paste_markdown"].split("```text")[1], debate_seo["copy_paste_markdown"]
-        assert fin_res["render"]["multiplatform_seo"]["copy_paste_markdown"].count("```text") == 16, fin_res["render"]["multiplatform_seo"]
+        md_seo = debate_seo.get("copy_paste_markdown", "")
+        assert md_seo.count("```text") == 9, md_seo
+        assert "Chapters:" not in debate_seo["youtube_shorts"]["description"], debate_seo["youtube_shorts"]["description"]
+        assert "Hashtags:" not in md_seo and "Cover / Alt Title" not in md_seo and "Topics:" not in md_seo, md_seo
+        assert len(debate_seo["instagram_reels"]["first_line_hook"]) <= 95, debate_seo["instagram_reels"]
+        assert "Title:" not in md_seo.split("```text")[1], md_seo
+        assert fin_res["render"]["multiplatform_seo"]["copy_paste_markdown"].count("```text") == 9, fin_res["render"]["multiplatform_seo"]
 
         try:
             _val_url("http://[::1]/")

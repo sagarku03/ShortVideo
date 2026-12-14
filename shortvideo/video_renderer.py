@@ -2054,17 +2054,17 @@ def build_video(
             },
             "instagram_reels": {
                 k: (publish_pack.get("instagram_reels") or {}).get(k)
-                for k in ("title", "caption", "topics", "tags", "tags_csv", "hashtags", "pinned_comment")
+                for k in ("caption", "first_line_hook", "visible_before_more_125", "preview_box", "hashtags")
             },
             "facebook_reels": {
                 k: (publish_pack.get("facebook_reels") or {}).get(k)
-                for k in ("title", "caption", "tags", "tags_csv", "hashtags", "pinned_comment")
+                for k in ("title", "description", "tags", "tags_csv", "hashtags", "pinned_comment")
             },
             "copy_paste_markdown": publish_pack.get("copy_paste_markdown"),
             "delivery_format_instruction": (
-                "Output multiplatform_seo['copy_paste_markdown'] verbatim in chat so every field "
-                "(Title, Description/Caption, Tags, Hashtags, Pinned Comment) stays in its OWN separate "
-                "1-click ```text code block. NEVER glue multiple fields into one code block."
+                "Output multiplatform_seo['copy_paste_markdown'] verbatim in chat so all 9 blocks "
+                "(YT: Title, Description, Tags, Pinned Comment | IG: Caption only | FB: Title, Description, Tags, Pinned Comment) "
+                "stay in separate 1-click ```text code blocks. NEVER glue multiple fields into one code block."
             ),
         } if "publish_pack" in locals() and isinstance(publish_pack, dict) else None,
         "render_sec": round(time.monotonic() - t_start, 2),

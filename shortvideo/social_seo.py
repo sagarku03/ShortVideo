@@ -73,11 +73,14 @@ _TYPO_CLEANUPS = [
 _STOPWORDS_SEO = {
     "what", "when", "where", "which", "would", "could", "should", "there", "their",
     "about", "this", "that", "with", "from", "have", "will", "your", "into",
+    "never", "ever", "got", "get", "gone", "became", "become", "stopped", "stop",
     "agar", "kya", "hoga", "hota", "hoti", "hogi", "honge", "toh", "mein", "liye",
     "poori", "duniya", "aaj", "kal", "aapke", "aapka", "aapki", "bhi", "nahi",
-    "sirf", "par", "aur", "jaye", "jayega", "jayengi", "lage", "rahe", "dekho",
-    "socho", "batao", "sab", "saara", "saari", "saare", "kare", "karega",
-    "karenge", "karne", "mile", "band", "wala", "wali", "wale", "hai", "hain",
+    "nahin", "sirf", "par", "aur", "jaye", "jayega", "jayengi", "lage", "rahe",
+    "dekho", "socho", "batao", "sab", "saara", "saari", "saare", "kare", "karega",
+    "karenge", "karne", "mile", "milta", "band", "wala", "wali", "wale", "hai",
+    "hain", "tha", "thi", "the", "ek", "pehle", "baad", "din", "tak", "kar",
+    "iski", "uska", "unki", "apna", "apni", "apne", "behtar", "zaroor",
 }
 _SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "us", "un", "uv", "ph"}
 
@@ -96,9 +99,24 @@ def _format_chapter_ts(seconds: float) -> str:
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 
-def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "") -> list[str]:
-    """Generate deterministic Hinglish & English searchable seed keywords preserving concrete numbers + nouns."""
-    combined = f"{topic} {title}".strip()
+def _looks_mostly_english(text: str) -> bool:
+    """Return True when text contains standard English structure words rather than Roman Hinglish."""
+    low = f" {text.lower()} "
+    en_markers = (" the ", " what ", " if ", " why ", " how ", " never ", " got ", " without ", " disappeared ", " vanished ", " stopped ", " became ", " would ")
+    hi_markers = (" agar ", " kya ", " hota ", " hoti ", " hogi ", " nahin ", " nahi ", " bina ", " sabhi ", " duniya ", " bharat ", " desh ", " aapka ", " aapki ")
+    en_hits = sum(1 for w in en_markers if w in low)
+    hi_hits = sum(1 for w in hi_markers if w in low)
+    return en_hits > hi_hits
+
+
+def expand_seo_seed_keywords(
+    topic: str,
+    title: str = "",
+    script_text: str = "",
+    header_text: str = "",
+) -> list[str]:
+    """Generate clean, natural English + Hinglish search keywords (zero awkward language-mixed templates)."""
+    combined = f"{topic} {header_text} {title}".strip()
     raw_words = re.findall(r"[A-Za-z0-9\u0900-\u097F]+", combined)
     entities: list[str] = []
     seen = set()
@@ -106,7 +124,6 @@ def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "")
     while i < len(raw_words):
         w = raw_words[i]
         lw = w.lower()
-        # Preserve number + unit/noun bigrams (e.g., "7 din", "8 minute", "500 saal")
         if lw.isdigit() and i + 1 < len(raw_words):
             nxt = raw_words[i + 1].lower()
             if nxt not in _STOPWORDS_SEO and len(nxt) >= 2:
@@ -142,22 +159,31 @@ def expand_seo_seed_keywords(topic: str, title: str = "", script_text: str = "")
                 if len(entities) >= 8:
                     break
 
-    primary = " ".join(entities[:2]) if len(entities) >= 2 else (entities[0] if entities else "science")
-    lead = entities[0] if entities else "science"
-    seeds = [
-        f"{primary} what if",
-        f"agar {primary} kya hoga",
-        f"{lead} hindi facts",
-        f"{primary} science explained",
+    clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", topic or "").strip(" ?!.,:-")
+    clean_header = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", header_text or "").strip(" ?!.,:-")
+    hinglish_entities = [e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower()) if e not in _STOPWORDS_SEO and len(e) >= 3]
+    en_entities = [e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower()) if e not in _STOPWORDS_SEO and len(e) >= 3]
+
+    lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
+    lead_hi = " ".join(hinglish_entities[:2]) if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else lead_en)
+    lead_single = (hinglish_entities[0] if hinglish_entities else (en_entities[0] if en_entities else "science"))
+
+    seeds: list[str] = []
+    if clean_topic and len(clean_topic) <= 55:
+        seeds.append(clean_topic.lower())
+    if clean_header and len(clean_header) <= 50:
+        seeds.append(clean_header.lower())
+    seeds.extend([
+        f"{lead_hi} what if hindi",
+        f"{lead_en} alternate scenario" if _looks_mostly_english(clean_topic) else f"{lead_en} what if",
+        f"{lead_single} hindi facts",
         "what if hindi",
-        "what if scenario",
+        "what if shorts",
         "soch what if",
-    ]
+    ])
     for e in entities[:6]:
-        if e not in seen:
-            continue
         seeds.append(e)
-    return list(dict.fromkeys(s.strip() for s in seeds if s.strip()))[:12]
+    return list(dict.fromkeys(s.strip() for s in seeds if s and s.strip()))[:12]
 
 
 def lint_human_copy(text: str) -> dict:
@@ -357,12 +383,22 @@ def lint_facebook_post(caption: str) -> dict:
     }
 
 
-def _extract_topic_subject(topic: str, base_title: str) -> str:
-    clean = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", topic or base_title or "").strip()
-    clean = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean, flags=re.I)
-    clean = re.sub(r"\b(?:toh kya hoga|toh kya|band ho jaye)\b.*$", "", clean, flags=re.I).strip(" ?!.,:-")
-    words = clean.split()
-    return " ".join(words[:5]).strip() or "Ye Cheez"
+def _extract_topic_subject(topic: str, base_title: str, header_text: str | None = None) -> str:
+    """Prefer clean Hinglish subject phrase over raw English topic clauses to avoid mixed-grammar titles."""
+    for cand in (header_text or "", base_title or "", topic or ""):
+        clean = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", cand).strip()
+        if not clean:
+            continue
+        # Skip raw English sentence if clean Hinglish header/title is available
+        if cand != (topic or "") or not header_text:
+            clean = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean, flags=re.I)
+            clean = re.sub(r"\b(?:toh kya hoga|toh kya|band ho jaye)\b.*$", "", clean, flags=re.I).strip(" ?!.,:-")
+            words = clean.split()
+            if words and not _looks_mostly_english(clean):
+                return " ".join(words[:5]).strip()
+    clean_fallback = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", (header_text or base_title or topic or "")).strip()
+    clean_fallback = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean_fallback, flags=re.I).strip(" ?!.,:-")
+    return " ".join(clean_fallback.split()[:5]).strip() or "Ye Cheez"
 
 
 def generate_title_variants(
@@ -371,26 +407,45 @@ def generate_title_variants(
     header_text: str | None = None,
     script_text: str = "",
 ) -> list[dict]:
-    """Generate 5 distinct High-CTR Hinglish title variants across 5 psychological angles, scored by lint_packaging."""
+    """Generate 5 distinct High-CTR Hinglish/English title variants across 5 psychological angles, scored by lint_packaging."""
     from .hook_retention_scoring import lint_packaging
 
-    subj = _extract_topic_subject(topic, base_title)
+    subj = _extract_topic_subject(topic, base_title, header_text=header_text)
+    clean_hdr = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(header_text or "")).strip()
+    clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(topic or "")).strip()
     num_match = re.search(
         r"\b(\d+(?:[.,]\d+)?\s?(?:sec|second|din|day|days|saal|year|years|%|percent|x|km|ghante|hafte|crore|lakh|million|billion)?)\b",
         f"{topic} {base_title} {script_text}",
         re.I,
     )
-    concrete = num_match.group(1).strip() if num_match else "24 Ghante"
+    concrete = num_match.group(1).strip() if num_match else ""
     concrete = re.sub(r"\s+percent\b", "%", concrete, flags=re.I)
     emoji_m = re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", f"{base_title} {header_text or ''}")
     em = f" {emoji_m.group(0)}" if emoji_m else ""
 
+    q_base = (clean_hdr or base_title or topic or "").strip()
+    if q_base and not q_base.endswith("?"):
+        q_base += "?"
+
+    hi_lead = subj if not _looks_mostly_english(subj) else (clean_hdr.rstrip("?!") or subj)
+    en_topic = clean_topic if _looks_mostly_english(clean_topic) else f"What If {hi_lead}?"
+    if not en_topic.lower().startswith("what if"):
+        en_topic = f"What If {en_topic}?"
+    elif not en_topic.endswith("?"):
+        en_topic += "?"
+
+    scale_line = (
+        f"{hi_lead}: {concrete} Mein Kya Badlega?{em}"
+        if concrete
+        else f"{hi_lead}: Sabse Pehle Kya Badlega?{em}"
+    )
+
     raw_candidates = [
-        ("Curiosity Question", f"{base_title.strip() or subj + ' Badal Jaye Toh?'}"),
-        ("Misconception Flip", f"{subj}: Sabse Pehle Kya Rukega?"),
-        ("Countdown / Scale", f"{concrete} Mein {subj} Ka Asli Asar{em}"),
-        ("Contrarian Shock", f"Asli Khatra Kuch Aur Hai: {subj}"),
-        ("Search-Intent Query", f"What If {subj}? ({concrete} Science)"),
+        ("Curiosity Question", q_base),
+        ("Misconception Flip", f"{hi_lead}: Asli Sach Kya Hota?{em}"),
+        ("Countdown / Scale", scale_line),
+        ("Contrarian Shock", f"Asli Khatra Kuch Aur Tha: {hi_lead}"),
+        ("Search-Intent Query", en_topic),
     ]
 
     variants: list[dict] = []
@@ -423,7 +478,7 @@ def build_youtube_ai_citation_pack(
     seed_keywords: list[str],
     watermark: str = "@SochWhatIf",
 ) -> dict:
-    """Build YouTube Shorts + AI Search (GEO) description, chapters, 3-5 hashtags, and pinned summary."""
+    """Build YouTube Shorts SEO description (NO chapters for Shorts), tags, hashtags embedded in description, and pinned debate."""
     sents = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", script_text.strip()) if s.strip()]
     lead_q = title.strip()
     if "?" not in lead_q:
@@ -431,44 +486,33 @@ def build_youtube_ai_citation_pack(
     lead_q = lead_q[:95]
 
     summary_line = sents[0] if sents else topic
-    key_points = sents[1:4] if len(sents) > 1 else [summary_line]
-
-    chapters: list[str] = []
-    step = max(1, len(phrases or []) // 3) if phrases else 1
-    if phrases:
-        for i in range(0, len(phrases), step):
-            ph = phrases[i]
-            ts = _format_chapter_ts(float(ph.get("start", 0.0)))
-            lbl = " ".join(str(ph.get("text", "")).split()[:6]).rstrip(",.")
-            if lbl:
-                chapters.append(f"{ts} {lbl}")
-            if len(chapters) >= 4:
-                break
+    key_points = [
+        kp for kp in sents[1:]
+        if kp
+        and len(kp.split()) >= 6
+        and not re.match(r"^(?:par\s+yahin|socho|ab\s+batao|toh\s+batao|lekin\s+asli)\b", kp, re.I)
+    ][:3] or sents[1:4] or [summary_line]
 
     topic_tags: list[str] = []
     for kw in seed_keywords:
         tok = re.sub(r"[^a-zA-Z0-9]", "", kw.title())
-        if len(tok) >= 4 and f"#{tok}".lower() not in FILLER_HASHTAGS:
+        if 4 <= len(tok) <= 24 and f"#{tok}".lower() not in FILLER_HASHTAGS:
             tag = f"#{tok}"
             if tag.lower() not in {x.lower() for x in topic_tags}:
                 topic_tags.append(tag)
-        if len(topic_tags) >= 3:
+        if len(topic_tags) >= 2:
             break
     yt_hashtags = list(dict.fromkeys(["#WhatIfHindi", "#SochWhatIf", "#Shorts", *topic_tags]))[:5]
 
     desc_parts = [
         f"{summary_line}",
         "",
-        "Is What-If scenario ke 3 asli scientific/real-world domino steps:",
+        "Is What-If scenario mein kya-kya badalta:",
         *[f"- {kp}" for kp in key_points],
-    ]
-    if chapters:
-        desc_parts.extend(["", "Chapters:", *chapters])
-    desc_parts.extend([
         "",
-        f"Channel: {watermark} | Speculative Science, History & World What-Ifs",
+        f"More What-If breakdowns: {watermark}",
         " ".join(yt_hashtags),
-    ])
+    ]
     yt_desc = "\n".join(desc_parts).strip()[:5000]
 
     core_takeaway = key_points[-1] if key_points else summary_line
@@ -477,8 +521,8 @@ def build_youtube_ai_citation_pack(
         pinned_comment = f"Apni team chuno: {closing_sent} Option 1 ya Option 2 comment mein likho! 👇"
     else:
         pinned_comment = (
-            f"Quick Summary: {core_takeaway} "
-            "Option A ya Option B — aapke hisaab se pehle kya hoga? Neeche likho! 👇"
+            f"Quick Question: {core_takeaway} "
+            "Option 1 ya Option 2 — aapke hisaab se pehle kya hoga? Neeche likho! 👇"
         )
 
     visible_100 = yt_desc[:100]
@@ -486,10 +530,10 @@ def build_youtube_ai_citation_pack(
         "question_shaped_title": "?" in lead_q,
         "spoken_complete_answers": len(sents) >= 4,
         "cleaned_srt_captions": True,
-        "chapters_included": bool(chapters),
+        "no_chapters_shorts_compliant": True,
         "structured_text_breakdown": len(key_points) >= 2,
         "pinned_summary_comment": bool(pinned_comment),
-        "hashtag_count_within_15": len(yt_hashtags) <= 15,
+        "hashtag_count_within_5_in_desc": 3 <= len(yt_hashtags) <= 5,
     }
     return {
         "title": lead_q,
@@ -498,7 +542,7 @@ def build_youtube_ai_citation_pack(
         "hashtags": yt_hashtags,
         "top3_title_bar_hashtags": yt_hashtags[:3],
         "tags": seed_keywords[:14],
-        "chapters": chapters,
+        "chapters": [],
         "pinned_comment": pinned_comment,
         "ai_citation_checklist": checklist,
         "ai_citation_score": round(sum(1 for v in checklist.values() if v) / len(checklist) * 100),
@@ -522,6 +566,29 @@ def _extract_title_lines_text(cfg: dict) -> str:
     return " ".join(title_parts).strip()
 
 
+def _build_ig_first_line_hook(first_line: str, header_title: str, fallback: str) -> str:
+    """Create a crisp complete-word Hinglish curiosity hook (<=95 chars) that invites tapping '...more'."""
+    raw = (first_line or header_title or fallback or "").strip()
+    raw = re.sub(r"\s+", " ", raw)
+    if len(raw) <= 58:
+        suffix = "Par asli sach hairaan kar dega..."
+        if len(raw) + 1 + len(suffix) <= 95:
+            return f"{raw} {suffix}"
+        return raw
+    if len(raw) <= 95:
+        return raw
+    trimmed = raw[:92].rsplit(" ", 1)[0].rstrip(" ,.-?!")
+    return f"{trimmed}..."
+
+
+def _clean_debate_question(sent: str) -> str:
+    """Strip leading 'Ab batao,' / 'Toh batao,' filler before phrasing caption debate questions."""
+    s = re.sub(r"^(?:ab\s+batao|toh\s+batao|ab\s+socho|batao)[,:\s]+", "", str(sent or "").strip(), flags=re.I)
+    if s:
+        s = s[0].upper() + s[1:]
+    return s
+
+
 def build_multiplatform_seo_pack(
     cfg: dict,
     out_video: Path,
@@ -529,11 +596,14 @@ def build_multiplatform_seo_pack(
     cover_path: Path | None = None,
     out_json: Path | None = None,
 ) -> dict:
-    """Build unified YouTube Shorts + Instagram Reels + Facebook Reels SEO pack with humanizer & platform lints."""
+    """Build unified YouTube Shorts, Instagram Reels, and Facebook Reels SEO pack matching exact platform upload UIs."""
     header_title = _extract_title_lines_text(cfg)
     phrases = cfg.get("phrases") or []
+    sents_all = []
     full_script = " ".join(str(p.get("text", "") if isinstance(p, dict) else p).strip() for p in phrases).strip()
-    first_line = (str(phrases[0].get("text", "") if isinstance(phrases[0], dict) else phrases[0]).strip()) if phrases else header_title
+    if full_script:
+        sents_all = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", full_script) if s.strip()]
+    first_line = (sents_all[0] if sents_all else ((str(phrases[0].get("text", "") if isinstance(phrases[0], dict) else phrases[0]).strip()) if phrases else header_title))
 
     raw_topic = str(cfg.get("topic") or "").strip()
     if raw_topic and "_" in raw_topic and " " not in raw_topic:
@@ -545,7 +615,7 @@ def build_multiplatform_seo_pack(
     base_title = (raw_base or header_title or first_line or topic_str).strip()
     watermark = str(cfg.get("watermark") or "@SochWhatIf").strip()
 
-    seed_keywords = expand_seo_seed_keywords(topic_str, base_title, full_script)
+    seed_keywords = expand_seo_seed_keywords(topic_str, base_title, full_script, header_text=header_title)
     title_variants = generate_title_variants(topic_str, base_title, header_text=header_title, script_text=full_script)
     best_title = (title_variants[0]["title"] if title_variants else base_title)[:60].strip()
 
@@ -557,43 +627,58 @@ def build_multiplatform_seo_pack(
         seed_keywords=seed_keywords,
         watermark=watermark,
     )
-
     yt_pack["tags_csv"] = ", ".join(yt_pack["tags"])
 
-    # Instagram Reels caption + title + topics
+    # Instagram Reels: ONLY ONE field (Caption) with scroll-stopping Line 1 before '...more' + natural story context + 3-5 hashtags inside caption
     ig_tags_raw = [t for t in yt_pack["hashtags"] if t.lower() not in {"#shorts", "#ytshorts"} and t.lower() not in FILLER_HASHTAGS]
     if "#WhatIfIndia" not in ig_tags_raw:
         ig_tags_raw.append("#WhatIfIndia")
-    if "#ScienceHindi" not in ig_tags_raw:
-        ig_tags_raw.append("#ScienceHindi")
-    ig_hashtags = ig_tags_raw[:4]
-    ig_body_hook = (first_line[:95].rsplit(" ", 1)[0] if len(first_line) > 95 and " " in first_line[:95] else first_line[:95]).rstrip(" ,")
-    if "?" not in ig_body_hook and "!" not in ig_body_hook:
-        ig_body_hook += "?"
-    k0, k1, k2 = (seed_keywords + ["what if scenario", "real-world science", "world facts"])[:3]
+    ig_hashtags = ig_tags_raw[:5]
+
+    ig_hook_line1 = _build_ig_first_line_hook(first_line, header_title, topic_str)
+    story_points = [
+        s for s in sents_all[1:-1]
+        if len(s.split()) >= 6 and not re.match(r"^(?:par\s+yahin|socho|haan,)\b", s, re.I)
+    ]
+    story_line_a = story_points[0] if len(story_points) > 0 else ""
+    story_line_b = story_points[2] if len(story_points) > 2 else (story_points[1] if len(story_points) > 1 else "")
+    closing_sent = sents_all[-1] if sents_all else ""
+    clean_q = _clean_debate_question(closing_sent)
+    debate_line = (
+        f"Aap kya chunoge: {clean_q}"
+        if clean_q and "?" in clean_q
+        else "Aapke hisaab se sabse pehle kya badlega? Comment mein batao!"
+    )
+    natural_search_kw = next((kw for kw in seed_keywords if len(kw.split()) >= 2), seed_keywords[0] if seed_keywords else topic_str)
+    body_mid = " ".join(x for x in (story_line_a, story_line_b) if x).strip()
+    if body_mid:
+        body_mid = f"{body_mid} Yeh poora {natural_search_kw} breakdown har angle se sochne par majboor kar deta hai."
+    else:
+        body_mid = f"Is {natural_search_kw} scenario ka asli domino effect dekhkar aap bhi soch mein pad jaoge."
+
     ig_caption = (
-        f"{ig_body_hook} Aap kya karoge agar yeh kal sach ho jaye?\n\n"
-        f"Is reel mein dekhiye {k0} aur {k1} ke peeche ka asli asar. "
-        f"Aise aur {k2} breakdown ke liye save karein aur apna hisaab comment mein likho!\n\n"
+        f"{ig_hook_line1}\n\n"
+        f"{body_mid}\n\n"
+        f"{debate_line} Kisi ek dost ko send karke unki choice bhi poochho.\n\n"
         + " ".join(ig_hashtags)
     )
     ig_human = lint_human_copy(ig_caption)
     ig_caption_clean = ig_human["humanized_text"]
-    ig_lint = lint_instagram_caption(ig_caption_clean, target_keywords=seed_keywords[:3], truncate=125)
-    ig_title = (title_variants[2]["title"] if len(title_variants) > 2 else best_title)[:60].strip()
+    ig_lint = lint_instagram_caption(ig_caption_clean, target_keywords=[natural_search_kw], truncate=125)
 
-    # Facebook Reels: crisp 40-80 char hook + 1-2 tags + dedicated title & topics
-    fb_hook = (header_title or first_line).strip()
-    if len(fb_hook) > 76:
-        fb_hook = (fb_hook[:76].rsplit(" ", 1)[0] if " " in fb_hook[:76] else fb_hook[:76]) + "?"
+    # Facebook Reels: Title + Description (hashtags inside Description) + Tags + Pinned Comment
+    fb_hook = (first_line or header_title).strip()
+    if len(fb_hook) > 95:
+        fb_hook = (fb_hook[:95].rsplit(" ", 1)[0] if " " in fb_hook[:95] else fb_hook[:95]) + "..."
     fb_hashtags = ig_hashtags[:2]
-    fb_caption_raw = f"{fb_hook} Aapka pehla step kya hoga?\n\n" + " ".join(fb_hashtags)
-    fb_caption = lint_human_copy(fb_caption_raw)["humanized_text"]
-    fb_lint = lint_facebook_post(fb_caption)
+    fb_desc_line2 = debate_line if "?" in debate_line else "Aapka pehla step kya hoga? Comment mein batao!"
+    fb_caption_raw = f"{fb_hook}\n{fb_desc_line2}\n\n" + " ".join(fb_hashtags)
+    fb_description = lint_human_copy(fb_caption_raw)["humanized_text"]
+    fb_lint = lint_facebook_post(fb_description)
     fb_title = (title_variants[1]["title"] if len(title_variants) > 1 else best_title)[:60].strip()
     fb_tags = seed_keywords[:10]
 
-    human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + fb_caption + "\n" + yt_pack["pinned_comment"])
+    human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + fb_description + "\n" + yt_pack["pinned_comment"])
 
     seo_txt_path = out_json.with_name(f"{out_video.stem}_seo.txt") if out_json is not None else None
     pack = {
@@ -611,20 +696,17 @@ def build_multiplatform_seo_pack(
         "title_variants": title_variants,
         "youtube_shorts": yt_pack,
         "instagram_reels": {
-            "title": ig_title,
             "caption": ig_caption_clean,
+            "first_line_hook": ig_hook_line1,
             "hashtags": ig_hashtags,
-            "topics": seed_keywords[:3],
-            "tags": seed_keywords[:8],
-            "tags_csv": ", ".join(seed_keywords[:8]),
-            "pinned_comment": yt_pack["pinned_comment"],
             "visible_before_more_125": ig_lint["visible_before_more"],
             "preview_box": ig_lint["preview_box"],
             "lint": ig_lint,
         },
         "facebook_reels": {
             "title": fb_title,
-            "caption": fb_caption,
+            "description": fb_description,
+            "caption": fb_description,
             "hashtags": fb_hashtags,
             "tags": fb_tags,
             "tags_csv": ", ".join(fb_tags),
@@ -650,7 +732,7 @@ def build_multiplatform_seo_pack(
 
 
 def format_seo_copy_blocks_markdown(pack: dict) -> str:
-    """Render each SEO field into its OWN standalone 1-click copyable Markdown code block across all 3 platforms."""
+    """Render platform-exact 1-click copyable Markdown code blocks (YT: 4, IG: 1 Caption only, FB: 4)."""
     yt = pack.get("youtube_shorts") or {}
     ig = pack.get("instagram_reels") or {}
     fb = pack.get("facebook_reels") or {}
@@ -664,22 +746,15 @@ def format_seo_copy_blocks_markdown(pack: dict) -> str:
         _blk("Title", str(yt.get("title") or "")),
         _blk("Description", str(yt.get("description") or "")),
         _blk("Tags (tags_csv)", str(yt.get("tags_csv") or "")),
-        _blk("Hashtags", " ".join(yt.get("hashtags") or [])),
         _blk("Pinned Comment", str(yt.get("pinned_comment") or "")),
         "",
         "### 2. Instagram Reels",
-        _blk("Cover / Alt Title", str(ig.get("title") or "")),
         _blk("Caption", str(ig.get("caption") or "")),
-        _blk("Topics", ", ".join(ig.get("topics") or [])),
-        _blk("Tags (tags_csv)", str(ig.get("tags_csv") or "")),
-        _blk("Hashtags", " ".join(ig.get("hashtags") or [])),
-        _blk("Pinned Comment", str(ig.get("pinned_comment") or "")),
         "",
         "### 3. Facebook Reels",
         _blk("Title", str(fb.get("title") or "")),
-        _blk("Description / Caption", str(fb.get("caption") or "")),
+        _blk("Description", str(fb.get("description") or fb.get("caption") or "")),
         _blk("Tags (tags_csv)", str(fb.get("tags_csv") or "")),
-        _blk("Hashtags", " ".join(fb.get("hashtags") or [])),
         _blk("Pinned Comment", str(fb.get("pinned_comment") or "")),
     ]
     return "\n\n".join(sections)
