@@ -1408,6 +1408,24 @@ def main():
         assert ai_disc["ai_disclosure_check"]["altered_or_synthetic_label_recommended"] is True, ai_disc
         assert any(b.lower() == "hdfc" for b in ai_disc["ai_disclosure_check"]["trademark_brands_detected"]), ai_disc
 
+        from shortvideo.hook_retention_scoring import score_script as _score_scr
+        from shortvideo.storyboard_planner import DEFAULT_MASCOT_LOOK as _MASCOT
+        assert "Aarav" in _MASCOT, _MASCOT
+        overloaded = _score_scr(
+            "Agar kal 10 lakh mile? Pehle 50 percent, phir 40 percent, 231 lakh crore, 82 percent, 7170 aur 458 sab badlega.",
+        )
+        assert overloaded["cognitive_load_audit"]["stats_overload"] is True, overloaded["cognitive_load_audit"]
+        story_ok = _score_scr(
+            "Agar aapke ghar ki bijli 7 din band ho toh? Pehle lagega sirf pankha rukega. Par subah chai aur tanki ka paani band hoga. Isliye teen din mein sabse mehenga paani bikega. Toh aap gaon bhagoge ya shehar mein tik paoge?",
+        )
+        assert story_ok["engagement_triggers"]["has_relatable_mirror"] is True, story_ok["engagement_triggers"]
+        assert story_ok["engagement_triggers"]["has_debate_choice"] is True, story_ok["engagement_triggers"]
+        debate_seo = build_multiplatform_seo_pack(
+            {"title_lines": ["Agar Bijli Band Ho?"], "phrases": [{"start": 0.0, "end": 4.0, "text": "Agar bijli band ho? Pehle pankha rukega. Par tanki sookhegi. Aap gaon bhagoge ya shehar mein tik paoge?"}]},
+            ex_mp4,
+        )
+        assert "Option 1 ya Option 2" in debate_seo["youtube_shorts"]["pinned_comment"], debate_seo["youtube_shorts"]["pinned_comment"]
+
         try:
             _val_url("http://[::1]/")
             raise AssertionError("Expected validate_public_url to block IPv6 loopback literal")

@@ -472,10 +472,14 @@ def build_youtube_ai_citation_pack(
     yt_desc = "\n".join(desc_parts).strip()[:5000]
 
     core_takeaway = key_points[-1] if key_points else summary_line
-    pinned_comment = (
-        f"Quick Summary: {core_takeaway} "
-        "Aapke hisaab se sabse pehle kya badlega? Neeche comment mein likho!"
-    )
+    closing_sent = sents[-1] if sents else ""
+    if closing_sent and "?" in closing_sent and re.search(r"\b(?:ya|vs|option|chunoge|chahiye)\b", closing_sent, re.I):
+        pinned_comment = f"Apni team chuno: {closing_sent} Option 1 ya Option 2 comment mein likho! 👇"
+    else:
+        pinned_comment = (
+            f"Quick Summary: {core_takeaway} "
+            "Option A ya Option B — aapke hisaab se pehle kya hoga? Neeche likho! 👇"
+        )
 
     visible_100 = yt_desc[:100]
     checklist = {

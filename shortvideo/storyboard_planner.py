@@ -41,6 +41,11 @@ def get_playbook() -> dict:
         "owner_rules": rules_info,
     }
 
+DEFAULT_MASCOT_LOOK = (
+    "Aarav (signature @SochWhatIf comic protagonist: relatable young Indian man in a warm yellow-ochre casual jacket/hoodie, "
+    "dark tousled hair, and round black-rimmed glasses)"
+)
+
 CONTINUITY_PROMPT_SUFFIX = (
     "Keep the EXACT same character designs, outfits, color palette, lighting, and 360-degree "
     "world geography while executing the specified Director Visual Mode and camera angle "
@@ -295,13 +300,14 @@ PLAYBOOK = {
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "High-Retention Tight Sweet Spot (28-55s / 80-155w @ 170 WPM; flexible 25-66s / up to ~190w): Tight enough for 80-100%+ Shorts/Reels completion, expanding only when a What-If cascade truly needs more dominoes.",
+        "High-Retention Sweet Spot (38-46s / ~115-145w peak; flexible 28-55s): Single-protagonist domino timeline centered on Aarav / 'Aap' — NEVER a confusing 5-stat list of facts.",
+        "Cognitive Load Cap (MAX 2 Stats): Use at most 1-2 jaw-dropping real numbers to anchor stakes; tell the rest through 1 unbroken Hour-1 -> Day-1 -> Day-7 visual chain.",
         "Simple Everyday Bolchal Hindi (7-Year-Old Test): Zero school textbook jargon or heavy bookish words. Talk like a friend explaining at a chai stall — swap complex terms ('telomeres', 'compound interest', 'macroeconomics', 'kanooni') with crystal-clear daily words ('body ki ghadi', 'paise par paisa', 'paisa aur kaam', 'sarkari rok').",
         "Working Memory Syntax (<=14 words/sentence, ideal 6-12 words): Keep spoken clauses crisp; avoid stacked commas and 'And... And...' factual lists.",
-        "Stage 1 (0-2s — Pattern Interrupt + 'Aap/You' Hook): Drop straight into the most shocking What-If consequence in second-person perspective paired with subtle camera motion + opening audio cue (0 greetings).",
-        "Stage 2 (2-10s — First Micro-Payoff + Assumption Flip): Shatter the obvious misconception fast with a tangible visual scale/number inside 8-10 seconds.",
-        "Stage 3 (10-38s — ABT Causal Chain + Re-Hook Twist): Connect dominoes via 'Par/Isliye' and fire a sharp twist pivot (~15-22s; add a second late twist ~34-42s if >45s).",
-        "Stage 4 (38-55s — Climax + Infinite Conceptual Loop): Land the decisive payoff cleanly (ZERO Subscribe CTA), then flow directly into a closing loop hook bridging smoothly back to Sentence 1.",
+        "Stage 1 (0-3s — Trigger + Instant Personal Hit): Show what hits 'Aap' / Aarav in Minute 1 with non-repeating Top Header vs Spoken Hook (0 greetings).",
+        "Stage 2 (3-9s — Obvious Myth Flip): Acknowledge what viewers expect first, then shatter it with the immediate daily-life domino inside 9 seconds.",
+        "Stage 3 (9-36s — Unbroken Domino + Relatable Indian Mirror): Link every consequence directly ('Isliye -> Tabhi -> Par') + include >=1 hyper-relatable home/chai/padosi/phone scene for organic Likes & DM Shares.",
+        "Stage 4 (36-46s — No-CTA Split-Path Debate Loop): Close with a 2-option ego choice ('A chahiye ya B?') looping cleanly back to Frame 1 — drives Comments & Follows without saying 'Like/Subscribe karo'.",
     ],
     "seamless_loop_rules": [
         "Peak-End First: Satisfy the central question before looping — avoid frustrating incomplete mid-sentence cuts ('...yeh hai ki') with no payoff.",
@@ -357,6 +363,7 @@ PLAYBOOK = {
     "continuity_prompt_suffix": CONTINUITY_PROMPT_SUFFIX,
     "owner_rules_file": str(RULES_FILE),
     "supported_emojis": "All Google Noto Color Emojis (512px official Noto PNGs + NotoColorEmoji fallback, bundled + auto-cached)",
+    "recurring_mascot": DEFAULT_MASCOT_LOOK,
 }
 
 

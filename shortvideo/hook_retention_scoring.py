@@ -821,6 +821,18 @@ _TEXTBOOK_JARGON_RE = re.compile(
     r"अर्थव्यवस्था|पर्यावरण|जनसंख्या|संविधान|प्रौद्योगिकी)",
     re.I,
 )
+_RELATABLE_MIRROR_RE = re.compile(
+    r"\b(ghar|rasoi|kitchen|chai|padosi|dost|office|school|metro|bazaar|dukaan|sabzi|"
+    r"tanki|pankha|salary|mummy|papa|family|neend|khaana|bill|rent|bike|train|exam|"
+    r"jeb|pocket|breakfast|subah|raat|paani|doodh|aata)\b",
+    re.I,
+)
+_DEBATE_CHOICE_RE = re.compile(
+    r"(?:\b(?:ya|chahiye\s+ya|chunoge|kaun\s+jeetega|ha\s+ya\s+na|behtar|tik\s+paoge|"
+    r"bhagoge|sach\s+batana|apni\s+side|kya\s+karoge|kaunsa\s+rasta|option)\b.*\?|"
+    r"\b(90%|zyada\s+tar\s+log)\b)",
+    re.I,
+)
 
 
 def score_script(
@@ -930,12 +942,27 @@ def score_script(
     loop_res = check_loop_bridge(raw_sentences[0], end_line)
     peak_end_score = loop_res["score"]
 
+    # 6. Cognitive Load (Max 2-3 Stats in Single Story) & Organic No-CTA Engagement Triggers
+    unique_stats = list(dict.fromkeys(m.strip() for m in CONCRETE_RE.findall(clean) if m and m.strip()))
+    stats_count = len(unique_stats)
+    stats_overload = mode == "shorts" and est_dur <= 62.0 and stats_count >= 5
+    relatable_hits = list(dict.fromkeys(m.group(0).lower() for m in _RELATABLE_MIRROR_RE.finditer(clean)))
+    has_relatable_mirror = len(relatable_hits) >= 1
+    tail_window = " ".join(raw_sentences[-2:])
+    has_debate_choice = bool(_DEBATE_CHOICE_RE.search(tail_window))
+
+    eng_score = 45 + (25 if has_relatable_mirror else 0) + (20 if has_debate_choice else 0) + (10 if you_hits >= 2 else 0)
+    if stats_overload:
+        eng_score -= 15
+    eng_score = max(20, min(100, eng_score))
+
     dims = {
         "PACING_DURATION": dur_score,
         "SENTENCE_CLARITY": clarity_score,
         "HOOK_AND_PAYOFF": hook_payoff_score,
         "ABT_REHOOK": abt_score,
         "PEAK_END_LOOP": peak_end_score,
+        "NO_CTA_ENGAGEMENT": eng_score,
     }
     vals = list(dims.values())
     verdict = round(0.65 * (sum(vals) / len(vals)) + 0.35 * min(vals))
@@ -978,6 +1005,13 @@ def score_script(
 
     if you_hits == 0:
         fixes.append("Add second-person 'Aap / Your' framing so viewers feel inside the scenario.")
+    if stats_overload:
+        swipe_risks.append(f"Cognitive overload: {stats_count} numbers/stats packed into {est_dur}s — reads like a report instead of 1 hero timeline.")
+        fixes.append("Keep at most 2-3 punchy stats in a 40-50s What-If story; tell the rest through 1 unbroken cause-and-effect chain.")
+    if not has_relatable_mirror:
+        fixes.append("Add 1 relatable everyday Indian scene (ghar, chai, office, padosi, bill, phone) to trigger organic Likes & DM Shares.")
+    if not has_debate_choice:
+        fixes.append("End with a 2-choice split-path debate question ('A chahiye ya B?') so viewers comment & defend their side without needing any CTA.")
 
     if loop_res["issues"]:
         swipe_risks.extend(loop_res["issues"])
@@ -988,7 +1022,7 @@ def score_script(
         "word_count": word_count,
         "wpm_assumed": rate,
         "estimated_duration_sec": est_dur,
-        "ideal_shorts_window_sec": "28-55s tight sweet spot (flexible 25-66s / 75-190 words)",
+        "ideal_shorts_window_sec": "28-55s tight sweet spot (38-46s ~115-140w peak completion, max 2-3 stats)",
         "sentence_count": n_s,
         "avg_sentence_words": avg_sent_w,
         "long_sentences_gt_14w": long_sentences,
@@ -999,6 +1033,17 @@ def score_script(
         "abt_causal_turns": causal_turns,
         "list_fatigue_detected": list_fatigue,
         "second_person_hits": you_hits,
+        "cognitive_load_audit": {
+            "stats_count": stats_count,
+            "stats_found": unique_stats[:8],
+            "stats_overload": stats_overload,
+            "recommended_max_stats": 2,
+        },
+        "engagement_triggers": {
+            "has_relatable_mirror": has_relatable_mirror,
+            "relatable_anchors": relatable_hits[:6],
+            "has_debate_choice": has_debate_choice,
+        },
         "hook_score": hook_res,
         "loop_bridge": loop_res,
         "dimensions": dims,
