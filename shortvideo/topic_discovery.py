@@ -1104,7 +1104,7 @@ def discover_topics(
             },
             "next_step_autopilot": [
                 "1. If already_published_warning is set, alert user or pivot to an untouched sequel angle before scripting.",
-                "2. Write crisp 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, Aarav mascot, A-vs-B loop) script grounded strictly in deep_research.consensus_facts + native search_web -> loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+                "2. Write crisp 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, direct 'Aap' POV with zero character names, A-vs-B loop) script grounded strictly in deep_research.consensus_facts + native search_web -> loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
                 "3. Synthesize Hindi Rohan (sonic-3.6) voice -> plan -> Nano Banana 2.1 Flow -> validate -> render (auto-saves topic + full script to GitHub memory).",
             ],
         }
@@ -1366,7 +1366,7 @@ def discover_topics(
         },
         "next_step_autopilot": [
             "1. Validate selected_topic hooks + title via shortvideo_score_opening_hooks and shortvideo_check_title_and_hook_fit.",
-            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, Aarav mascot, A-vs-B loop) script & loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
+            "2. Run native web search tool + check selected_topic_research.consensus_facts, write 38-46s (flex 28-55s / ~115-145w, MAX 2 stats, 7-yr Bolchal Hindi, direct 'Aap' POV with zero character names, A-vs-B loop) script & loop shortvideo_fact_check_narration_script (50+ sources) until APPROVED_FINAL.",
             "3. Synthesize Hindi Rohan (sonic-3.6) narration -> plan_storyboard -> Nano Banana 2.1 Flow -> validate -> render MP4 to Download/ShortVideos/ (auto-saves topic + full script to GitHub ledger automatically).",
             "4. When user confirms upload to Instagram/YouTube/Facebook, call shortvideo_mark_video_published to upgrade status -> published across all 3 platforms.",
         ],

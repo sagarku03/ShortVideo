@@ -42,8 +42,8 @@ def get_playbook() -> dict:
     }
 
 DEFAULT_MASCOT_LOOK = (
-    "Aarav (signature @SochWhatIf comic protagonist: relatable young Indian man in a warm yellow-ochre casual jacket/hoodie, "
-    "dark tousled hair, and round black-rimmed glasses)"
+    "Nameless @SochWhatIf viewer protagonist ('Aap' — strictly NO personal character names in script/captions): "
+    "relatable young Indian person in a warm yellow-ochre casual jacket/hoodie, dark tousled hair, and round black-rimmed glasses"
 )
 
 CONTINUITY_PROMPT_SUFFIX = (
@@ -300,11 +300,11 @@ PLAYBOOK = {
     "anti_tripod_rules": ANTI_TRIPOD_RULES,
     "shot_progression_ladder": SHOT_PROGRESSION_LADDER,
     "script_formula_4_acts": [
-        "High-Retention Sweet Spot (38-46s / ~115-145w peak; flexible 28-55s): Single-protagonist domino timeline centered on Aarav / 'Aap' — NEVER a confusing 5-stat list of facts.",
+        "High-Retention Sweet Spot (38-46s / ~115-145w peak; flexible 28-55s): Single-protagonist domino timeline centered directly on 'Aap' (2nd-person viewer — zero arbitrary character names) — NEVER a confusing 5-stat list of facts.",
         "Cognitive Load Cap (MAX 2 Stats): Use at most 1-2 jaw-dropping real numbers to anchor stakes; tell the rest through 1 unbroken Hour-1 -> Day-1 -> Day-7 visual chain.",
         "Simple Everyday Bolchal Hindi (7-Year-Old Test): Zero school textbook jargon or heavy bookish words. Talk like a friend explaining at a chai stall — swap complex terms ('telomeres', 'compound interest', 'macroeconomics', 'kanooni') with crystal-clear daily words ('body ki ghadi', 'paise par paisa', 'paisa aur kaam', 'sarkari rok').",
         "Working Memory Syntax (<=14 words/sentence, ideal 6-12 words): Keep spoken clauses crisp; avoid stacked commas and 'And... And...' factual lists.",
-        "Stage 1 (0-3s — Trigger + Instant Personal Hit): Show what hits 'Aap' / Aarav in Minute 1 with non-repeating Top Header vs Spoken Hook (0 greetings).",
+        "Stage 1 (0-3s — Trigger + Instant Personal Hit): Show what hits 'Aap' directly in Minute 1 with non-repeating Top Header vs Spoken Hook (0 greetings, 0 invented character names).",
         "Stage 2 (3-9s — Obvious Myth Flip): Acknowledge what viewers expect first, then shatter it with the immediate daily-life domino inside 9 seconds.",
         "Stage 3 (9-36s — Unbroken Domino + Relatable Indian Mirror): Link every consequence directly ('Isliye -> Tabhi -> Par') + include >=1 hyper-relatable home/chai/padosi/phone scene for organic Likes & DM Shares.",
         "Stage 4 (36-46s — No-CTA Split-Path Debate Loop): Close with a 2-option ego choice ('A chahiye ya B?') looping cleanly back to Frame 1 — drives Comments & Follows without saying 'Like/Subscribe karo'.",

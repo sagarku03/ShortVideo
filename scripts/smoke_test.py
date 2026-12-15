@@ -1449,7 +1449,7 @@ def main():
 
         from shortvideo.hook_retention_scoring import score_script as _score_scr
         from shortvideo.storyboard_planner import DEFAULT_MASCOT_LOOK as _MASCOT
-        assert "Aarav" in _MASCOT, _MASCOT
+        assert "Aarav" not in _MASCOT and "Aap" in _MASCOT, _MASCOT
         overloaded = _score_scr(
             "Agar kal 10 lakh mile? Pehle 50 percent, phir 40 percent, 231 lakh crore, 82 percent, 7170 aur 458 sab badlega.",
         )
