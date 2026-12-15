@@ -1,8 +1,39 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-14T14:42:38+00:00",
+  "updated_at": "2026-12-15T07:30:44+00:00",
   "videos": [
+    {
+      "canonical_key": "india_koi_coaching_board_exam_hamesha",
+      "topic": "Agar Kal Se Bharat Mein Koi Bhi Coaching Aur Board Exam Hamesha Ke Liye Band Ho Jaye?",
+      "title": "Board Exam Aur Coaching Band Ho? 📚",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "board",
+        "coaching",
+        "disappear",
+        "exam",
+        "hamesha",
+        "india",
+        "koi"
+      ],
+      "aliases": [
+        "Board Exam Aur Coaching Band Ho? 📚",
+        "Agar Kal Se Bharat Mein Koi Bhi Coaching Aur Board Exam Hamesha Ke Liye Band Ho Jaye?"
+      ],
+      "header_line1": "Board Exam Aur",
+      "header_line2": "Coaching Band Ho? 📚",
+      "script_text": "Agar kal aapki subah ki ratta race ek raat mein khatam ho jaye? Pehle ghante hi Bharat ka 50 hazaar crore ka coaching bazaar sunsan ho jayega! Aapka bhari school bag aur raat bhar jaagne wali marks tension gayab hogi. Par pehle din se hi ghar mein bada badlav shuru hoga! Aadhe se zyada students tuition chhodkar seedha ghar par naye project banayenge. Marksheet gayab hogi, toh aapko dikhana padega ki aap bana kya sakte hain! Lekin saatvein din asli uljhan abhi baaki hai! Bina barabar test ke har school apne hisaab se number baant dega. Tab bade colleges aur companies aapke talent par bharosa kaise karengi? Finland mein school tests kam hain, par college ke liye ek test zaroori hai. Toh kya chunoge — skill wali practical padhai ya numberon wali purani race?",
+      "word_count": 134,
+      "duration_sec": 40.3,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "board_exam_coaching_band.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/board_exam_coaching_band.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/board_exam_coaching_band",
+      "rendered_at": "2026-12-15T07:30:44+00:00"
+    },
     {
       "canonical_key": "earth_global_timezone_chale",
       "topic": "Agar Aaj Se Poori Duniya Mein Sirf Ek Global Timezone Chale Toh Kya Hoga?",
