@@ -577,8 +577,13 @@ def _build_ig_first_line_hook(first_line: str, header_title: str, fallback: str)
 
 
 def _clean_debate_question(sent: str) -> str:
-    """Strip leading 'Ab batao,' / 'Toh batao,' filler before phrasing caption debate questions."""
-    s = re.sub(r"^(?:ab\s+batao|toh\s+batao|ab\s+socho|batao)[,:\s]+", "", str(sent or "").strip(), flags=re.I)
+    """Strip leading 'Ab batao,' / 'Toh kya chunoge' filler before phrasing caption debate questions."""
+    s = re.sub(
+        r"^(?:(?:toh|ab|phir)\s+)?(?:kya\s+chunoge|batao|socho|aap\s+kya\s+chunoge)[,:\s—-]+",
+        "",
+        str(sent or "").strip(),
+        flags=re.I,
+    )
     if s:
         s = s[0].upper() + s[1:]
     return s

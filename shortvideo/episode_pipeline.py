@@ -529,15 +529,24 @@ def finish_episode(
             "validation": val,
         }
 
-    scroll = check_scroll_stop(proj_file)
-    ads = check_ad_suitability(config_path=proj_file)
-    audit = audit_channel_compliance(proj_file)
-    vis_cont = {}
-    try:
-        from .scene_continuity import check_visual_continuity
-        vis_cont = check_visual_continuity(config_path=proj_file, harmonize=False)
-    except Exception as exc:
-        vis_cont = {"warning": str(exc)}
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _run_vis_cont():
+        try:
+            from .scene_continuity import check_visual_continuity
+            return check_visual_continuity(config_path=proj_file, harmonize=False)
+        except Exception as exc:
+            return {"warning": str(exc)}
+
+    with ThreadPoolExecutor(max_workers=4) as qa_pool:
+        f_scroll = qa_pool.submit(check_scroll_stop, proj_file)
+        f_ads = qa_pool.submit(check_ad_suitability, config_path=proj_file)
+        f_audit = qa_pool.submit(audit_channel_compliance, proj_file)
+        f_vis = qa_pool.submit(_run_vis_cont)
+        scroll = f_scroll.result()
+        ads = f_ads.result()
+        audit = f_audit.result()
+        vis_cont = f_vis.result()
     save_episode_checkpoint(
         ep_dir,
         "validated_and_audited",

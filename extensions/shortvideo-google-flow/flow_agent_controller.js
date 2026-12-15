@@ -82,7 +82,7 @@ export const DEFAULT_MASTER_AGENT_INSTRUCTIONS =
 - Always start image generation with Nano Banana 2.1.
 - If Nano Banana 2.1 hits a quota/rate/credit limit, IMMEDIATELY switch to Nano Banana 2 Lite and finish all remaining items.`;
 
-const BLOCK_RE = /unusual (?:activity|traffic|behaviou?r|request|usage)|suspicious (?:activity|traffic|request)|automated (?:queries|requests|traffic|software|access)|extensions? (?:is |are |may be |might be )?(?:interfering|blocking|not (?:allowed|supported))|unsupported (?:browser|extension)|disable (?:your |any )?(?:browser )?extensions?|verify (?:that )?(?:you(?:'|’)re|you are) (?:a )?human|not a robot|re-?captcha|captcha|couldn(?:'|’)t verify|PUBLIC_ERROR_UNUSUAL|UNUSUAL_ACTIVITY|PERMISSION_DENIED|HTTP 403|status 403|request (?:was )?blocked by google/i;
+const BLOCK_RE = /unusual (?:activity|traffic|behaviou?r|request|usage)|suspicious (?:activity|traffic|request)|automated (?:queries|requests|traffic|software|access)|extensions? (?:is |are |may be |might be )?(?:interfering|blocking|not (?:allowed|supported))|unsupported (?:browser|extension)|disable (?:your |any )?(?:browser )?extensions?|verify (?:that )?(?:you(?:'|’)re|you are) (?:a )?human|not a robot|re-?captcha|captcha|couldn(?:'|’)t verify|PUBLIC_ERROR_UNUSUAL|UNUSUAL_ACTIVITY|PERMISSION_DENIED|HTTP 403|status 403|request (?:was )?blocked by google|flow did not issue a generation request|request blocked before sending/i;
 export const isBlockError = text => BLOCK_RE.test(String(text || ''));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

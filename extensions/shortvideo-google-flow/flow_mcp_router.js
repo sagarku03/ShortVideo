@@ -306,9 +306,9 @@ const SAFETY_ERR_RE = /safety|policy|violat|prohibited|sensitive|inappropriate|g
 function standardRequest(args, prompt, media) {
   const video = media === 'video';
   const model = video ? STD_VIDEO(args.video_model || args.model) : resolveEffectiveImageModel(STD_IMAGE(args.image_model || args.model));
-  let aspect = args.aspect_ratio || '16:9';
-  if (video && !['16:9', '9:16'].includes(aspect)) aspect = '16:9';
-  if (!video && !['16:9', '4:3', '1:1', '3:4', '9:16'].includes(aspect)) aspect = '16:9';
+  let aspect = args.aspect_ratio || (video ? '9:16' : '3:4');
+  if (video && !['16:9', '9:16'].includes(aspect)) aspect = '9:16';
+  if (!video && !['16:9', '4:3', '1:1', '3:4', '9:16'].includes(aspect)) aspect = '3:4';
   let duration = 8;
   if (video) {
     const d = Number(args.duration);
@@ -333,7 +333,7 @@ function standardRequest(args, prompt, media) {
 
 function agentOptions(args, media, extra = {}) {
   return {
-    mediaType: media, aspectRatio: args.aspect_ratio || (media === 'video' ? '16:9' : '16:9'), quality: args.quality,
+    mediaType: media, aspectRatio: args.aspect_ratio || (media === 'video' ? '9:16' : '3:4'), quality: args.quality,
     imageModel: media === 'image' ? resolveEffectiveImageModel(STD_IMAGE(args.image_model || args.model)) : null, videoModel: args.video_model || (media === 'video' ? args.model : null),
     duration: args.duration, maxPerPart: args.max_per_part || args.max_per_batch || AGENT_MAX_PER_PART,
     customInstructions: args.custom_instructions, autopilot: args.autopilot !== false, projectId: args.project_id,
@@ -375,7 +375,7 @@ function enqueue(req) {
 function flushFallback() {
   const failed = pendingFallback.jobs.splice(0);
   const groups = new Map();
-  for (const j of failed) { const key = `${j.type}|${j.request?.aspect || '16:9'}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(j); }
+  for (const j of failed) { const key = `${j.type}|${j.request?.aspect || (j.type === 'video' ? '9:16' : '3:4')}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(j); }
   for (const [key, list] of groups) {
     const [type, aspect] = key.split('|');
     const firstReq = list[0].request || {};
@@ -394,20 +394,6 @@ function flushFallback() {
       for (const j of list) { j.fallback = { mode: 'agent', job_id: aj.job_id }; j.stage = `switched to Agent Mode: poll job ${aj.job_id}`; }
     } catch (e) { for (const j of list) j.fallback_error = e.message; }
   }
-}
-
-function askMode(args, items, media) {
-  const n = items.length || 1;
-  return {
-    action_required: 'ASK_GENERATION_MODE', generated: false,
-    question: 'Generate with Google Flow Agent Mode, or Standard mode (without Agent)?',
-    options: [
-      { value: 'agent', label: 'Agent Mode', description: `Pastes prompts into Google Flow Agent${n > AGENT_MAX_PER_PART ? `, split into ${Math.ceil(n / AGENT_MAX_PER_PART)} parts of ≤24 sent back-to-back` : ''}. Best for big batches and when Google blocks standard generation.` },
-      { value: 'standard', label: 'Standard (without Agent)', description: 'Direct prompt-by-prompt generation with exact model/ratio/count and per-item files. Auto-switches to Agent Mode if Google shows an unusual-activity / extension error.' }
-    ],
-    detected: { items: n, media_type: media, agent_parts: Math.ceil(n / AGENT_MAX_PER_PART) },
-    agent_instruction: 'Ask the user ONLY this question with your multiple-choice question tool, then immediately call flow_generate_media_smart again with the same arguments plus generation_mode ("agent" or "standard"). Do not ask anything else.'
-  };
 }
 
 function snapshotWithChildren(job) {

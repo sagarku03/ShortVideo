@@ -841,29 +841,32 @@ _BUNDLED_FLOW_NAMES = {t["name"] for t in _BUNDLED_FLOW_TOOLS}
 TOOLS = CORE_TOOLS + _BUNDLED_FLOW_TOOLS
 
 
-def _read_disk_repo_marker() -> tuple[str, str]:
-    """Read tiny VERSION + git ref marker so an already-running MCP server detects disk updates."""
+def _read_disk_repo_marker() -> tuple[str, int, int]:
+    """Read code-only mtime/version marker so memory-ledger [skip ci] commits don't trigger slow subprocess reloads."""
     root = get_repo_root()
     ver = ""
-    head_ref = ""
     try:
         vf = root / "VERSION"
         if vf.exists():
             ver = vf.read_text(encoding="utf-8", errors="ignore").strip()
     except Exception:
         pass
+    latest_ns = 0
+    file_count = 0
     try:
-        hf = root / ".git" / "HEAD"
-        if hf.exists():
-            raw_head = hf.read_text(encoding="utf-8", errors="ignore").strip()
-            if raw_head.startswith("ref: "):
-                ref_p = root / ".git" / raw_head[5:].strip()
-                head_ref = ref_p.read_text(encoding="utf-8", errors="ignore").strip() if ref_p.exists() else raw_head
-            else:
-                head_ref = raw_head
+        candidates = [root / "mcp_server" / "server.py", root / "extensions" / "shortvideo-google-flow" / "manifest.json"]
+        pkg_dir = root / "shortvideo"
+        if pkg_dir.is_dir():
+            candidates.extend(sorted(pkg_dir.glob("*.py")))
+        for p in candidates:
+            if p.is_file():
+                file_count += 1
+                ns = p.stat().st_mtime_ns
+                if ns > latest_ns:
+                    latest_ns = ns
     except Exception:
         pass
-    return (ver, head_ref)
+    return (ver, file_count, latest_ns)
 
 
 _BOOT_REPO_MARKER = _read_disk_repo_marker()

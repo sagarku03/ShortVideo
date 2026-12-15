@@ -1511,9 +1511,20 @@ def _concat_silent_video(
         if prev_c is not None and c_len > 0:
             cap_runs.append((cap_states[prev_c], c_len))
 
-        for (sc_file, blend_alpha), pp in panel_states.items():
+        def _emit_panel_ppm(item: tuple[tuple[str, float], Path]) -> None:
+            (sc_file, blend_alpha), pp = item
             pim = Image.blend(scene_cache[sc_file], scene_cache[first_sc_file], blend_alpha) if blend_alpha > 0.0 else scene_cache[sc_file]
             pim.save(pp, format="PPM")
+
+        panel_items = list(panel_states.items())
+        pan_workers = min(4, max(1, os.cpu_count() or 2), max(1, len(panel_items)))
+        if pan_workers > 1 and len(panel_items) >= 4:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=pan_workers) as pool:
+                for _ in pool.map(_emit_panel_ppm, panel_items):
+                    pass
+        else:
+            for it in panel_items:
+                _emit_panel_ppm(it)
 
         base_cap_band = Image.new("RGBA", (width, band_h), (0, 0, 0, 0))
         if watermark and wm_font is not None:

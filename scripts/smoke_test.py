@@ -1579,13 +1579,21 @@ def main():
             _upd._resolve_fetch_target = orig_res
             _upd._fetch_github_api_metadata = orig_api
 
-        # Zero-Question Autopilot Standard Mode Guard: ensure no ASK_GENERATION_MODE popup remains
+        # Zero-Question Autopilot Standard Mode Guard & Flow/MCP Speedup Checks
         drv_txt = (ROOT / "shortvideo" / "flow_browser_driver.py").read_text(encoding="utf-8")
         assert '"ASK_GENERATION_MODE"' not in drv_txt, "flow_browser_driver must not return ASK_GENERATION_MODE"
         rtr_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "flow_mcp_router.js").read_text(encoding="utf-8")
         assert "normMode(args.generation_mode) || 'standard'" in rtr_txt, "flow_mcp_router.js must default generation_mode to standard"
+        assert "function askMode(" not in rtr_txt and "'3:4'" in rtr_txt, "flow_mcp_router.js must remove askMode and default images to 3:4"
+        ctrl_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "flow_agent_controller.js").read_text(encoding="utf-8")
+        assert "flow did not issue a generation request" in ctrl_txt, "flow_agent_controller.js BLOCK_RE must trigger Agent Mode fallback on silent Flow submit block"
         ext_skill_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "SKILL.md").read_text(encoding="utf-8")
         assert "ASK_GENERATION_MODE" not in ext_skill_txt and "NEVER pause" in ext_skill_txt, "extension SKILL.md must forbid mode popup"
+        from shortvideo.social_seo import _clean_debate_question as _clean_dq
+        assert _clean_dq("Toh kya chunoge — skill ya race?") == "Skill ya race?", _clean_dq("Toh kya chunoge — skill ya race?")
+        from mcp_server.server import _read_disk_repo_marker as _disk_mk
+        mk_res = _disk_mk()
+        assert len(mk_res) == 3 and isinstance(mk_res[1], int) and isinstance(mk_res[2], int), mk_res
 
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
