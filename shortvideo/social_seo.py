@@ -72,7 +72,7 @@ _TYPO_CLEANUPS = [
 
 _STOPWORDS_SEO = {
     "what", "when", "where", "which", "would", "could", "should", "there", "their",
-    "about", "this", "that", "with", "from", "have", "will", "your", "into",
+    "about", "this", "that", "with", "from", "have", "will", "your", "into", "if",
     "never", "ever", "got", "get", "gone", "became", "become", "stopped", "stop",
     "agar", "kya", "hoga", "hota", "hoti", "hogi", "honge", "toh", "mein", "liye",
     "poori", "duniya", "aaj", "kal", "aapke", "aapka", "aapki", "bhi", "nahi",
@@ -81,6 +81,12 @@ _STOPWORDS_SEO = {
     "karenge", "karne", "mile", "milta", "band", "wala", "wali", "wale", "hai",
     "hain", "tha", "thi", "the", "ek", "pehle", "baad", "din", "tak", "kar",
     "iski", "uska", "unki", "apna", "apni", "apne", "behtar", "zaroor",
+    "koi", "kisi", "kuch", "kabhi", "hamesha", "chale", "chala", "chali", "bina",
+    "har", "ka", "ke", "ki", "ko", "se", "ne", "sabhi", "log", "logon", "cheez",
+    "baat", "tarah", "jaise", "aisa", "aisi", "waisa", "woh", "yeh", "jab", "tab",
+    "phir", "abhi", "magar", "lekin", "kyun", "kahan", "kaise", "kaun", "mil",
+    "mili", "milegi", "milega", "sakta", "sakti", "sakte", "padega", "padegi",
+    "dega", "degi", "denge", "raha", "rahi", "desh",
 }
 _SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "us", "un", "uv", "ph"}
 
@@ -161,7 +167,7 @@ def expand_seo_seed_keywords(
 
     lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
     lead_hi = " ".join(hinglish_entities[:2]) if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else lead_en)
-    lead_single = (hinglish_entities[0] if hinglish_entities else (en_entities[0] if en_entities else "science"))
+    lead_single = lead_hi if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else (en_entities[0] if en_entities else "science"))
 
     seeds: list[str] = []
     if clean_topic and len(clean_topic) <= 55:
@@ -408,13 +414,19 @@ def generate_title_variants(
     subj = _extract_topic_subject(topic, base_title, header_text=header_text)
     clean_hdr = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(header_text or "")).strip()
     clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(topic or "")).strip()
-    num_match = re.search(
-        r"\b(\d+(?:[.,]\d+)?\s?(?:sec|second|din|day|days|saal|year|years|%|percent|x|km|ghante|hafte|crore|lakh|million|billion)?)\b",
+    num_candidates = list(re.finditer(
+        r"\b(\d+(?:[.,]\d+)?(?:\s+(?:hazaar\s+crore|lakh\s+crore|hazaar|karod|crore|lakh|million|billion|sec|second|seconds|din|day|days|saal|year|years|percent|km|ghante|hafte|mahine)|[x%])?)\b",
         f"{topic} {base_title} {script_text}",
         re.I,
+    ))
+    best_num = next(
+        (m.group(1).strip() for m in num_candidates if re.search(r"[a-z%]", m.group(1), re.I)),
+        num_candidates[0].group(1).strip() if num_candidates else "",
     )
-    concrete = num_match.group(1).strip() if num_match else ""
-    concrete = re.sub(r"\s+percent\b", "%", concrete, flags=re.I)
+    concrete = re.sub(r"\s+percent\b", "%", best_num, flags=re.I)
+    concrete = re.sub(r"\bhazaar\s+crore\b", "Hazaar Cr", concrete, flags=re.I)
+    concrete = re.sub(r"\blakh\s+crore\b", "Lakh Cr", concrete, flags=re.I)
+    concrete = " ".join(w.capitalize() if w.isalpha() and w.islower() else w for w in concrete.split())
     emoji_m = re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", f"{base_title} {header_text or ''}")
     em = f" {emoji_m.group(0)}" if emoji_m else ""
 
@@ -423,6 +435,22 @@ def generate_title_variants(
         q_base += "?"
 
     hi_lead = subj if not _looks_mostly_english(subj) else (clean_hdr.rstrip("?!") or subj)
+    hdr_content = [
+        w for w in re.findall(r"[A-Za-z0-9\u0900-\u097F]+", clean_hdr.lower())
+        if w not in _STOPWORDS_SEO and len(w) >= 2
+    ]
+    hi_words = hi_lead.split()
+    if hdr_content and len(hdr_content) >= 3 and len(hi_words) >= 3:
+        # Leave at least 1 header keyword out so complementary title angles avoid exact duplicate warnings
+        keep_n = max(2, min(len(hi_words) - 1, len(hdr_content) - 1))
+        trimmed_words = list(hi_words[:keep_n])
+        trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an"}
+        while len(trimmed_words) > 2 and trimmed_words[-1].lower().strip(":,-") in trailing_fillers:
+            trimmed_words.pop()
+        short_lead = " ".join(trimmed_words).strip()
+    else:
+        short_lead = hi_lead
+
     en_topic = clean_topic if _looks_mostly_english(clean_topic) else f"What If {hi_lead}?"
     if not en_topic.lower().startswith("what if"):
         en_topic = f"What If {en_topic}?"
@@ -430,16 +458,16 @@ def generate_title_variants(
         en_topic += "?"
 
     scale_line = (
-        f"{hi_lead}: {concrete} Mein Kya Badlega?{em}"
+        f"{short_lead}: {concrete} Ka Asar?{em}"
         if concrete
-        else f"{hi_lead}: Sabse Pehle Kya Badlega?{em}"
+        else f"{short_lead}: Sabse Pehle Kya Badlega?{em}"
     )
 
     raw_candidates = [
         ("Curiosity Question", q_base),
-        ("Misconception Flip", f"{hi_lead}: Asli Sach Kya Hota?{em}"),
+        ("Misconception Flip", f"{short_lead}: Asli Sach Kya Hota?{em}"),
         ("Countdown / Scale", scale_line),
-        ("Contrarian Shock", f"Asli Khatra Kuch Aur Tha: {hi_lead}"),
+        ("Contrarian Shock", f"Asli Khatra Kuch Aur Tha: {short_lead}"),
         ("Search-Intent Query", en_topic),
     ]
 
@@ -461,7 +489,7 @@ def generate_title_variants(
             "packaging_score": lint["score"],
             "issues": lint["issues"],
         })
-    variants.sort(key=lambda x: (-x["packaging_score"], x["chars"]))
+    variants.sort(key=lambda x: (-x["packaging_score"], len(x["issues"]), x["chars"]))
     return variants
 
 
@@ -489,7 +517,11 @@ def build_youtube_ai_citation_pack(
     ][:3] or sents[1:4] or [summary_line]
 
     topic_tags: list[str] = []
-    for kw in seed_keywords:
+    ordered_kw = [
+        kw for kw in seed_keywords
+        if len(kw.split()) <= 2 and not re.search(r"\b(?:what if|hindi facts|shorts)\b", kw, re.I)
+    ] + list(seed_keywords)
+    for kw in ordered_kw:
         tok = re.sub(r"[^a-zA-Z0-9]", "", kw.title())
         if 4 <= len(tok) <= 24 and f"#{tok}".lower() not in FILLER_HASHTAGS:
             tag = f"#{tok}"
@@ -617,7 +649,16 @@ def build_multiplatform_seo_pack(
 
     seed_keywords = expand_seo_seed_keywords(topic_str, base_title, full_script, header_text=header_title)
     title_variants = generate_title_variants(topic_str, base_title, header_text=header_title, script_text=full_script)
-    best_title = (title_variants[0]["title"] if title_variants else base_title)[:60].strip()
+    non_dup = [
+        v for v in title_variants
+        if not any((i.get("code") == "duplicate") for i in (v.get("issues") or []))
+    ]
+    best_variant = (
+        non_dup[0]
+        if non_dup and title_variants and non_dup[0]["packaging_score"] >= max(65, title_variants[0]["packaging_score"] - 10)
+        else (title_variants[0] if title_variants else None)
+    )
+    best_title = (best_variant["title"] if best_variant else base_title)[:60].strip()
 
     yt_pack = build_youtube_ai_citation_pack(
         topic=topic_str,
@@ -675,7 +716,8 @@ def build_multiplatform_seo_pack(
     fb_caption_raw = f"{fb_hook}\n{fb_desc_line2}\n\n" + " ".join(fb_hashtags)
     fb_description = lint_human_copy(fb_caption_raw)["humanized_text"]
     fb_lint = lint_facebook_post(fb_description)
-    fb_title = (title_variants[1]["title"] if len(title_variants) > 1 else best_title)[:60].strip()
+    fb_variant = next((v for v in (non_dup + title_variants) if v["title"][:60].strip() != best_title), None)
+    fb_title = (fb_variant["title"] if fb_variant else best_title)[:60].strip()
     fb_tags = seed_keywords[:10]
 
     human_audit = lint_human_copy(yt_pack["description"] + "\n" + ig_caption_clean + "\n" + fb_description + "\n" + yt_pack["pinned_comment"])

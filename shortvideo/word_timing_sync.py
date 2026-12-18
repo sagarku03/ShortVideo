@@ -143,6 +143,11 @@ def _token_similarity(a: str, b: str) -> float:
     return round(score, 4)
 
 
+def _is_speakable_token(tok: str) -> bool:
+    """Return True only when a token contains spoken alphanumeric/Devanagari characters (skip lone punctuation like '—')."""
+    return bool(re.search(r"[A-Za-z0-9\u0900-\u097F]", str(tok or "")))
+
+
 def _spoken_weight(word: str) -> float:
     clean = re.sub(r"[^0-9a-zA-Z\u0900-\u097F]", "", word)
     if not clean:
@@ -251,7 +256,7 @@ def align_groq_words_to_phrases(groq_words: list[dict], phrases: list[dict]) -> 
     phrase_word_lists: list[list[str]] = []
     flat_script: list[tuple[int, str]] = []
     for p_idx, ph in enumerate(phrases):
-        toks = [t for t in str(ph.get("text", "")).split() if t.strip()]
+        toks = [t for t in str(ph.get("text", "")).split() if _is_speakable_token(t)]
         phrase_word_lists.append(toks)
         for t in toks:
             flat_script.append((p_idx, t))
@@ -263,7 +268,7 @@ def align_groq_words_to_phrases(groq_words: list[dict], phrases: list[dict]) -> 
             "end": max(float(w["start"]) + 0.02, float(w["end"])),
         }
         for w in groq_words
-        if str(w.get("word", w.get("text", ""))).strip() and w.get("start") is not None and w.get("end") is not None
+        if _is_speakable_token(w.get("word", w.get("text", ""))) and w.get("start") is not None and w.get("end") is not None
     ]
     n, m = len(g_items), len(flat_script)
     if n == 0 or m == 0:
@@ -411,10 +416,10 @@ def phrases_to_word_vtt(
         if words:
             for w in words:
                 tok = str(w.get("word", w.get("text", ""))).strip()
-                if tok and w.get("start") is not None and w.get("end") is not None:
+                if _is_speakable_token(tok) and w.get("start") is not None and w.get("end") is not None:
                     raw_words.append({"word": tok, "start": float(w["start"]), "end": float(w["end"])})
         else:
-            toks = [t for t in str(ph.get("text", "")).split() if t.strip()]
+            toks = [t for t in str(ph.get("text", "")).split() if _is_speakable_token(t)]
             if not toks:
                 continue
             ps, pe = float(ph["start"]), max(float(ph["start"]) + 0.05 * len(toks), float(ph["end"]))
@@ -521,7 +526,7 @@ def _groq_words_to_phrases(groq_words: list[dict]) -> list[dict]:
     raw = [
         {"word": str(w.get("word", w.get("text", ""))).strip(), "start": float(w["start"]), "end": float(w["end"])}
         for w in groq_words
-        if str(w.get("word", w.get("text", ""))).strip() and w.get("start") is not None and w.get("end") is not None
+        if _is_speakable_token(w.get("word", w.get("text", ""))) and w.get("start") is not None and w.get("end") is not None
     ]
     cleaned = _clean_word_boundaries(raw)
     out: list[dict] = []

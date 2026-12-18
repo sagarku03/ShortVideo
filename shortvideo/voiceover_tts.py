@@ -610,6 +610,50 @@ def _extract_interaction_binary(resp_json: dict, media_type: str) -> bytes:
     raise RuntimeError(f"Gemini Interactions response did not contain '{media_type}' output.")
 
 
+def append_wav_tail_silence(wav_path: Path, tail_sec: float = 0.25) -> float:
+    """Ensure WAV ends with a clean ~250ms silent breathing tail + 12ms micro-fade so final syllable never cuts abruptly."""
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            params = wf.getparams()
+            if params.sampwidth != 2 or params.framerate <= 0:
+                return 0.0
+            raw = wf.readframes(wf.getnframes())
+        sr = params.framerate
+        ch = max(1, params.nchannels)
+        if not raw:
+            return 0.0
+        samples = list(struct.unpack(f"<{len(raw) // 2}h", raw))
+        tail_thresh = 260
+        scan = min(len(samples), int(sr * ch * 0.50))
+        trailing_sil = 0
+        for val in reversed(samples[-scan:]):
+            if abs(val) <= tail_thresh:
+                trailing_sil += 1
+            else:
+                break
+        trailing_sec = trailing_sil / float(sr * ch)
+        if trailing_sec >= max(0.18, float(tail_sec) * 0.72):
+            return round((len(samples) / ch) / float(sr), 3)
+        fade_n = min(len(samples), int(sr * 0.012) * ch)
+        if fade_n > 0:
+            base = len(samples) - fade_n
+            for k in range(fade_n):
+                w = 1.0 - (k / float(fade_n))
+                samples[base + k] = int(samples[base + k] * w)
+        add_sec = max(0.0, float(tail_sec) - trailing_sec)
+        pad_samples = int(round(add_sec * sr)) * ch
+        if pad_samples > 0:
+            samples.extend([0] * pad_samples)
+        tmp_p = wav_path.with_name(f".{wav_path.stem}.tail.wav")
+        with wave.open(str(tmp_p), "wb") as wf:
+            wf.setparams(params)
+            wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+        os.replace(tmp_p, wav_path)
+        return round((len(samples) / ch) / float(sr), 3)
+    except Exception:
+        return 0.0
+
+
 def _ensure_wav_headroom(wav_path: Path, target_peak_ratio: float = 0.89) -> bool:
     """Prevent near-0dB PCM clipping in raw TTS WAVs by keeping peaks at or below ~-1.0 dBFS."""
     try:
@@ -677,7 +721,8 @@ def synthesize_gemini_tts_wav(
     out_phrases_json: Path | None = None,
     out_vtt_path: Path | None = None,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.16,
+    max_pause_sec: float = 0.20,
+    tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
 ) -> dict:
@@ -745,6 +790,11 @@ def synthesize_gemini_tts_wav(
         phrases, dur, dead_air_trimmed, orig_dur, word_source = _trim_dead_air_and_realign(
             out_resolved, phrases, dur, word_source, max_pause_sec=max_pause_sec,
         )
+    _ensure_wav_headroom(out_resolved)
+    if float(tail_pad_sec or 0.0) > 0.0:
+        padded_dur = append_wav_tail_silence(out_resolved, tail_sec=float(tail_pad_sec))
+        if padded_dur > dur:
+            dur = padded_dur
 
     resolved_vtt = (
         out_vtt_path.resolve()
@@ -807,7 +857,8 @@ def generate_cartesia_voiceover(
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.16,
+    max_pause_sec: float = 0.20,
+    tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
 ) -> dict:
@@ -916,6 +967,11 @@ def generate_cartesia_voiceover(
             res["original_duration"] = orig_d
     if res is not None and out_resolved.exists():
         res["peak_headroom_clamped"] = _ensure_wav_headroom(out_resolved)
+        if float(tail_pad_sec or 0.0) > 0.0:
+            padded_dur = append_wav_tail_silence(out_resolved, tail_sec=float(tail_pad_sec))
+            if padded_dur > float(res.get("duration") or 0.0):
+                res["duration"] = padded_dur
+                res["tail_pad_sec"] = round(float(tail_pad_sec), 3)
 
     resolved_vtt = (
         out_vtt_path.resolve()

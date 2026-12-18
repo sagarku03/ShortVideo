@@ -286,9 +286,9 @@ def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None,
         sw_t = float(sw)
         if idx_sw == 0 and sw_t > 2.2:
             # Peak alignment will pull the 1.25s riser climax straight onto the Act transition beat
-            _add(sw_t, "riser", 0.34, is_vacuum_target=True)
+            _add(sw_t, "riser", 0.38, is_vacuum_target=True)
         else:
-            _add(sw_t, "whoosh", 0.36, is_vacuum_target=False)
+            _add(sw_t, "whoosh", 0.40, is_vacuum_target=False)
 
     for idx, ph in enumerate(phrases or []):
         txt = str(ph.get("text", "")).strip()
@@ -298,7 +298,7 @@ def build_auto_sfx_events(phrases: list[dict], act_switches: list[float] | None,
         if txt.endswith("?"):
             _add(ts, "pop", 0.36, is_vacuum_target=False)
         elif txt.endswith("!") or "!!" in txt:
-            _add(ts, "boom", 0.40, is_vacuum_target=True)
+            _add(ts, "boom", 0.44, is_vacuum_target=True)
 
     events.sort(key=lambda e: e["at"])
     return events

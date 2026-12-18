@@ -377,11 +377,15 @@ def _snap_30fps(t: float) -> float:
     return round(round(float(t) * 30.0) / 30.0, 3)
 
 
+def _is_speakable_token(tok: str) -> bool:
+    return bool(re.search(r"[A-Za-z0-9\u0900-\u097F]", str(tok or "")))
+
+
 def _estimate_words_for_phrase(text: str, start: float, end: float) -> list[dict]:
     """Build proportional fallback word timings when native Cartesia/Whisper/RMS words are absent."""
     from .audio_analysis import _word_spoken_weight
 
-    tokens = [w for w in text.split() if w.strip()]
+    tokens = [w for w in text.split() if _is_speakable_token(w)]
     if not tokens:
         return []
     weights = [_word_spoken_weight(w) for w in tokens]
@@ -447,7 +451,7 @@ def _split_span_on_triggers(
     p_start = float(ph["start"])
     p_end = max(p_start + 0.05, float(ph["end"]))
     raw_words = ph.get("words")
-    tokens = [w for w in str(ph["text"]).split() if w.strip()]
+    tokens = [w for w in str(ph["text"]).split() if _is_speakable_token(w)]
     if isinstance(raw_words, list) and len(raw_words) == len(tokens) and len(tokens) > 0:
         word_timings = [
             {"word": str(w.get("word", tok)), "start": float(w["start"]), "end": float(w["end"])}
@@ -458,7 +462,7 @@ def _split_span_on_triggers(
 
     triggers = extract_visual_triggers(ph["text"], word_timings, explicit_triggers=explicit_triggers)
 
-    # Opening 0-3s hook is ~20% brisker (~1.3s) than main story (~1.65s-2.2s); honor custom fast frame_step if requested
+    # Opening 0-3s hook is ~20% brisker (~1.3s) than main story (~1.65s-2.2s); honor explicit rapid triggers or custom fast frame_step
     local_step = max(1.0, frame_step * 0.80) if (span_start < _HOOK_PACING_END_SEC and frame_step >= 1.1) else frame_step
     min_hold = _MIN_FIXATION_SEC if local_step >= 0.90 else max(0.300, local_step * 0.60)
     explicit_floor = _EXPLICIT_TRIGGER_FLOOR_SEC if local_step >= 0.90 else min_hold
@@ -605,6 +609,33 @@ def _subdivide_speech_spans(
                     "trigger_time": s["trigger_time"],
                 })
                 scene_num += 1
+
+        # Guard against short sub-800ms inter-phrase flash cuts in automatic Shorts pacing (>=10s videos, unless explicit rapid triggers given)
+        if not explicit_triggers and frame_step >= 1.1 and resolved_dur >= 10.0 and len(slots) >= 2:
+            merged_slots: list[dict] = []
+            for sl in slots:
+                cur_dur = round(float(sl["end"]) - float(sl["start"]), 3)
+                if merged_slots and cur_dur < 0.80:
+                    prev_sl = merged_slots[-1]
+                    prev_sl["end"] = sl["end"]
+                    prev_sl["spoken_text"] = f"{prev_sl['spoken_text']} {sl['spoken_text']}".strip()
+                    prev_sl["word_timings"] = list(prev_sl.get("word_timings") or []) + list(sl.get("word_timings") or [])
+                    if not prev_sl.get("trigger_word") and sl.get("trigger_word"):
+                        prev_sl["trigger_word"] = sl["trigger_word"]
+                        prev_sl["trigger_category"] = sl["trigger_category"]
+                        prev_sl["trigger_time"] = sl["trigger_time"]
+                else:
+                    merged_slots.append(dict(sl))
+            if len(merged_slots) >= 2 and (float(merged_slots[0]["end"]) - float(merged_slots[0]["start"])) < 0.80:
+                merged_slots[1]["start"] = merged_slots[0]["start"]
+                merged_slots[1]["spoken_text"] = f"{merged_slots[0]['spoken_text']} {merged_slots[1]['spoken_text']}".strip()
+                merged_slots[1]["word_timings"] = list(merged_slots[0].get("word_timings") or []) + list(merged_slots[1].get("word_timings") or [])
+                merged_slots.pop(0)
+            for new_idx, ms in enumerate(merged_slots, start=1):
+                ms["index"] = new_idx
+                ms["file"] = f"scene_{new_idx:03d}.png"
+            slots = merged_slots
+
         return round(resolved_dur, 3), slots, sorted_phrases
 
     segments = speech_segments or [{"start": 0.0, "end": 1.8}]
@@ -806,9 +837,18 @@ def build_continuity_plan(
             else f"Illustrate ONLY the exact action/object spoken right now: '{slot['spoken_text']}'"
         )
         sync_lead_ms = int(round((float(slot["start"]) - float(trig_t)) * 1000)) if trig_t is not None else None
-        strict_excl = (
-            "STRICT ANTI-DRIFT: Never add random animals, birds, pets, or off-topic backgrounds not explicitly named in SPOKEN NOW."
-        )
+        strict_excl_parts = [
+            "STRICT ANTI-DRIFT: Never add random animals or birds or unrequested camera props or toy figurines or unrelated clutter not explicitly named in SPOKEN NOW."
+        ]
+        if ladder["shot_size"] in ("macro", "closeup") or "eye" in ladder["shot"] or "profile" in ladder["shot"]:
+            strict_excl_parts.append(
+                "YOUTH CONSISTENCY ON CLOSE-UPS: match the young adult protagonist's smooth youthful skin — NEVER draw elderly wrinkles, crow's feet, or aged eye creases unless an older person is explicitly spoken."
+            )
+        if re.search(r"\b(?:bharat|india|finland|america|usa|japan|china|russia|delhi|mumbai|kolkata|london|paris|dubai)\b", spoken_lower):
+            strict_excl_parts.append(
+                "GEOGRAPHIC VISUAL ANCHOR: depict unmistakable regional map outline, recognizable landmark, or distinct local setting cues rather than a generic street/grid."
+            )
+        strict_excl = " ".join(strict_excl_parts)
 
         keyframes.append({
             "file": slot["file"],
@@ -969,7 +1009,7 @@ def build_project_scaffold(
             round(resolved_duration * act_splits[0], 2),
             round(resolved_duration * act_splits[1], 2),
         ],
-        "bgm_volume": 0.65,
+        "bgm_volume": 0.68,
         "duck_bgm": bool(duck_bgm),
         "voice_fx": resolved_vfx or "none",
         "auto_sfx": bool(auto_sfx),

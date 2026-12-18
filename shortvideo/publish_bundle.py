@@ -1,6 +1,7 @@
 """Auto-publish bundle generator: synced .srt closed captions, 4:5-safe Cover PNG, and YouTube/Reels SEO pack."""
 
 from pathlib import Path
+import re
 from PIL import Image, ImageFont
 
 
@@ -21,7 +22,7 @@ def generate_srt_from_phrases(phrases: list[dict], out_srt: Path) -> Path:
     blocks: list[str] = []
     idx = 1
     for ph in phrases or []:
-        txt = str(ph.get("text", "")).strip()
+        txt = re.sub(r"\s*[—–-]+\s*$", "", str(ph.get("text", "")).strip()).strip()
         if not txt:
             continue
         st = format_srt_timestamp(float(ph.get("start", 0.0)))

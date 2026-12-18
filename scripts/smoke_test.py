@@ -1595,6 +1595,76 @@ def main():
         mk_res = _disk_mk()
         assert len(mk_res) == 3 and isinstance(mk_res[1], int) and isinstance(mk_res[2], int), mk_res
 
+        # Permanent Reel-Quality Regression Guards (em-dash filtering, >=0.80s floor, tail pad, SEO stopwords/scale/title-dedup)
+        from shortvideo.publish_bundle import generate_srt_from_phrases as _gen_srt
+        from shortvideo.video_renderer import build_word_chunks as _bwc
+        from shortvideo.voiceover_tts import append_wav_tail_silence as _pad_tail
+
+        dash_phrases = [{"index": 1, "start": 0.0, "end": 3.0, "text": "Toh kya chunoge — skill wali padhai"}]
+        dash_groq = [
+            {"word": "तो", "start": 0.0, "end": 0.2},
+            {"word": "क्या", "start": 0.2, "end": 0.5},
+            {"word": "चुनोगे", "start": 0.5, "end": 1.0},
+            {"word": "स्किल", "start": 1.1, "end": 1.5},
+            {"word": "वाली", "start": 1.5, "end": 1.8},
+            {"word": "पढ़ाई", "start": 1.8, "end": 2.3},
+        ]
+        dash_synced = align_groq_words_to_phrases(dash_groq, dash_phrases)
+        assert all(w["word"] not in {"—", "–", "-"} for w in dash_synced[0]["words"]), dash_synced
+        dash_vtt = phrases_to_word_vtt(dash_synced, out_vtt_path=tmp / "dash_test.vtt")
+        assert "\n—\n" not in dash_vtt["vtt_text"] and "\n–\n" not in dash_vtt["vtt_text"], dash_vtt["vtt_text"]
+        dash_chunks = _bwc([{"start": 0.0, "end": 3.0, "text": "Toh kya chunoge — skill", "words": [{"word": "Toh", "start": 0.0, "end": 0.2}, {"word": "—", "start": 0.2, "end": 0.25}, {"word": "skill", "start": 0.25, "end": 0.6}]}])
+        assert all("—" not in " ".join(w[0] for w in ch[2]) for ch in dash_chunks), dash_chunks
+        dash_srt_p = _gen_srt([{"start": 0.0, "end": 2.0, "text": "Toh kya chunoge —"}], tmp / "dash_test.srt")
+        assert "—" not in dash_srt_p.read_text(encoding="utf-8"), dash_srt_p.read_text(encoding="utf-8")
+
+        long_phrases = [
+            {"index": 1, "start": 0.0, "end": 3.0, "text": "Bharat mein coaching aur eye macro shot.", "words": [{"word": "Bharat", "start": 0.0, "end": 0.5}, {"word": "mein", "start": 0.5, "end": 0.9}, {"word": "coaching", "start": 0.9, "end": 1.6}, {"word": "aur", "start": 1.6, "end": 1.9}, {"word": "eye", "start": 1.9, "end": 2.3}, {"word": "macro", "start": 2.3, "end": 2.7}, {"word": "shot", "start": 2.7, "end": 3.0}]},
+            {"index": 2, "start": 3.0, "end": 6.0, "text": "Aapke ghar par bada badlav shuru hoga!", "words": [{"word": "Aapke", "start": 3.0, "end": 3.5}, {"word": "ghar", "start": 3.5, "end": 4.0}, {"word": "par", "start": 4.0, "end": 4.4}, {"word": "bada", "start": 4.4, "end": 4.9}, {"word": "badlav", "start": 4.9, "end": 5.5}, {"word": "shuru", "start": 5.5, "end": 6.0}]},
+            {"index": 3, "start": 6.0, "end": 6.46, "text": "Finland school.", "words": [{"word": "Finland", "start": 6.0, "end": 6.26}, {"word": "school.", "start": 6.26, "end": 6.46}]},
+            {"index": 4, "start": 6.46, "end": 12.0, "text": "Aur Bharat mein kya faisla hoga doston?", "words": [{"word": "Aur", "start": 6.46, "end": 7.1}, {"word": "Bharat", "start": 7.1, "end": 8.2}, {"word": "mein", "start": 8.2, "end": 9.0}, {"word": "kya", "start": 9.0, "end": 10.0}, {"word": "faisla", "start": 10.0, "end": 11.1}, {"word": "hoga", "start": 11.1, "end": 12.0}]},
+        ]
+        plan_pace = build_continuity_plan(
+            [{"start": 0.0, "end": 12.0}],
+            phrases=long_phrases,
+            total_duration=12.0,
+            target_frame_sec=1.65,
+            narrative_mode="myth_vs_reality",
+        )
+        assert all((kf["end"] - kf["start"]) >= 0.80 for kf in plan_pace["keyframes"]), [
+            (kf.get("file"), round(kf["end"] - kf["start"], 3)) for kf in plan_pace["keyframes"]
+        ]
+        assert any("smooth youthful skin" in kf["prompt_guidance"] for kf in plan_pace["keyframes"]), plan_pace["keyframes"][0]["prompt_guidance"]
+        assert any("recognizable landmark" in kf["prompt_guidance"] for kf in plan_pace["keyframes"]), plan_pace["keyframes"][0]["prompt_guidance"]
+
+        abrupt_wav = tmp / "abrupt_end.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.4", "-ar", "44100", "-ac", "1", str(abrupt_wav)],
+            capture_output=True,
+            check=True,
+        )
+        padded_len = _pad_tail(abrupt_wav, tail_sec=0.25)
+        assert padded_len >= 0.62, padded_len
+
+        coach_seo = build_multiplatform_seo_pack(
+            {
+                "topic": "Agar Kal Se Bharat Mein Koi Bhi Coaching Aur Board Exam Hamesha Ke Liye Band Ho Jaye?",
+                "title_lines": [[{"text": "Board Exam Aur Coaching", "color": "WHITE"}], [{"text": "Band Ho?", "color": "YELLOW"}]],
+                "phrases": [
+                    {"start": 0.0, "end": 3.0, "text": "Agar kal aapki ratta race khatam ho jaye?"},
+                    {"start": 3.0, "end": 7.0, "text": "Pehle ghante hi Bharat ka 50 hazaar crore ka coaching bazaar sunsan ho jayega!"},
+                    {"start": 7.0, "end": 11.0, "text": "Toh kya chunoge — skill wali practical padhai ya numberon wali purani race?"},
+                ],
+            },
+            ex_mp4,
+        )
+        assert "koi" not in coach_seo["tags"], coach_seo["tags"]
+        assert "#BharatKoiWhatIf" not in coach_seo["hashtags"] and "#BharatKoiWhatIf" not in coach_seo["youtube_shorts"]["hashtags"], coach_seo
+        scale_v = next(v for v in coach_seo["title_variants"] if v["angle"] == "Countdown / Scale")
+        assert "50 Hazaar Cr" in scale_v["title"], scale_v
+        assert coach_seo["recommended_title"] != "Board Exam Aur Coaching Band Ho?", coach_seo
+        assert coach_seo["facebook_reels"]["title"] != coach_seo["recommended_title"], coach_seo
+
         print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
 
 

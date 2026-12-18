@@ -436,9 +436,12 @@ def align_words_in_phrases(
         return []
 
     src = Path(audio_path)
+    def _speakable(tok: str) -> bool:
+        return bool(re.search(r"[A-Za-z0-9\u0900-\u097F]", str(tok or "")))
+
     need_align = [
         p for p in phrases
-        if not (isinstance(p.get("words"), list) and len(p["words"]) == len(str(p.get("text", "")).split()))
+        if not (isinstance(p.get("words"), list) and len(p["words"]) == len([t for t in str(p.get("text", "")).split() if _speakable(t)]))
     ]
     if not need_align or not src.exists():
         return [dict(p) for p in phrases]
@@ -469,7 +472,7 @@ def align_words_in_phrases(
     out_phrases: list[dict] = []
     for ph in phrases:
         copied = dict(ph)
-        tokens = [w for w in str(ph.get("text", "")).split() if w.strip()]
+        tokens = [w for w in str(ph.get("text", "")).split() if _speakable(w)]
         if not tokens:
             out_phrases.append(copied)
             continue

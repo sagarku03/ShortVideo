@@ -444,13 +444,13 @@ def build_word_chunks(phrases):
                 if not isinstance(wobj, dict):
                     continue
                 w_tok = str(wobj.get("word", "")).strip()
-                if not w_tok:
+                if not w_tok or not re.search(r"[A-Za-z0-9\u0900-\u097F]", w_tok):
                     continue
                 ws = max(t0, float(wobj.get("start", t0)))
                 we = max(ws + 0.02, float(wobj.get("end", ws + 0.05)))
                 word_spans.append((w_tok, round(ws, 3), round(we, 3)))
         if not word_spans:
-            words = text.split()
+            words = [w for w in text.split() if re.search(r"[A-Za-z0-9\u0900-\u097F]", w)]
             if not words:
                 continue
             weights = [_spoken_weight(w) for w in words]
@@ -1891,12 +1891,13 @@ def build_video(
                     watermark=watermark, wm_font=wm_font, wm_y=wm_y,
                 )
 
-        bgm_vol = float(cfg.get("bgm_volume", 0.65))
+        bgm_vol = float(cfg.get("bgm_volume", 0.68))
         sfx_clips = resolve_sfx_clips(cfg, tmp, cfg_dir, duration)
         vacuum_expr = build_bgm_silence_vacuum_filter(sfx_clips, bgm_vol)
         bgm_vol_filter = vacuum_expr or f"volume={bgm_vol}"
+        out_vid_dur = total_frames / fps
 
-        vo_filters = ["aresample=48000:async=1"]
+        vo_filters = ["aresample=48000:async=1", f"apad=whole_dur={out_vid_dur:.6f}"]
         if voice_fx_filter:
             vo_filters.append(voice_fx_filter)
         if bool(cfg.get("normalize_vo_bus", True)):
@@ -1910,15 +1911,15 @@ def build_video(
             speech_segs = cfg.get("speech_segments") or []
             if duck_mode == "speech_gap" and speech_segs:
                 duck_expr = build_speech_gap_duck_filter(speech_segs, vol_speech=bgm_vol * 0.55, vol_gap=bgm_vol)
-                fc_parts.append(f"[2:a]{duck_expr},lowpass=f=7200,aresample=48000[bed]")
+                fc_parts.append(f"[2:a]{duck_expr},lowpass=f=7600,aresample=48000[bed]")
                 vo_label = "vo_raw"
             else:
                 fc_parts.append("[vo_raw]asplit=2[vo_sc][vo_mix]")
-                fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7200,aresample=48000[bed_raw]")
-                fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.04:ratio=3.5:attack=15:release=240[bed]")
+                fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7600,aresample=48000[bed_raw]")
+                fc_parts.append("[bed_raw][vo_sc]sidechaincompress=threshold=0.075:ratio=2.4:attack=18:release=260[bed]")
                 vo_label = "vo_mix"
         else:
-            fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7200,aresample=48000[bed]")
+            fc_parts.append(f"[2:a]{bgm_vol_filter},lowpass=f=7600,aresample=48000[bed]")
             vo_label = "vo_raw"
 
         mix_inputs = [f"[{vo_label}]", "[bed]"]
