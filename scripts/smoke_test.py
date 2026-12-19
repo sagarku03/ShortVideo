@@ -1689,13 +1689,29 @@ def main():
             verify_zernio_webhook_signature,
         )
         from shortvideo.zernio_service import (
+            create_connection,
+            create_youtube_playlist,
+            edit_published_post,
+            edit_youtube_video,
+            get_account_relationship,
+            get_job_status,
+            get_post_logs,
+            get_sound_details,
+            get_youtube_captions,
             get_zernio_analytics,
             handle_zernio_automations_and_webhooks,
             handle_zernio_inbox,
+            hide_post,
+            list_account_destinations,
             list_accounts,
+            list_post_collaborators,
+            pin_post,
             publish_episode_via_zernio,
             publish_or_schedule_post,
+            search_instagram_audio,
+            set_default_destination,
             setup_daily_queue,
+            verify_auth_and_usage,
         )
 
         z_vault = tmp / "zernio_vault_test"
@@ -1790,12 +1806,44 @@ def main():
 
                 def do_GET(self):
                     z_captured.append({"method": "GET", "path": self.path, "auth": self.headers.get("Authorization")})
-                    if "/metrics/posts" in self.path or "/analytics/" in self.path:
-                        return self._send_json(200, {"ok": True, "metrics": {"views": 12000}})
+                    if self.path.startswith("/v2/auth/verify"):
+                        return self._send_json(200, {"valid": True, "plan": "pro"})
+                    if self.path.startswith("/v2/usage"):
+                        return self._send_json(200, {"usage": {"postsThisMonth": 4}})
+                    if "/destinations" in self.path:
+                        return self._send_json(200, {"destinations": [{"id": "PL_01", "name": "SochWhatIf Shorts"}]})
+                    if "/captions" in self.path:
+                        return self._send_json(200, {"videoId": "yt_vid_1", "language": "hi", "tracks": [{"language": "hi", "text": "Kya hota?"}]})
+                    if "/sounds/" in self.path:
+                        return self._send_json(200, {"id": "snd_1", "title": "Pulse Theme"})
+                    if "/sounds" in self.path:
+                        return self._send_json(200, {"sounds": [{"id": "snd_1", "type": "music"}]})
+                    if "/relationship" in self.path:
+                        return self._send_json(200, {"following": True, "followedBy": True})
+                    if "/collaborators" in self.path:
+                        return self._send_json(200, {"collaborators": [{"username": "soch_partner", "accepted": True}]})
+                    if "/metrics/posts" in self.path or "/metrics/accounts" in self.path or "/metrics/insights" in self.path or "/metrics/catalog" in self.path or "/analytics/" in self.path:
+                        return self._send_json(200, {"ok": True, "path": self.path, "metrics": {"views": 12000}})
                     if "/accounts" in self.path:
                         return self._send_json(200, {"accounts": [{"id": "acc_ig_01", "platform": "instagram"}, {"id": "acc_yt_01", "platform": "youtube"}, {"id": "acc_fb_01", "platform": "facebook"}]})
+                    if "/mentions" in self.path:
+                        return self._send_json(200, {"mentions": [{"id": "men_1", "username": "viewer1"}]})
                     if "/comments" in self.path:
                         return self._send_json(200, {"comments": []})
+                    if "/messages/search" in self.path:
+                        return self._send_json(200, {"messages": [{"id": "m_1", "text": "hello"}]})
+                    if "/automations/templates" in self.path:
+                        return self._send_json(200, {"templates": [{"id": "tpl_comment_dm", "name": "Comment to DM"}]})
+                    if "/automations" in self.path and "/runs" in self.path:
+                        return self._send_json(200, {"runs": [{"id": "run_1", "status": "completed"}]})
+                    if "/automations" in self.path:
+                        return self._send_json(200, {"automations": [{"id": "auto_1", "kind": "comment", "isActive": True}]})
+                    if "/webhooks" in self.path and "/deliveries" in self.path:
+                        return self._send_json(200, {"deliveries": [{"id": "del_1", "status": 200}]})
+                    if "/posts" in self.path and "/logs" in self.path:
+                        return self._send_json(200, {"logs": [{"status": "published"}]})
+                    if "/jobs/" in self.path:
+                        return self._send_json(200, {"id": "job_1", "status": "completed", "result": {"ok": True}})
                     if "/posts" in self.path:
                         return self._send_json(200, {"posts": []})
                     return self._send_json(200, {"ok": True})
@@ -1808,11 +1856,31 @@ def main():
                         return self._send_json(200, {"id": "up_1", "uploadUrl": f"http://127.0.0.1:{self.server.server_port}/storage/put/up_1"})
                     if self.path == "/v2/media/uploads/up_1/complete":
                         return self._send_json(200, {"url": "https://cdn.zernio.com/media/up_1.mp4"})
+                    if self.path == "/v2/connections":
+                        return self._send_json(201, {"connection": {"id": "conn_1", "authUrl": "https://app.zernio.com/oauth/conn_1"}})
+                    if "/destinations" in self.path:
+                        return self._send_json(201, {"destination": {"id": "PL_new", "name": parsed.get("name"), "privacy": parsed.get("privacy")}})
+                    if "/youtube-videos/" in self.path and self.path.endswith("/edits"):
+                        return self._send_json(202, {"jobId": "job_1", "videoId": "yt_vid_1"})
+                    if self.path.startswith("/v2/posts/") and self.path.endswith("/edits"):
+                        return self._send_json(202, {"jobId": "job_1", "postId": "post_999"})
                     if self.path == "/v2/posts":
                         return self._send_json(201, {"id": "post_999", "status": "scheduled", "scheduledFor": parsed.get("scheduledFor"), "platforms": parsed.get("platforms", [])})
+                    if self.path == "/v2/automations":
+                        return self._send_json(201, {"automation": {"id": "auto_1", "name": parsed.get("name"), "trigger": parsed.get("trigger")}})
                     if self.path == "/v2/webhooks":
                         return self._send_json(201, {"webhook": {"id": "wh_1", "secret": "whsec_" + "returned_mock_123456"}})
                     return self._send_json(200, {"ok": True, "id": "res_1"})
+
+                def do_PATCH(self):
+                    raw = self._read_body()
+                    parsed = json.loads(raw.decode("utf-8")) if raw else {}
+                    z_captured.append({"method": "PATCH", "path": self.path, "auth": self.headers.get("Authorization"), "body": parsed})
+                    return self._send_json(200, {"ok": True, "patched": parsed})
+
+                def do_DELETE(self):
+                    z_captured.append({"method": "DELETE", "path": self.path, "auth": self.headers.get("Authorization")})
+                    return self._send_json(200, {"ok": True, "deleted": True})
 
                 def do_PUT(self):
                     _ = self._read_body()
@@ -1834,9 +1902,10 @@ def main():
                 q_res = setup_daily_queue(profile_id="prof_01", name="sochwhatif-test")
                 assert q_res["success"] is True and q_res["slotsPerDay"] == 6 and q_res["weeklySlotsCount"] == 42, q_res
 
-                # Verify 'reel' contentType stripped, profileId omitted when platforms set, ZERO auth leaked on PUT
+                # Verify 'reel' contentType stripped, v2 thumbnailUrl used (never instagramThumbnail), profileId omitted when platforms set, ZERO auth leaked on PUT
                 pub_single = publish_or_schedule_post(
                     media_path=ex_mp4,
+                    cover_url="https://cdn.zernio.com/cover.png",
                     content="Unique test caption 1",
                     publish_now=True,
                     instagram_options={"contentType": "reel", "shareToFeed": True},
@@ -1846,7 +1915,24 @@ def main():
                 post_call = next(c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts")
                 assert "profileId" not in post_call["body"], post_call["body"]
                 ig_po = post_call["body"]["platforms"][0].get("platformOptions", {})
-                assert "contentType" not in ig_po and ig_po.get("shareToFeed") is True, ig_po
+                assert "contentType" not in ig_po and "instagramThumbnail" not in ig_po, ig_po
+                assert ig_po.get("thumbnailUrl") == "https://cdn.zernio.com/cover.png" and ig_po.get("shareToFeed") is True, ig_po
+
+                # Verify Auth, OAuth connections, YT playlists & captions, IG sound/relationship/collaborators
+                assert verify_auth_and_usage()["auth"]["valid"] is True
+                conn_ig = create_connection(platform="instagram", profile_id="prof_01", login_method="instagram_login", phone_handoff=True)
+                assert conn_ig["connection"]["id"] == "conn_1"
+                assert any(c["path"] == "/v2/connections" and c["body"].get("loginMethod") == "instagram_login" for c in z_captured)
+                assert list_account_destinations(account_id="acc_yt_01")["destinations"][0]["id"] == "PL_01"
+                pl_new = create_youtube_playlist(account_id="acc_yt_01", name="WhatIf Science", privacy="unlisted")
+                assert pl_new["destination"]["id"] == "PL_new"
+                assert set_default_destination(account_id="acc_yt_01", destination_id="PL_01")["ok"] is True
+                assert get_youtube_captions(account_id="acc_yt_01", video_id="yt_vid_1", language="hi")["language"] == "hi"
+                search_instagram_audio(account_id="acc_ig_01", query="pulse", audio_type="original")
+                assert any("/accounts/acc_ig_01/sounds" in c["path"] and "type=original_sound" in c["path"] for c in z_captured)
+                assert get_sound_details(account_id="acc_ig_01", sound_id="snd_1")["id"] == "snd_1"
+                assert get_account_relationship(account_id="acc_ig_01", user_id="u_9")["following"] is True
+                assert list_post_collaborators(account_id="acc_ig_01", post_id="p_1")["collaborators"][0]["accepted"] is True
 
                 # Verify story contentType IS kept and 2nd upload hits cache / burst guard shifts when auto_space_schedule=True
                 z_ep = tmp / "z_ep_dir"
@@ -1874,21 +1960,97 @@ def main():
                     publish_now=True,
                     auto_space_schedule=True,
                     mark_published_in_ledger=False,
+                    youtube_options={
+                        "categoryId": "27",
+                        "madeForKids": False,
+                        "containsSyntheticMedia": True,
+                        "playlistId": "PL_01",
+                        "localizations": {"en": {"title": "English Title", "description": "EN Desc"}},
+                    },
                 )
                 assert ep_pub["success"] is True and ep_pub["postId"] == "post_999", ep_pub
                 assert ep_pub["scheduledFor"] is not None, "Expected burst spacing to auto-shift 2nd same-day post to nextSafeSlotIso"
                 ep_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
                 assert [p["platform"] for p in ep_post["body"]["platforms"]] == ["instagram", "youtube", "facebook"], ep_post["body"]
+                yt_po = next(p["platformOptions"] for p in ep_post["body"]["platforms"] if p["platform"] == "youtube")
+                assert yt_po["categoryId"] == "27" and yt_po["playlistId"] == "PL_01" and yt_po["containsSyntheticMedia"] is True and "localizations" in yt_po, yt_po
 
-                assert get_zernio_analytics(action="post_metrics")["ok"] is True
+                # Verify Live YouTube video edit, published post edit, hide, pin, logs, async job
+                assert edit_youtube_video(
+                    account_id="acc_yt_01",
+                    video_id="yt_vid_1",
+                    content="Updated YT Description",
+                    youtube_options={"title": "Updated YT Title", "visibility": "public"},
+                    srt_path=z_srt,
+                    srt_language="hi",
+                    wait=True,
+                )["status"] == "completed"
+                assert edit_published_post(post_id="post_999", platform="youtube", youtube_options={"visibility": "unlisted"}, wait=True)["status"] == "completed"
+                assert hide_post(post_id="post_999")["ok"] is True
+                assert pin_post(post_id="post_999", platform="facebook", account_id="acc_fb_01", pin=True)["ok"] is True
+                assert pin_post(post_id="post_999", platform="facebook", account_id="acc_fb_01", pin=False)["deleted"] is True
+                assert len(get_post_logs(post_id="post_999")["logs"]) == 1
+                assert get_job_status(job_id="job_1")["status"] == "completed"
+
+                # Verify native Zernio v2 Analytics endpoints (/metrics/posts, /metrics/accounts, /metrics/insights, /metrics/catalog)
+                for an_act, an_kw, exp_path in [
+                    ("post_metrics", {}, "/v2/metrics/posts"),
+                    ("best_time", {}, "groupBy=dayOfWeek%2Chour"),
+                    ("format_breakdown", {}, "groupBy=format"),
+                    ("content_decay", {}, "groupBy=postAge"),
+                    ("follower_history", {"account_id": "acc_ig_01"}, "/v2/metrics/accounts"),
+                    ("yt_channel_insights", {"account_id": "acc_yt_01"}, "/v2/metrics/insights"),
+                    ("yt_daily_views", {"account_id": "acc_yt_01", "platform_post_id": "yt_vid_1"}, "platformPostId=yt_vid_1"),
+                    ("yt_video_retention", {"account_id": "acc_yt_01", "platform_post_id": "yt_vid_1"}, "groupBy=retention"),
+                    ("ig_online_followers", {"account_id": "acc_ig_01"}, "groupBy=hour"),
+                    ("ig_account_breakdown", {"account_id": "acc_ig_01"}, "/v2/metrics/insights"),
+                    ("story_insights", {"account_id": "acc_ig_01", "story_id": "st_1"}, "platformPostId=st_1"),
+                    ("metrics_catalog", {}, "/v2/metrics/catalog"),
+                ]:
+                    an_res = get_zernio_analytics(action=an_act, **an_kw)
+                    assert an_res["ok"] is True and exp_path in an_res["path"], (an_act, an_res)
+
+                # Verify v2 Inbox comments, YouTube moderation + banAuthor, delete_comment, like_post, IG mentions & DM search
                 assert "comments" in handle_zernio_inbox(action="list_comments")
+                assert handle_zernio_inbox(action="moderate_comment", comment_id="cmt_1", account_id="acc_yt_01", moderation_status="heldForReview", ban_author=True)["patched"]["moderationStatus"] == "heldForReview"
+                assert handle_zernio_inbox(action="delete_comment", comment_id="cmt_1", account_id="acc_yt_01")["deleted"] is True
+                assert handle_zernio_inbox(action="like_post", account_id="acc_ig_01", post_id="p_1")["ok"] is True
+                assert handle_zernio_inbox(action="list_mentions", account_id="acc_ig_01")["mentions"][0]["id"] == "men_1"
+                assert handle_zernio_inbox(action="reply_mention", account_id="acc_ig_01", mention_id="men_1", message="Thanks!")["ok"] is True
+                assert handle_zernio_inbox(action="search_messages", query_text="hello")["messages"][0]["id"] == "m_1"
+                assert handle_zernio_inbox(action="typing_indicator", conversation_id="conv_1")["ok"] is True
+
+                # Verify unified v2 /automations + Webhooks v2 CRUD & redeliver
+                auto_res = handle_zernio_automations_and_webhooks(
+                    action="create_comment_automation",
+                    account_id="acc_ig_01",
+                    name="Send Part 2",
+                    keywords=["part2"],
+                    dm_message="Here is Part 2!",
+                    follow_gate={"prompt": "Follow first!"},
+                )
+                assert auto_res["automation"]["id"] == "auto_1"
+                assert handle_zernio_automations_and_webhooks(action="list_automations")["automations"][0]["id"] == "auto_1"
+                assert handle_zernio_automations_and_webhooks(action="list_templates")["templates"][0]["id"] == "tpl_comment_dm"
+                assert handle_zernio_automations_and_webhooks(action="list_automation_runs", automation_id="auto_1")["runs"][0]["status"] == "completed"
                 wh_res = handle_zernio_automations_and_webhooks(action="create_webhook", webhook_url="https://hooks.example.com/z")
                 assert wh_res["webhookSecretStoredInEncryptedVault"] is True and "123456" not in json.dumps(wh_res), wh_res
+                assert handle_zernio_automations_and_webhooks(action="update_webhook", webhook_id="wh_1", is_active=False)["patched"]["isActive"] is False
+                assert handle_zernio_automations_and_webhooks(action="list_webhook_deliveries", webhook_id="wh_1")["deliveries"][0]["status"] == 200
+                assert handle_zernio_automations_and_webhooks(action="redeliver_webhook", webhook_id="wh_1", delivery_id="del_1")["ok"] is True
+                assert handle_zernio_automations_and_webhooks(action="delete_webhook", webhook_id="wh_1")["deleted"] is True
 
-                from mcp_server.server import handle_tool_call as _htc
+                from mcp_server.server import TOOLS as _ALL_TOOLS, handle_tool_call as _htc
+                assert len(_ALL_TOOLS) == 102, f"Expected 102 MCP tools, got {len(_ALL_TOOLS)}"
+                assert all(len("mcp_shortvideo_" + t["name"]) <= 64 for t in _ALL_TOOLS), "MCP tool name > 64 chars"
                 assert _htc("zernio_auth_security", {"action": "status"})["zernio"]["configured"] is True
+                assert _htc("zernio_auth_security", {"action": "verify_auth"})["auth"]["valid"] is True
                 assert len(_htc("zernio_accounts_and_queues", {"action": "list_accounts"})["accounts"]) == 3
+                assert _htc("zernio_accounts_and_queues", {"action": "list_destinations", "account_id": "acc_yt_01"})["destinations"][0]["id"] == "PL_01"
                 assert _htc("zernio_publish_or_schedule", {"action": "list_posts"}) == {"posts": []}
+                assert _htc("zernio_analytics", {"action": "yt_video_retention", "account_id": "acc_yt_01", "platform_post_id": "yt_vid_1"})["ok"] is True
+                assert _htc("zernio_inbox_and_comments", {"action": "list_mentions", "account_id": "acc_ig_01"})["mentions"][0]["id"] == "men_1"
+                assert _htc("zernio_automations_and_webhooks", {"action": "list_templates"})["templates"][0]["id"] == "tpl_comment_dm"
 
                 cli_z = subprocess.run(
                     [sys.executable, "-m", "shortvideo", "zernio-auth", "--action", "status"],

@@ -59,27 +59,52 @@ from shortvideo.zernio_security import (
     verify_zernio_webhook_signature,
 )
 from shortvideo.zernio_service import (
+    complete_connection,
+    create_connection,
+    create_connection_invite,
     create_profile,
     create_queue,
+    create_youtube_playlist,
+    delete_account,
     delete_or_unpublish_post,
+    delete_profile,
+    delete_queue,
+    edit_published_post,
+    edit_youtube_video,
+    get_account,
     get_account_capabilities,
     get_account_health,
+    get_account_relationship,
+    get_connection,
+    get_job_status,
     get_messaging_profile,
     get_next_queue_slot,
     get_post,
+    get_post_logs,
     get_post_poll,
+    get_profile,
     get_publishing_limits,
+    get_sound_details,
+    get_youtube_captions,
     get_zernio_analytics,
     handle_zernio_automations_and_webhooks,
     handle_zernio_inbox,
+    hide_post,
+    list_account_destinations,
     list_account_external_posts,
     list_accounts,
     list_collaboration_invites,
+    list_connection_invites,
+    list_connection_options,
     list_instagram_stories,
+    list_post_collaborators,
     list_posts,
     list_profiles,
+    list_queue_slots,
     list_queues,
     lookup_profile,
+    move_account_profile,
+    pin_post,
     prepare_media,
     publish_episode_via_zernio,
     publish_or_schedule_post,
@@ -88,13 +113,19 @@ from shortvideo.zernio_service import (
     review_post,
     search_instagram_audio,
     search_instagram_hashtag,
+    set_default_destination,
     setup_daily_queue,
     stop_post_recycling,
+    sync_account_external_posts,
+    update_account,
     update_messaging_profile,
     update_post,
     update_post_comment_settings,
     update_post_recycling,
+    update_profile,
+    update_queue,
     validate_media_url,
+    verify_auth_and_usage,
 )
 from . import __version__
 
@@ -881,14 +912,15 @@ CORE_TOOLS = [
     {
         "name": "zernio_auth_security",
         "description": (
-            "Securely store, check, or clear ShortVideo's own Zernio API key, per-platform default account IDs "
+            "Securely store, check, verify, or clear ShortVideo's own Zernio API key, per-platform default account IDs "
             "(Instagram/YouTube/Facebook), profile ID, webhook secret & safety-guard config in an AES-256-GCM encrypted "
-            "vault outside git (~/.config/shortvideo/secrets.enc.json, 0600 perms). Never returns plaintext secrets."
+            "vault outside git (~/.config/shortvideo/secrets.enc.json, 0600 perms). Supports verify_auth for live Zernio "
+            "API key + usage/plan check. Never returns plaintext secrets."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["status", "save", "clear", "guard_config"], "default": "status"},
+                "action": {"type": "string", "enum": ["status", "save", "clear", "guard_config", "verify_auth"], "default": "status"},
                 "zernio_api_key": {"type": "string", "description": "Zernio API key (prefer ZERNIO_API_KEY env; saved encrypted at 0600 if provided)."},
                 "default_account_id": {"type": "string", "description": "Default primary Zernio accountId (e.g. Instagram)."},
                 "default_profile_id": {"type": "string", "description": "Default Zernio profileId."},
@@ -910,9 +942,10 @@ CORE_TOOLS = [
     {
         "name": "zernio_accounts_and_queues",
         "description": (
-            "Manage Zernio profiles, connected IG/YouTube/Facebook accounts, capabilities, health checks, "
-            "24h limits, staggered IST queues (setup_daily_10_queue / setup_daily_queue), hashtag/profile research, "
-            "collaboration invites, messaging profile ice-breakers, audio catalog search, and Stories."
+            "Manage Zernio v2 profiles, OAuth connections (Instagram Login / Facebook Login / YouTube / invite links), "
+            "connected IG/YouTube/Facebook accounts, YouTube playlists/destinations & captions/transcripts, capabilities, "
+            "health checks, 24h limits, staggered IST queues, IG audio/sound/hashtag/profile/relationship/collaborator research, "
+            "collaboration invites, messaging profile ice-breakers, and Stories/external posts."
         ),
         "inputSchema": {
             "type": "object",
@@ -920,22 +953,46 @@ CORE_TOOLS = [
                 "action": {
                     "type": "string",
                     "enum": [
-                        "list_profiles", "create_profile", "list_accounts", "account_capabilities",
-                        "account_health", "publishing_limits", "search_audio", "list_stories",
-                        "list_queues", "create_queue", "next_queue_slot", "setup_daily_queue",
-                        "setup_daily_10_queue", "daily_slots_plan", "search_hashtag", "lookup_profile",
+                        "list_profiles", "get_profile", "create_profile", "update_profile", "delete_profile",
+                        "list_accounts", "get_account", "update_account", "delete_account", "move_account_profile",
+                        "create_connection", "get_connection", "list_connection_options", "complete_connection",
+                        "list_connection_invites", "create_connection_invite",
+                        "list_destinations", "create_youtube_playlist", "set_default_destination", "get_youtube_captions",
+                        "account_capabilities", "account_health", "publishing_limits",
+                        "search_audio", "sound_details", "list_stories",
+                        "list_queues", "create_queue", "update_queue", "delete_queue", "list_queue_slots",
+                        "next_queue_slot", "setup_daily_queue", "setup_daily_10_queue", "daily_slots_plan",
+                        "search_hashtag", "lookup_profile", "account_relationship", "post_collaborators",
                         "list_collabs", "respond_collab", "get_messaging_profile",
-                        "update_messaging_profile", "external_posts",
+                        "update_messaging_profile", "external_posts", "sync_external_posts",
                     ],
                     "default": "list_accounts",
                 },
                 "account_id": {"type": "string"},
                 "profile_id": {"type": "string"},
                 "queue_id": {"type": "string"},
+                "connection_id": {"type": "string"},
+                "destination_id": {"type": "string", "description": "YouTube playlist/destination ID"},
+                "video_id": {"type": "string", "description": "YouTube videoId for captions/edits"},
+                "post_id": {"type": "string"},
+                "sound_id": {"type": "string"},
+                "user_id": {"type": "string"},
                 "platform": {"type": "string"},
                 "status": {"type": "string"},
-                "name": {"type": "string", "description": "Profile or queue name"},
+                "name": {"type": "string", "description": "Profile, playlist, or queue name"},
+                "display_name": {"type": "string"},
                 "description": {"type": "string"},
+                "color": {"type": "string"},
+                "privacy": {"type": "string", "enum": ["private", "unlisted", "public"], "default": "private"},
+                "login_method": {"type": "string", "description": "OAuth login method e.g. instagram_login or facebook_login"},
+                "force_reauth": {"type": "boolean", "default": False},
+                "redirect_url": {"type": "string"},
+                "phone_handoff": {"type": "boolean", "default": False},
+                "reconnect_account_id": {"type": "string"},
+                "selected_ids": {"type": "array", "items": {"type": "string"}},
+                "language": {"type": "string"},
+                "fmt": {"type": "string", "default": "json"},
+                "refresh": {"type": "boolean", "default": False},
                 "timezone": {"type": "string", "default": "Asia/Kolkata"},
                 "slots": {
                     "type": "array",
@@ -943,8 +1000,9 @@ CORE_TOOLS = [
                     "items": {"type": "object"},
                 },
                 "slot_times": {"type": "array", "items": {"type": "string"}, "description": "Optional HH:MM IST slot list"},
+                "count": {"type": "number", "default": 10},
                 "query": {"type": "string"},
-                "audio_type": {"type": "string", "enum": ["music", "original"], "default": "music"},
+                "audio_type": {"type": "string", "enum": ["music", "original", "original_sound"], "default": "music"},
                 "hashtag": {"type": "string"},
                 "username": {"type": "string"},
                 "url": {"type": "string"},
@@ -962,10 +1020,10 @@ CORE_TOOLS = [
     {
         "name": "zernio_publish_or_schedule",
         "description": (
-            "Safety-guarded Zernio API v2 publisher for ShortVideo: auto-upload local MP4/PNG/SRT via presign, "
-            "supports 1-shot 'publish_episode' straight from episode_dir/_publish_pack.json across Instagram+YouTube+Facebook "
-            "(auto-updating published_videos.json), enforces daily quota (6/day default), burst spacing (>=60m), "
-            "14-day duplicate block & sensitive filter, plus post update/review/recycle/validate lifecycle."
+            "Safety-guarded Zernio API v2 publisher & post manager for ShortVideo: auto-upload local MP4/PNG/SRT via presign, "
+            "1-shot 'publish_episode' across Instagram+YouTube+Facebook (v2 thumbnailUrl, playlists, synthetic-media flag, "
+            "localizations, auto-updating published_videos.json), live YouTube video & published post edits, hide/pin, "
+            "logs, async job status, and daily safety guard (6/day, >=60m gap, 14-day duplicate protection)."
         ),
         "inputSchema": {
             "type": "object",
@@ -974,7 +1032,8 @@ CORE_TOOLS = [
                     "type": "string",
                     "enum": [
                         "publish_or_schedule", "publish_episode", "validate_post", "list_posts", "get_post",
-                        "update_post", "update_recycling", "stop_recycling", "review_post",
+                        "update_post", "edit_published_post", "edit_youtube_video", "hide_post", "pin_post",
+                        "get_post_logs", "get_job", "update_recycling", "stop_recycling", "review_post",
                         "get_poll", "toggle_comments", "retry_post", "unpublish_or_delete",
                         "prepare_media", "validate_media",
                     ],
@@ -988,6 +1047,8 @@ CORE_TOOLS = [
                 "account_id": {"type": "string"},
                 "profile_id": {"type": "string"},
                 "post_id": {"type": "string"},
+                "video_id": {"type": "string", "description": "Live YouTube videoId (for edit_youtube_video)"},
+                "job_id": {"type": "string", "description": "Async Zernio v2 jobId (for get_job)"},
                 "queue_id": {"type": "string"},
                 "platform": {"type": "string", "default": "instagram"},
                 "additional_platforms": {"type": "array", "items": {"type": "object"}},
@@ -1002,6 +1063,7 @@ CORE_TOOLS = [
                 "cover_path": {"type": "string"},
                 "cover_url": {"type": "string"},
                 "srt_path": {"type": "string"},
+                "srt_language": {"type": "string", "default": "hi"},
                 "alt_text": {"type": "string"},
                 "subtitles": {"type": "array", "items": {"type": "object"}},
                 "publish_now": {"type": "boolean", "default": False},
@@ -1017,6 +1079,9 @@ CORE_TOOLS = [
                 "upload_subtitles": {"type": "boolean", "default": True},
                 "mark_published_in_ledger": {"type": "boolean", "default": True},
                 "sync_git": {"type": "boolean", "default": False},
+                "wait": {"type": "boolean", "default": True},
+                "pin": {"type": "boolean", "default": True},
+                "include": {"type": "string", "default": "platformOptions"},
                 "recycle_enabled": {"type": "boolean", "default": True},
                 "interval_days": {"type": "number", "default": 30},
                 "max_repeats": {"type": "number", "default": 3},
@@ -1024,6 +1089,10 @@ CORE_TOOLS = [
                 "note": {"type": "string"},
                 "comments_enabled": {"type": "boolean", "default": True},
                 "instagram_options": {"type": "object"},
+                "youtube_options": {
+                    "type": "object",
+                    "description": "Zernio v2 YouTube options: title, visibility, madeForKids, containsSyntheticMedia, notifySubscribers, categoryId, playlistId, tags, thumbnailUrl, defaultLanguage, defaultAudioLanguage, localizations, firstComment, subtitles",
+                },
                 "status": {"type": "string"},
                 "limit": {"type": "number", "default": 25},
                 "cursor": {"type": "string"},
@@ -1034,9 +1103,10 @@ CORE_TOOLS = [
     {
         "name": "zernio_analytics",
         "description": (
-            "Read Zernio v2/v1 analytics: post metrics, account metrics, best-time heatmaps, format breakdown, "
-            "content decay, daily metrics, external IG posts, follower history, demographics, IG insights, Story insights, "
-            "share card KPIs, and inbox metrics."
+            "Read native Zernio v2 analytics (/metrics/posts, /metrics/accounts, /metrics/insights, /metrics/catalog, "
+            "/metrics/share-card, /metrics/inbox): IG insights & online followers & Story insights, YouTube channel insights "
+            "& daily views & retention curves, best-time heatmaps, format breakdown, content decay, follower history, demographics, "
+            "and external IG/YT posts."
         ),
         "inputSchema": {
             "type": "object",
@@ -1044,8 +1114,10 @@ CORE_TOOLS = [
                 "action": {
                     "type": "string",
                     "enum": [
-                        "post_metrics", "account_metrics", "ig_insights", "follower_history",
-                        "demographics", "story_insights", "share_card", "inbox_metrics",
+                        "post_metrics", "account_metrics", "ig_insights", "yt_channel_insights",
+                        "ig_account_breakdown", "ig_online_followers", "follower_history",
+                        "demographics", "story_insights", "yt_daily_views", "yt_video_retention",
+                        "metrics_catalog", "share_card", "inbox_metrics",
                         "best_time", "format_breakdown", "content_decay", "daily_metrics", "external_posts",
                     ],
                     "default": "post_metrics",
@@ -1054,12 +1126,22 @@ CORE_TOOLS = [
                 "profile_id": {"type": "string"},
                 "platform": {"type": "string", "default": "instagram"},
                 "post_id": {"type": "string"},
+                "platform_post_id": {"type": "string"},
                 "story_id": {"type": "string"},
                 "from_date": {"type": "string"},
                 "to_date": {"type": "string"},
                 "period": {"type": "string", "default": "30d"},
                 "granularity": {"type": "string", "default": "day"},
+                "group_by": {"type": "string"},
                 "breakdown": {"type": "string"},
+                "metrics": {"type": "string"},
+                "sort": {"type": "string"},
+                "include": {"type": "string"},
+                "sync_status": {"type": "string"},
+                "origin": {"type": "string"},
+                "entity": {"type": "string", "default": "posts"},
+                "limit": {"type": "number", "default": 50},
+                "cursor": {"type": "string"},
             },
             "additionalProperties": False,
         },
@@ -1067,8 +1149,9 @@ CORE_TOOLS = [
     {
         "name": "zernio_inbox_and_comments",
         "description": (
-            "Manage Zernio Unified Inbox for Instagram & social channels: list/reply/hide/like comments, "
-            "send 7-day private replies, list DM conversations, read messages, send DMs, and handover thread control."
+            "Manage Zernio v2 Unified Inbox for Instagram & YouTube: list/create/reply/moderate/delete comments "
+            "(incl. YouTube moderationStatus heldForReview|rejected|published & ban_author), like/unlike posts, "
+            "list/sync/reply IG @mentions, send 7-day private replies, search/list DMs, typing indicators, and thread handover."
         ),
         "inputSchema": {
             "type": "object",
@@ -1077,7 +1160,9 @@ CORE_TOOLS = [
                     "type": "string",
                     "enum": [
                         "list_comments", "create_comment", "reply_comment", "private_reply", "moderate_comment",
-                        "list_conversations", "get_messages", "send_dm", "mark_read", "thread_control",
+                        "delete_comment", "like_post", "unlike_post", "list_mentions", "sync_mentions", "reply_mention",
+                        "list_conversations", "get_messages", "search_messages", "send_dm", "mark_read",
+                        "typing_indicator", "thread_control",
                     ],
                 },
                 "account_id": {"type": "string"},
@@ -1086,7 +1171,9 @@ CORE_TOOLS = [
                 "post_id": {"type": "string"},
                 "comment_id": {"type": "string"},
                 "conversation_id": {"type": "string"},
+                "mention_id": {"type": "string"},
                 "message": {"type": "string"},
+                "query_text": {"type": "string", "description": "Search text for search_messages"},
                 "media_urls": {"type": "array", "items": {"type": "string"}},
                 "attachment_url": {"type": "string"},
                 "buttons": {"type": "array", "items": {"type": "object"}},
@@ -1098,6 +1185,8 @@ CORE_TOOLS = [
                 "to_username": {"type": "string"},
                 "hidden": {"type": "boolean"},
                 "liked": {"type": "boolean"},
+                "moderation_status": {"type": "string", "enum": ["published", "heldForReview", "rejected"]},
+                "ban_author": {"type": "boolean", "default": False},
                 "thread_action": {"type": "string", "enum": ["pass", "take", "release", "request"]},
                 "target_app_id": {"type": "string"},
                 "limit": {"type": "number", "default": 25},
@@ -1110,8 +1199,9 @@ CORE_TOOLS = [
     {
         "name": "zernio_automations_and_webhooks",
         "description": (
-            "Create and manage ManyChat-style Comment-to-DM / Story-Reply / Story-Mention automations, "
-            "multi-step Workflows, and Standard Webhooks v2 (auto-securing signing secrets in encrypted vault)."
+            "Manage Zernio v2 unified /automations (Comment-to-DM, Live Comment, Story Reply/Mention, Follow Gate, "
+            "automation templates, execution runs, dry-run) and Standard Webhooks v2 (CRUD, deliveries, redeliver, "
+            "auto-securing signing secrets in encrypted vault)."
         ),
         "inputSchema": {
             "type": "object",
@@ -1119,10 +1209,14 @@ CORE_TOOLS = [
                 "action": {
                     "type": "string",
                     "enum": [
+                        "list_automations", "get_automation", "create_automation", "delete_automation",
                         "list_comment_automations", "create_comment_automation", "toggle_comment_automation",
                         "list_workflows", "create_workflow", "activate_workflow",
-                        "activate_automation", "pause_automation", "dry_run_automation", "export_collected_contacts",
-                        "list_webhooks", "create_webhook", "test_webhook", "verify_webhook_signature",
+                        "activate_automation", "pause_automation", "dry_run_automation", "list_automation_runs",
+                        "list_templates", "install_template", "export_collected_contacts",
+                        "list_webhooks", "create_webhook", "update_webhook", "delete_webhook",
+                        "test_webhook", "list_webhook_deliveries", "redeliver_webhook",
+                        "verify_webhook_signature",
                     ],
                 },
                 "account_id": {"type": "string"},
@@ -1130,21 +1224,20 @@ CORE_TOOLS = [
                 "automation_id": {"type": "string"},
                 "workflow_id": {"type": "string"},
                 "webhook_id": {"type": "string"},
+                "delivery_id": {"type": "string"},
+                "template_id": {"type": "string"},
                 "name": {"type": "string"},
-                "trigger": {"type": "string", "enum": ["comment", "live_comment", "story_reply", "story_mention"], "default": "comment"},
+                "kind": {"type": "string", "default": "comment"},
+                "trigger": {"type": "string", "description": "Trigger type (comment, live_comment, story_reply, story_mention)", "default": "comment"},
+                "graph": {"type": "object", "description": "Full Zernio v2 automation graph {nodes, edges}"},
                 "platform_post_id": {"type": "string"},
                 "keywords": {"type": "array", "items": {"type": "string"}},
                 "match_mode": {"type": "string", "enum": ["word", "contains", "exact"], "default": "word"},
                 "dm_message": {"type": "string"},
                 "comment_reply": {"type": "string"},
                 "public_reply_policy": {"type": "string", "enum": ["after_dm", "always"], "default": "after_dm"},
-                "buttons": {"type": "array", "items": {"type": "object"}},
-                "like_comment": {"type": "boolean", "default": False},
-                "hide_comment": {"type": "boolean", "default": False},
                 "repeat_policy": {"type": "object"},
-                "dedupe_same_text_hours": {"type": "number", "default": 24},
                 "follow_gate": {"type": "object"},
-                "also_match_in_dms": {"type": "boolean", "default": False},
                 "is_active": {"type": "boolean", "default": True},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "edges": {"type": "array", "items": {"type": "object"}},
@@ -1152,6 +1245,8 @@ CORE_TOOLS = [
                 "webhook_events": {"type": "array", "items": {"type": "string"}},
                 "headers": {"type": "object"},
                 "raw_body": {"type": "string"},
+                "limit": {"type": "number", "default": 50},
+                "cursor": {"type": "string"},
             },
             "required": ["action"],
             "additionalProperties": False,
@@ -1761,6 +1856,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "zernio_auth_security":
         act = str(args.get("action") or "status").strip().lower()
+        if act == "verify_auth":
+            return verify_auth_and_usage()
         if act == "save":
             res = save_secure_credentials(
                 zernio_api_key=args.get("zernio_api_key"),
@@ -1800,8 +1897,23 @@ def handle_tool_call(name: str, args: dict) -> dict:
         act = str(args.get("action") or "list_accounts").strip()
         if act == "list_profiles":
             return list_profiles()
+        if act == "get_profile":
+            return get_profile(profile_id=args.get("profile_id"))
         if act == "create_profile":
-            return create_profile(name=args.get("name", ""), description=args.get("description", ""))
+            return create_profile(
+                name=args.get("name", ""),
+                description=args.get("description", ""),
+                color=args.get("color", ""),
+            )
+        if act == "update_profile":
+            return update_profile(
+                profile_id=args.get("profile_id"),
+                name=args.get("name", ""),
+                description=args.get("description"),
+                color=args.get("color"),
+            )
+        if act == "delete_profile":
+            return delete_profile(profile_id=args.get("profile_id", ""))
         if act == "list_accounts":
             return list_accounts(
                 platform=args.get("platform", ""),
@@ -1809,6 +1921,80 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 status=args.get("status", ""),
                 limit=int(args.get("limit", 50)),
                 cursor=args.get("cursor", ""),
+            )
+        if act == "get_account":
+            return get_account(account_id=args.get("account_id"))
+        if act == "update_account":
+            return update_account(
+                account_id=args.get("account_id"),
+                display_name=args.get("display_name", ""),
+                username=args.get("username", ""),
+            )
+        if act == "delete_account":
+            return delete_account(account_id=args.get("account_id", ""))
+        if act == "move_account_profile":
+            return move_account_profile(
+                account_id=args.get("account_id", ""),
+                profile_id=args.get("profile_id", ""),
+            )
+        if act == "create_connection":
+            return create_connection(
+                platform=args.get("platform", "instagram"),
+                profile_id=args.get("profile_id"),
+                login_method=args.get("login_method", ""),
+                force_reauth=bool(args.get("force_reauth", False)),
+                redirect_url=args.get("redirect_url", ""),
+                phone_handoff=bool(args.get("phone_handoff", False)),
+                reconnect_account_id=args.get("reconnect_account_id", ""),
+            )
+        if act == "get_connection":
+            return get_connection(connection_id=args.get("connection_id", ""))
+        if act == "list_connection_options":
+            return list_connection_options(connection_id=args.get("connection_id", ""))
+        if act == "complete_connection":
+            return complete_connection(
+                connection_id=args.get("connection_id", ""),
+                selected_ids=args.get("selected_ids"),
+            )
+        if act == "list_connection_invites":
+            return list_connection_invites(
+                profile_id=args.get("profile_id", ""),
+                limit=int(args.get("limit", 50)),
+                cursor=args.get("cursor", ""),
+            )
+        if act == "create_connection_invite":
+            return create_connection_invite(
+                platform=args.get("platform", "instagram"),
+                profile_id=args.get("profile_id"),
+                login_method=args.get("login_method", ""),
+            )
+        if act == "list_destinations":
+            return list_account_destinations(
+                account_id=args.get("account_id"),
+                refresh=bool(args.get("refresh", False)),
+                limit=int(args.get("limit", 50)),
+                cursor=args.get("cursor", ""),
+            )
+        if act == "create_youtube_playlist":
+            return create_youtube_playlist(
+                account_id=args.get("account_id"),
+                name=args.get("name", ""),
+                description=args.get("description", ""),
+                privacy=args.get("privacy", "private"),
+            )
+        if act == "set_default_destination":
+            return set_default_destination(
+                account_id=args.get("account_id"),
+                destination_id=args.get("destination_id", ""),
+                name=args.get("name", ""),
+            )
+        if act == "get_youtube_captions":
+            return get_youtube_captions(
+                account_id=args.get("account_id"),
+                video_id=args.get("video_id", ""),
+                language=args.get("language", ""),
+                fmt=args.get("fmt", "json"),
+                refresh=bool(args.get("refresh", False)),
             )
         if act == "account_capabilities":
             return get_account_capabilities(account_id=args.get("account_id"))
@@ -1822,6 +2008,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 query=args.get("query", ""),
                 audio_type=args.get("audio_type", "music"),
             )
+        if act == "sound_details":
+            return get_sound_details(
+                account_id=args.get("account_id"),
+                sound_id=args.get("sound_id", ""),
+            )
         if act == "list_stories":
             return list_instagram_stories(account_id=args.get("account_id"))
         if act == "list_queues":
@@ -1832,6 +2023,25 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 name=args.get("name", ""),
                 timezone=args.get("timezone", "Asia/Kolkata"),
                 slots=args.get("slots"),
+            )
+        if act == "update_queue":
+            return update_queue(
+                profile_id=args.get("profile_id"),
+                queue_id=args.get("queue_id", ""),
+                name=args.get("name", ""),
+                timezone=args.get("timezone", ""),
+                slots=args.get("slots"),
+            )
+        if act == "delete_queue":
+            return delete_queue(
+                profile_id=args.get("profile_id"),
+                queue_id=args.get("queue_id", ""),
+            )
+        if act == "list_queue_slots":
+            return list_queue_slots(
+                profile_id=args.get("profile_id"),
+                queue_id=args.get("queue_id", ""),
+                count=int(args.get("count", 10)),
             )
         if act == "next_queue_slot":
             return get_next_queue_slot(profile_id=args.get("profile_id"), queue_id=args.get("queue_id", ""))
@@ -1856,6 +2066,16 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 username=args.get("username", ""),
                 url=args.get("url", ""),
             )
+        if act == "account_relationship":
+            return get_account_relationship(
+                account_id=args.get("account_id"),
+                user_id=args.get("user_id", ""),
+            )
+        if act == "post_collaborators":
+            return list_post_collaborators(
+                account_id=args.get("account_id"),
+                post_id=args.get("post_id", ""),
+            )
         if act == "list_collabs":
             return list_collaboration_invites(account_id=args.get("account_id"))
         if act == "respond_collab":
@@ -1877,6 +2097,12 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 account_id=args.get("account_id"),
                 limit=int(args.get("limit", 25)),
                 cursor=args.get("cursor", ""),
+            )
+        if act == "sync_external_posts":
+            return sync_account_external_posts(
+                account_id=args.get("account_id"),
+                post_id=args.get("post_id", ""),
+                url=args.get("url", ""),
             )
         raise ValueError(f"Unknown action for zernio_accounts_and_queues: {act}")
 
@@ -1903,6 +2129,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 upload_subtitles=bool(args.get("upload_subtitles", True)),
                 mark_published_in_ledger=bool(args.get("mark_published_in_ledger", True)),
                 sync_git=bool(args.get("sync_git", False)),
+                instagram_options=args.get("instagram_options"),
+                youtube_options=args.get("youtube_options"),
             )
         if act in ("publish_or_schedule", "validate_post"):
             return publish_or_schedule_post(
@@ -1935,6 +2163,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 song_name=args.get("song_name"),
                 is_trial=bool(args.get("is_trial", False)),
                 instagram_options=args.get("instagram_options"),
+                youtube_options=args.get("youtube_options"),
             )
         if act == "list_posts":
             return list_posts(
@@ -1944,9 +2173,10 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 platform=args.get("platform", ""),
                 limit=int(args.get("limit", 25)),
                 cursor=args.get("cursor", ""),
+                include=args.get("include", "platformOptions"),
             )
         if act == "get_post":
-            return get_post(post_id=args.get("post_id", ""))
+            return get_post(post_id=args.get("post_id", ""), include=args.get("include", "platformOptions"))
         if act == "update_post":
             return update_post(
                 post_id=args.get("post_id", ""),
@@ -1957,6 +2187,40 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 hashtags=args.get("hashtags"),
                 is_draft=args.get("is_draft"),
             )
+        if act == "edit_published_post":
+            return edit_published_post(
+                post_id=args.get("post_id", ""),
+                platform=args.get("platform", "youtube"),
+                account_id=args.get("account_id"),
+                content=args.get("content"),
+                youtube_options=args.get("youtube_options"),
+                thumbnail_url=args.get("cover_url"),
+                wait=bool(args.get("wait", True)),
+            )
+        if act == "edit_youtube_video":
+            return edit_youtube_video(
+                account_id=args.get("account_id"),
+                video_id=args.get("video_id", ""),
+                content=args.get("content"),
+                youtube_options=args.get("youtube_options"),
+                cover_path=args.get("cover_path"),
+                srt_path=args.get("srt_path"),
+                srt_language=args.get("srt_language", "hi"),
+                wait=bool(args.get("wait", True)),
+            )
+        if act == "hide_post":
+            return hide_post(post_id=args.get("post_id", ""))
+        if act == "pin_post":
+            return pin_post(
+                post_id=args.get("post_id", ""),
+                platform=args.get("platform", "facebook"),
+                account_id=args.get("account_id", ""),
+                pin=bool(args.get("pin", True)),
+            )
+        if act == "get_post_logs":
+            return get_post_logs(post_id=args.get("post_id", ""))
+        if act == "get_job":
+            return get_job_status(job_id=args.get("job_id", ""))
         if act == "update_recycling":
             return update_post_recycling(
                 post_id=args.get("post_id", ""),
@@ -1981,11 +2245,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 enabled=bool(args.get("comments_enabled", True)),
             )
         if act == "retry_post":
-            return retry_post(post_id=args.get("post_id", ""))
+            return retry_post(post_id=args.get("post_id", ""), wait=bool(args.get("wait", True)))
         if act == "unpublish_or_delete":
             return delete_or_unpublish_post(post_id=args.get("post_id", ""), platform=args.get("platform", ""))
         if act == "prepare_media":
-            return prepare_media(url=args.get("media_url", ""), target=args.get("platform", "instagram"))
+            return prepare_media(url=args.get("media_url", ""), target=args.get("platform", "instagram"), wait=bool(args.get("wait", True)))
         if act == "validate_media":
             return validate_media_url(url=args.get("media_url", ""))
         raise ValueError(f"Unknown action for zernio_publish_or_schedule: {act}")
@@ -1995,14 +2259,24 @@ def handle_tool_call(name: str, args: dict) -> dict:
             action=args.get("action", "post_metrics"),
             account_id=args.get("account_id", ""),
             profile_id=args.get("profile_id", ""),
-            platform=args.get("platform", "instagram"),
+            platform=args.get("platform", ""),
             post_id=args.get("post_id", ""),
+            platform_post_id=args.get("platform_post_id", ""),
             story_id=args.get("story_id", ""),
             from_date=args.get("from_date", ""),
             to_date=args.get("to_date", ""),
             period=args.get("period", "30d"),
             granularity=args.get("granularity", "day"),
+            group_by=args.get("group_by", ""),
             breakdown=args.get("breakdown", ""),
+            metrics=args.get("metrics", ""),
+            sort=args.get("sort", ""),
+            include=args.get("include", ""),
+            sync_status=args.get("sync_status", ""),
+            origin=args.get("origin", ""),
+            entity=args.get("entity", "posts"),
+            limit=int(args.get("limit", 50)),
+            cursor=args.get("cursor", ""),
         )
 
     if name == "zernio_inbox_and_comments":
@@ -2014,6 +2288,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
             post_id=args.get("post_id", ""),
             comment_id=args.get("comment_id", ""),
             conversation_id=args.get("conversation_id", ""),
+            mention_id=args.get("mention_id", ""),
             message=args.get("message", ""),
             media_urls=args.get("media_urls"),
             attachment_url=args.get("attachment_url", ""),
@@ -2026,6 +2301,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             to_username=args.get("to_username", ""),
             hidden=args.get("hidden"),
             liked=args.get("liked"),
+            moderation_status=args.get("moderation_status", ""),
+            ban_author=bool(args.get("ban_author", False)),
+            query_text=args.get("query_text", ""),
             thread_action=args.get("thread_action", ""),
             target_app_id=args.get("target_app_id", ""),
             limit=int(args.get("limit", 25)),
@@ -2046,26 +2324,27 @@ def handle_tool_call(name: str, args: dict) -> dict:
             automation_id=args.get("automation_id", ""),
             workflow_id=args.get("workflow_id", ""),
             webhook_id=args.get("webhook_id", ""),
+            delivery_id=args.get("delivery_id", ""),
+            template_id=args.get("template_id", ""),
+            kind=args.get("kind", "comment"),
             name=args.get("name", ""),
             trigger=args.get("trigger", "comment"),
+            graph=args.get("graph"),
             platform_post_id=args.get("platform_post_id", ""),
             keywords=args.get("keywords"),
             match_mode=args.get("match_mode", "word"),
             dm_message=args.get("dm_message", ""),
             comment_reply=args.get("comment_reply", ""),
             public_reply_policy=args.get("public_reply_policy", "after_dm"),
-            buttons=args.get("buttons"),
-            like_comment=bool(args.get("like_comment", False)),
-            hide_comment=bool(args.get("hide_comment", False)),
             repeat_policy=args.get("repeat_policy"),
-            dedupe_same_text_hours=int(args.get("dedupe_same_text_hours", 24)),
             follow_gate=args.get("follow_gate"),
-            also_match_in_dms=bool(args.get("also_match_in_dms", False)),
-            is_active=bool(args.get("is_active", True)),
+            is_active=args.get("is_active"),
             nodes=args.get("nodes"),
             edges=args.get("edges"),
             webhook_url=args.get("webhook_url", ""),
             webhook_events=args.get("webhook_events"),
+            limit=int(args.get("limit", 50)),
+            cursor=args.get("cursor", ""),
         )
 
     if name in _BUNDLED_FLOW_NAMES:

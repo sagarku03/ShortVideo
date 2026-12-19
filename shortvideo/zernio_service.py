@@ -1,4 +1,4 @@
-"""Complete Zernio v2/v1 service for ShortVideo: accounts, queues, multi-platform publishing, analytics, inbox & automations."""
+"""Complete Zernio API v2 service for ShortVideo: Instagram & YouTube OAuth, playlists, captions, multi-platform publishing, live video edits, v2 analytics, inbox, mentions & automations."""
 
 from __future__ import annotations
 
@@ -38,8 +38,19 @@ def _require_profile_id(explicit_profile_id: str | None = None) -> str:
 
 
 # =========================================================================
-# 1. Profiles, Connected Accounts & Queue Scheduler (v2)
+# 1. Profiles, Accounts, OAuth Connections, Playlists & IG Research (v2)
 # =========================================================================
+
+
+def verify_auth_and_usage() -> dict:
+    """Verify API key validity and read workspace usage counters."""
+    auth_info = zernio_request(version="v2", method="GET", path="/auth/verify")["data"]
+    usage_info = None
+    try:
+        usage_info = zernio_request(version="v2", method="GET", path="/usage")["data"]
+    except Exception:
+        usage_info = None
+    return {"auth": auth_info, "usage": usage_info}
 
 
 def list_profiles() -> dict:
@@ -57,6 +68,30 @@ def create_profile(*, name: str, description: str = "", color: str = "") -> dict
     return zernio_request(version="v2", method="POST", path="/profiles", body=body)["data"]
 
 
+def get_profile(*, profile_id: str | None = None) -> dict:
+    pid = _require_profile_id(profile_id)
+    return zernio_request(version="v2", method="GET", path=f"/profiles/{quote(pid, safe='')}")["data"]
+
+
+def update_profile(*, profile_id: str | None = None, name: str = "", description: str | None = None, color: str | None = None) -> dict:
+    pid = _require_profile_id(profile_id)
+    body: dict[str, Any] = {}
+    if name:
+        body["name"] = name
+    if description is not None:
+        body["description"] = description
+    if color is not None:
+        body["color"] = color
+    return zernio_request(version="v2", method="PATCH", path=f"/profiles/{quote(pid, safe='')}", body=body)["data"]
+
+
+def delete_profile(*, profile_id: str) -> dict:
+    pid = str(profile_id or "").strip()
+    if not pid:
+        raise ValueError("profile_id is required for delete_profile.")
+    return zernio_request(version="v2", method="DELETE", path=f"/profiles/{quote(pid, safe='')}")["data"]
+
+
 def list_accounts(*, platform: str = "", profile_id: str = "", status: str = "", limit: int = 50, cursor: str = "") -> dict:
     return zernio_request(
         version="v2",
@@ -71,6 +106,113 @@ def list_accounts(*, platform: str = "", profile_id: str = "", status: str = "",
             "include": "permissions",
         },
     )["data"]
+
+
+def get_account(*, account_id: str | None = None) -> dict:
+    aid = _require_account_id(account_id)
+    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}")["data"]
+
+
+def update_account(*, account_id: str | None = None, display_name: str = "", username: str = "") -> dict:
+    aid = _require_account_id(account_id)
+    body: dict[str, Any] = {}
+    if display_name:
+        body["displayName"] = display_name
+    if username:
+        body["username"] = username
+    return zernio_request(version="v2", method="PATCH", path=f"/accounts/{quote(aid, safe='')}", body=body)["data"]
+
+
+def delete_account(*, account_id: str) -> dict:
+    aid = str(account_id or "").strip()
+    if not aid:
+        raise ValueError("account_id is required to disconnect an account.")
+    return zernio_request(version="v2", method="DELETE", path=f"/accounts/{quote(aid, safe='')}")["data"]
+
+
+def move_account_profile(*, account_id: str, profile_id: str) -> dict:
+    aid = _require_account_id(account_id)
+    pid = _require_profile_id(profile_id)
+    return zernio_request(
+        version="v2",
+        method="POST",
+        path=f"/accounts/{quote(aid, safe='')}/profile-moves",
+        body={"profileId": pid},
+    )["data"]
+
+
+def create_connection(
+    *,
+    platform: str,
+    profile_id: str | None = None,
+    login_method: str = "",
+    force_reauth: bool = False,
+    redirect_url: str = "",
+    phone_handoff: bool = False,
+    reconnect_account_id: str = "",
+) -> dict:
+    """Start Zernio v2 OAuth/account connection (Instagram instagram_login/facebook_login, YouTube, etc.)."""
+    plat = str(platform or "").strip().lower()
+    if not plat:
+        raise ValueError("platform is required for create_connection (e.g. 'instagram' or 'youtube').")
+    pid = _require_profile_id(profile_id)
+    body: dict[str, Any] = {"platform": plat, "profileId": pid}
+    if plat == "instagram":
+        if login_method:
+            body["loginMethod"] = login_method
+        if force_reauth:
+            body["forceReauth"] = True
+    if redirect_url:
+        body["redirectUrl"] = redirect_url
+    if phone_handoff and not redirect_url:
+        body["phoneHandoff"] = True
+    if reconnect_account_id:
+        body["reconnectAccountId"] = reconnect_account_id
+    return zernio_request(version="v2", method="POST", path="/connections", body=body)["data"]
+
+
+def get_connection(*, connection_id: str) -> dict:
+    cid = str(connection_id or "").strip()
+    if not cid:
+        raise ValueError("connection_id is required.")
+    return zernio_request(version="v2", method="GET", path=f"/connections/{quote(cid, safe='')}")["data"]
+
+
+def list_connection_options(*, connection_id: str) -> dict:
+    cid = str(connection_id or "").strip()
+    if not cid:
+        raise ValueError("connection_id is required.")
+    return zernio_request(version="v2", method="GET", path=f"/connections/{quote(cid, safe='')}/options")["data"]
+
+
+def complete_connection(*, connection_id: str, selected_ids: list[str] | None = None) -> dict:
+    cid = str(connection_id or "").strip()
+    if not cid:
+        raise ValueError("connection_id is required.")
+    body: dict[str, Any] = {}
+    if selected_ids:
+        body["selectedIds"] = list(selected_ids)
+    return zernio_request(version="v2", method="POST", path=f"/connections/{quote(cid, safe='')}/complete", body=body)["data"]
+
+
+def list_connection_invites(*, profile_id: str = "", limit: int = 50, cursor: str = "") -> dict:
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path="/connections/invites",
+        query={"profileId": profile_id, "limit": limit, "cursor": cursor},
+    )["data"]
+
+
+def create_connection_invite(*, platform: str, profile_id: str | None = None, login_method: str = "") -> dict:
+    plat = str(platform or "").strip().lower()
+    if not plat:
+        raise ValueError("platform is required for create_connection_invite.")
+    pid = _require_profile_id(profile_id)
+    body: dict[str, Any] = {"platform": plat, "profileId": pid}
+    if plat == "instagram" and login_method:
+        body["loginMethod"] = login_method
+    return zernio_request(version="v2", method="POST", path="/connections/invites", body=body)["data"]
 
 
 def get_account_capabilities(*, account_id: str | None = None) -> dict:
@@ -103,18 +245,98 @@ def get_publishing_limits(*, account_id: str | None = None) -> dict:
         return {"accountId": aid, "platformLimits": f_lim.result(), "dailyPostUsage": f_use.result()}
 
 
+def list_account_destinations(*, account_id: str | None = None, refresh: bool = False, limit: int = 50, cursor: str = "") -> dict:
+    """List YouTube playlists (or FB Pages) for a connected account via GET /v2/accounts/{accountId}/destinations."""
+    aid = _require_account_id(account_id, platform="youtube")
+    q: dict[str, Any] = {"limit": limit, "cursor": cursor}
+    if refresh:
+        q["refresh"] = "true"
+    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/destinations", query=q)["data"]
+
+
+def create_youtube_playlist(
+    *,
+    account_id: str | None = None,
+    name: str,
+    description: str = "",
+    privacy: str = "private",
+) -> dict:
+    """Create a YouTube playlist via POST /v2/accounts/{accountId}/destinations (kind='playlist')."""
+    aid = _require_account_id(account_id, platform="youtube")
+    if not name or not str(name).strip():
+        raise ValueError("Playlist name is required.")
+    body: dict[str, Any] = {
+        "kind": "playlist",
+        "name": str(name).strip()[:150],
+        "privacy": privacy if privacy in ("private", "public", "unlisted") else "private",
+    }
+    if description:
+        body["description"] = str(description).strip()[:5000]
+    return zernio_request(version="v2", method="POST", path=f"/accounts/{quote(aid, safe='')}/destinations", body=body)["data"]
+
+
+def set_default_destination(*, account_id: str | None = None, destination_id: str, name: str = "") -> dict:
+    """Set default YouTube playlist or FB page via PATCH /v2/accounts/{accountId}/destinations/default."""
+    aid = _require_account_id(account_id, platform="youtube")
+    if not destination_id:
+        raise ValueError("destination_id is required.")
+    body: dict[str, Any] = {"id": str(destination_id).strip()}
+    if name:
+        body["name"] = str(name).strip()
+    return zernio_request(version="v2", method="PATCH", path=f"/accounts/{quote(aid, safe='')}/destinations/default", body=body)["data"]
+
+
+def get_youtube_captions(
+    *,
+    account_id: str | None = None,
+    video_id: str,
+    language: str = "",
+    fmt: str = "json",
+    refresh: bool = False,
+) -> dict:
+    """Read caption track/transcript of a connected channel's YouTube video via v2."""
+    aid = _require_account_id(account_id, platform="youtube")
+    vid = str(video_id or "").strip()
+    if not vid:
+        raise ValueError("video_id is required for get_youtube_captions.")
+    q: dict[str, Any] = {"format": fmt if fmt in ("json", "srt") else "json"}
+    if language:
+        q["language"] = language
+    if refresh:
+        q["refresh"] = "true"
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/accounts/{quote(aid, safe='')}/youtube-videos/{quote(vid, safe='')}/captions",
+        query=q,
+    )["data"]
+
+
 def search_instagram_audio(*, account_id: str | None = None, query: str = "", audio_type: str = "music") -> dict:
-    aid = _require_account_id(account_id)
+    """Search Instagram catalog audio or trending sounds via GET /v2/accounts/{id}/sounds."""
+    aid = _require_account_id(account_id, platform="instagram")
+    norm_type = "original_sound" if str(audio_type or "").lower() in ("original", "original_sound") else "music"
     return zernio_request(
         version="v2",
         method="GET",
         path=f"/accounts/{quote(aid, safe='')}/sounds",
-        query={"q": query, "audioType": audio_type},
+        query={"q": query, "type": norm_type},
+    )["data"]
+
+
+def get_sound_details(*, account_id: str | None = None, sound_id: str) -> dict:
+    aid = _require_account_id(account_id, platform="instagram")
+    if not sound_id:
+        raise ValueError("sound_id is required.")
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/accounts/{quote(aid, safe='')}/sounds/{quote(str(sound_id), safe='')}",
     )["data"]
 
 
 def list_instagram_stories(*, account_id: str | None = None) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/stories")["data"]
 
 
@@ -138,6 +360,49 @@ def create_queue(
         method="POST",
         path=f"/profiles/{quote(pid, safe='')}/queues",
         body={"name": name, "timezone": timezone, "slots": slots},
+    )["data"]
+
+
+def update_queue(
+    *,
+    profile_id: str | None = None,
+    queue_id: str,
+    name: str = "",
+    timezone: str = "",
+    slots: list[dict] | None = None,
+) -> dict:
+    pid = _require_profile_id(profile_id)
+    qid = str(queue_id or "").strip()
+    if not qid:
+        raise ValueError("queue_id is required.")
+    body: dict[str, Any] = {}
+    if name:
+        body["name"] = name
+    if timezone:
+        body["timezone"] = timezone
+    if slots is not None:
+        body["slots"] = slots
+    return zernio_request(version="v2", method="PATCH", path=f"/profiles/{quote(pid, safe='')}/queues/{quote(qid, safe='')}", body=body)["data"]
+
+
+def delete_queue(*, profile_id: str | None = None, queue_id: str) -> dict:
+    pid = _require_profile_id(profile_id)
+    qid = str(queue_id or "").strip()
+    if not qid:
+        raise ValueError("queue_id is required.")
+    return zernio_request(version="v2", method="DELETE", path=f"/profiles/{quote(pid, safe='')}/queues/{quote(qid, safe='')}")["data"]
+
+
+def list_queue_slots(*, profile_id: str | None = None, queue_id: str, count: int = 10) -> dict:
+    pid = _require_profile_id(profile_id)
+    qid = str(queue_id or "").strip()
+    if not qid:
+        raise ValueError("queue_id is required.")
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/profiles/{quote(pid, safe='')}/queues/{quote(qid, safe='')}/slots",
+        query={"count": count},
     )["data"]
 
 
@@ -177,7 +442,7 @@ def setup_daily_queue(
 
 
 def search_instagram_hashtag(*, account_id: str | None = None, hashtag: str = "", limit: int = 20) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     clean_tag = str(hashtag or "").lstrip("#").strip()
     if not clean_tag:
         raise ValueError("hashtag is required for search_hashtag.")
@@ -190,7 +455,7 @@ def search_instagram_hashtag(*, account_id: str | None = None, hashtag: str = ""
 
 
 def lookup_profile(*, account_id: str | None = None, username: str = "", url: str = "") -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     if not username and not url:
         raise ValueError("username or url is required for lookup_profile.")
     return zernio_request(
@@ -201,13 +466,24 @@ def lookup_profile(*, account_id: str | None = None, username: str = "", url: st
     )["data"]
 
 
+def get_account_relationship(*, account_id: str | None = None, user_id: str) -> dict:
+    aid = _require_account_id(account_id, platform="instagram")
+    if not user_id:
+        raise ValueError("user_id is required.")
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/accounts/{quote(aid, safe='')}/relationships/{quote(str(user_id), safe='')}",
+    )["data"]
+
+
 def list_collaboration_invites(*, account_id: str | None = None) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/collaboration-invites")["data"]
 
 
 def respond_collaboration_invite(*, account_id: str | None = None, media_id: str, accept: bool = True) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     if not media_id:
         raise ValueError("media_id is required for respond_collab.")
     return zernio_request(
@@ -218,8 +494,19 @@ def respond_collaboration_invite(*, account_id: str | None = None, media_id: str
     )["data"]
 
 
+def list_post_collaborators(*, account_id: str | None = None, post_id: str) -> dict:
+    aid = _require_account_id(account_id, platform="instagram")
+    if not post_id:
+        raise ValueError("post_id is required.")
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/accounts/{quote(aid, safe='')}/posts/{quote(str(post_id), safe='')}/collaborators",
+    )["data"]
+
+
 def get_messaging_profile(*, account_id: str | None = None) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/messaging-profile")["data"]
 
 
@@ -229,7 +516,7 @@ def update_messaging_profile(
     ice_breakers: list[dict] | None = None,
     persistent_menu: list[dict] | None = None,
 ) -> dict:
-    aid = _require_account_id(account_id)
+    aid = _require_account_id(account_id, platform="instagram")
     body: dict[str, Any] = {}
     if ice_breakers is not None:
         body["iceBreakers"] = ice_breakers
@@ -248,13 +535,23 @@ def list_account_external_posts(*, account_id: str | None = None, limit: int = 2
     return zernio_request(
         version="v2",
         method="GET",
-        path=f"/accounts/{quote(aid, safe='')}/posts",
+        path=f"/accounts/{quote(aid, safe='')}/external-posts",
         query={"limit": limit, "cursor": cursor},
     )["data"]
 
 
+def sync_account_external_posts(*, account_id: str | None = None, post_id: str = "", url: str = "") -> dict:
+    aid = _require_account_id(account_id)
+    body: dict[str, Any] = {}
+    if post_id:
+        body["postId"] = post_id
+    if url:
+        body["url"] = url
+    return zernio_request(version="v2", method="POST", path=f"/accounts/{quote(aid, safe='')}/external-posts/syncs", body=body)["data"]
+
+
 # =========================================================================
-# 2. Media Preparation, Publishing & Post Lifecycle (v2)
+# 2. Media Preparation, Publishing, Live Edits & Post Lifecycle (v2)
 # =========================================================================
 
 
@@ -296,13 +593,19 @@ def _build_instagram_platform_options(opts: dict | None = None) -> dict:
         out["collaborators"] = list(opts["collaborators"])[:3]
     if isinstance(opts.get("userTags"), list) and opts["userTags"]:
         out["userTags"] = list(opts["userTags"])
+    if isinstance(opts.get("productTags"), list) and opts["productTags"]:
+        out["productTags"] = list(opts["productTags"])
     if opts.get("trialGraduation"):
         out["trialParams"] = {"graduationStrategy": opts["trialGraduation"]}
     elif isinstance(opts.get("trialParams"), dict):
         out["trialParams"] = opts["trialParams"]
     if opts.get("thumbOffset") is not None:
-        out["thumbOffset"] = float(opts["thumbOffset"])
-    for key in ("instagramThumbnail", "audioName", "audioConfiguration", "locationId", "firstComment", "poll"):
+        out["thumbOffset"] = int(float(opts["thumbOffset"]))
+    # API v2 uses thumbnailUrl (not instagramThumbnail / reelCover)
+    thumb = opts.get("thumbnailUrl") or opts.get("instagramThumbnail") or opts.get("reelCover")
+    if thumb:
+        out["thumbnailUrl"] = str(thumb)
+    for key in ("audioName", "audioConfiguration", "locationId", "firstComment", "poll"):
         if opts.get(key):
             out[key] = opts[key]
     for bool_key in ("muteAudio", "isAiGenerated", "isPaidPartnership", "commentsEnabled"):
@@ -310,6 +613,42 @@ def _build_instagram_platform_options(opts: dict | None = None) -> dict:
             out[bool_key] = bool(opts[bool_key])
     if isinstance(opts.get("brandedContentSponsors"), list) and opts["brandedContentSponsors"]:
         out["brandedContentSponsors"] = list(opts["brandedContentSponsors"])[:2]
+    return out
+
+
+def _build_youtube_platform_options(opts: dict | None = None) -> dict:
+    """Validate & normalize official Zernio v2 YouTubePlatformOptions / YouTubeVideoEditOptions."""
+    opts = dict(opts or {})
+    out: dict[str, Any] = {}
+    if opts.get("title"):
+        out["title"] = str(opts["title"]).strip()[:100]
+    vis = str(opts.get("visibility") or opts.get("privacyStatus") or "").strip().lower()
+    if vis:
+        if vis not in ("public", "private", "unlisted"):
+            raise ValueError(f'Invalid YouTube visibility "{vis}". Use public, private, or unlisted.')
+        out["visibility"] = vis
+    for bool_key in ("madeForKids", "containsSyntheticMedia", "notifySubscribers"):
+        if bool_key in opts and opts[bool_key] is not None:
+            out[bool_key] = bool(opts[bool_key])
+    if opts.get("categoryId"):
+        out["categoryId"] = str(opts["categoryId"]).strip()
+    if opts.get("playlistId"):
+        out["playlistId"] = str(opts["playlistId"]).strip()
+    if isinstance(opts.get("tags"), list) and opts["tags"]:
+        out["tags"] = [str(t).lstrip("#").strip()[:100] for t in opts["tags"] if str(t).strip()]
+    thumb = opts.get("thumbnailUrl") or opts.get("thumbnail")
+    if thumb:
+        out["thumbnailUrl"] = str(thumb)
+    if opts.get("firstComment"):
+        out["firstComment"] = str(opts["firstComment"])[:10000]
+    if opts.get("defaultLanguage"):
+        out["defaultLanguage"] = str(opts["defaultLanguage"]).strip()
+    if opts.get("defaultAudioLanguage"):
+        out["defaultAudioLanguage"] = str(opts["defaultAudioLanguage"]).strip()
+    if isinstance(opts.get("localizations"), dict) and opts["localizations"]:
+        out["localizations"] = opts["localizations"]
+    if isinstance(opts.get("subtitles"), list) and opts["subtitles"]:
+        out["subtitles"] = opts["subtitles"]
     return out
 
 
@@ -325,6 +664,7 @@ def list_posts(
     platform: str = "",
     limit: int = 25,
     cursor: str = "",
+    include: str = "platformOptions",
 ) -> dict:
     return zernio_request(
         version="v2",
@@ -337,6 +677,7 @@ def list_posts(
             "platform": platform,
             "limit": limit,
             "cursor": cursor,
+            "include": include,
         },
     )["data"]
 
@@ -374,18 +715,19 @@ def publish_or_schedule_post(
     song_name: str | None = None,
     is_trial: bool = False,
     instagram_options: dict | None = None,
+    youtube_options: dict | None = None,
 ) -> dict:
     """Publish, schedule, draft, or validate media across Instagram, YouTube & Facebook via Zernio v2."""
     local_files = [str(p) for p in ([media_path] if media_path else []) + list(media_paths or []) if p]
     remote_urls = [str(u) for u in ([media_url] if media_url else []) + list(media_urls or []) if u]
 
-    # Fail-fast before uploading heavy media files
     platformless_draft = bool(is_draft and profile_id and not account_id)
     primary_account_id = None if platformless_draft else _require_account_id(account_id, platform=platform)
     ig_in = dict(instagram_options or {})
     if is_trial and not ig_in.get("trialGraduation") and not ig_in.get("trialParams"):
         ig_in["trialGraduation"] = "SS_PERFORMANCE"
     pre_ig_opts = _build_instagram_platform_options(ig_in) if (not platformless_draft and platform == "instagram") else {}
+    pre_yt_opts = _build_youtube_platform_options(youtube_options) if (not platformless_draft and platform == "youtube") else {}
 
     for lf in local_files:
         lp = Path(lf)
@@ -448,6 +790,10 @@ def publish_or_schedule_post(
                 )
                 raise RuntimeError(f"[SAFETY_GUARD:{safety_report.get('code')}] {safety_report.get('reason')}{next_note}")
 
+    resolved_cover_url = cover_url or pre_ig_opts.get("thumbnailUrl") or pre_yt_opts.get("thumbnailUrl")
+    if not resolved_cover_url and cover_path:
+        resolved_cover_url = upload_local_media(file_path=cover_path)["url"]
+
     resolved_media: list[dict] = []
     for idx, lf in enumerate(local_files):
         up = upload_local_media(file_path=lf)
@@ -460,37 +806,59 @@ def publish_or_schedule_post(
         }
         if alt_text and m_item["type"] == "image":
             m_item["altText"] = str(alt_text)[:1000]
-        if idx == 0 and subtitles and m_item["type"] == "video":
-            m_item["subtitles"] = list(subtitles)
+        if idx == 0 and m_item["type"] == "video":
+            if subtitles:
+                m_item["subtitles"] = list(subtitles)
+            if resolved_cover_url:
+                m_item["thumbnail"] = resolved_cover_url
         resolved_media.append(m_item)
 
-    for u in remote_urls:
+    for idx, u in enumerate(remote_urls):
         m_item = {"type": _infer_media_type(u), "url": u}
         if alt_text and m_item["type"] == "image":
             m_item["altText"] = str(alt_text)[:1000]
+        if idx == 0 and m_item["type"] == "video":
+            if subtitles:
+                m_item["subtitles"] = list(subtitles)
+            if resolved_cover_url:
+                m_item["thumbnail"] = resolved_cover_url
         resolved_media.append(m_item)
     if media_items:
         resolved_media.extend(media_items)
 
-    resolved_cover_url = cover_url or pre_ig_opts.get("instagramThumbnail")
-    if not resolved_cover_url and cover_path:
-        resolved_cover_url = upload_local_media(file_path=cover_path)["url"]
-
     ig_opts = dict(pre_ig_opts)
+    yt_opts = dict(pre_yt_opts)
     if resolved_cover_url:
-        ig_opts["instagramThumbnail"] = resolved_cover_url
+        ig_opts.setdefault("thumbnailUrl", resolved_cover_url)
+        yt_opts.setdefault("thumbnailUrl", resolved_cover_url)
 
     destinations: list[dict] = []
     if not platformless_draft:
         primary_dest: dict[str, Any] = {"platform": platform, "accountId": primary_account_id}
         if platform == "instagram" and ig_opts:
             primary_dest["platformOptions"] = ig_opts
-        elif resolved_cover_url and platform in ("facebook", "youtube"):
+        elif platform == "youtube":
+            if title and "title" not in yt_opts:
+                yt_opts["title"] = str(title)[:100]
+            if tags and "tags" not in yt_opts:
+                yt_opts["tags"] = list(tags)
+            if yt_opts:
+                primary_dest["platformOptions"] = yt_opts
+        elif resolved_cover_url and platform == "facebook":
             primary_dest["platformOptions"] = {"thumbnailUrl": resolved_cover_url}
         destinations.append(primary_dest)
         for extra in (additional_platforms or []):
             if isinstance(extra, dict):
-                destinations.append(dict(extra))
+                ed = dict(extra)
+                epl = str(ed.get("platform") or "").lower()
+                epo = dict(ed.get("platformOptions") or {})
+                if epl == "instagram" and epo:
+                    ed["platformOptions"] = _build_instagram_platform_options(epo)
+                elif epl == "youtube":
+                    if resolved_cover_url and "thumbnailUrl" not in epo:
+                        epo["thumbnailUrl"] = resolved_cover_url
+                    ed["platformOptions"] = _build_youtube_platform_options(epo)
+                destinations.append(ed)
 
     payload: dict[str, Any] = {}
     if content:
@@ -540,7 +908,12 @@ def publish_or_schedule_post(
         job_target = str(create_res.get("location") or f"job_post_{post_id}")
         job_result = wait_for_job(job_target)
         if post_id:
-            final_post = zernio_request(version="v2", method="GET", path=f"/posts/{quote(str(post_id), safe='')}")["data"]
+            final_post = zernio_request(
+                version="v2",
+                method="GET",
+                path=f"/posts/{quote(str(post_id), safe='')}",
+                query={"include": "platformOptions"},
+            )["data"]
 
     recorded_status = "draft" if is_draft else ("scheduled" if (effective_scheduled or queued_from_profile or queue_id) else "published")
     active_platforms = [str(d.get("platform")) for d in destinations if d.get("platform")] or [platform]
@@ -607,6 +980,8 @@ def publish_episode_via_zernio(
     mark_published_in_ledger: bool = True,
     sync_git: bool = False,
     validate_only: bool = False,
+    instagram_options: dict | None = None,
+    youtube_options: dict | None = None,
 ) -> dict:
     """1-shot ShortVideo episode publisher: reads _publish_pack.json/project.json, uploads MP4+Cover+SRT & posts across IG/YT/FB."""
     ep_dir = Path(episode_dir).expanduser().resolve() if episode_dir else None
@@ -711,6 +1086,23 @@ def publish_episode_via_zernio(
         except Exception:
             subtitles_payload = []
 
+    merged_ig_opts = {
+        "shareToFeed": True,
+        **({"firstComment": pinned_comment} if pinned_comment else {}),
+        **dict(instagram_options or {}),
+    }
+    merged_yt_opts = {
+        "title": yt_title,
+        "visibility": "public",
+        "madeForKids": False,
+        "categoryId": "28",
+        "defaultLanguage": "hi",
+        "defaultAudioLanguage": "hi",
+        **({"tags": yt_tags[:14]} if yt_tags else {}),
+        **({"firstComment": pinned_comment} if pinned_comment else {}),
+        **dict(youtube_options or {}),
+    }
+
     primary_plat = target_plats[0]
     primary_acc = acct_map.get(primary_plat) or (creds.get("defaultAccountId") if primary_plat == "instagram" else None)
     if not primary_acc and not (is_draft and profile_id):
@@ -719,15 +1111,18 @@ def publish_episode_via_zernio(
     if primary_plat == "instagram":
         primary_content = ig_caption
         primary_title = ""
-        ig_opts = {"shareToFeed": True, **({"firstComment": pinned_comment} if pinned_comment else {})}
+        prim_ig_opts = merged_ig_opts
+        prim_yt_opts = {}
     elif primary_plat == "youtube":
         primary_content = yt_desc
-        primary_title = yt_title
-        ig_opts = {}
+        primary_title = merged_yt_opts.get("title") or yt_title
+        prim_ig_opts = {}
+        prim_yt_opts = merged_yt_opts
     else:
         primary_content = fb_desc
         primary_title = fb_title
-        ig_opts = {}
+        prim_ig_opts = {}
+        prim_yt_opts = {}
 
     extra_platforms: list[dict] = []
     for extra_pl in target_plats[1:]:
@@ -742,17 +1137,14 @@ def publish_episode_via_zernio(
                 "platform": "instagram",
                 "accountId": acc_id,
                 "customContent": ig_caption,
-                "platformOptions": {"shareToFeed": True, **({"firstComment": pinned_comment} if pinned_comment else {})},
+                "platformOptions": merged_ig_opts,
             })
         elif extra_pl == "youtube":
             extra_platforms.append({
                 "platform": "youtube",
                 "accountId": acc_id,
                 "customContent": yt_desc,
-                "platformOptions": {
-                    "title": yt_title,
-                    **({"tags": yt_tags[:14]} if yt_tags else {}),
-                },
+                "platformOptions": merged_yt_opts,
             })
         elif extra_pl == "facebook":
             extra_platforms.append({
@@ -769,7 +1161,7 @@ def publish_episode_via_zernio(
         additional_platforms=extra_platforms,
         content=primary_content,
         title=primary_title,
-        tags=yt_tags[:14] if primary_plat == "youtube" else [],
+        tags=yt_tags[:14] if "youtube" in target_plats else [],
         media_path=resolved_video,
         cover_path=resolved_cover,
         subtitles=subtitles_payload,
@@ -781,7 +1173,8 @@ def publish_episode_via_zernio(
         auto_space_schedule=auto_space_schedule,
         bypass_safety_guard=bypass_safety_guard,
         is_trial=is_trial,
-        instagram_options=ig_opts,
+        instagram_options=prim_ig_opts,
+        youtube_options=prim_yt_opts,
     )
 
     if mark_published_in_ledger and not is_draft and not validate_only and pub_res.get("success"):
@@ -815,10 +1208,123 @@ def publish_episode_via_zernio(
     return pub_res
 
 
-def get_post(*, post_id: str) -> dict:
+def get_post(*, post_id: str, include: str = "platformOptions") -> dict:
     if not post_id:
         raise ValueError("post_id is required.")
-    return zernio_request(version="v2", method="GET", path=f"/posts/{quote(str(post_id), safe='')}")["data"]
+    return zernio_request(
+        version="v2",
+        method="GET",
+        path=f"/posts/{quote(str(post_id), safe='')}",
+        query={"include": include},
+    )["data"]
+
+
+def edit_published_post(
+    *,
+    post_id: str,
+    platform: str = "youtube",
+    account_id: str | None = None,
+    content: str | None = None,
+    youtube_options: dict | None = None,
+    thumbnail_url: str | None = None,
+    wait: bool = True,
+) -> dict:
+    """Edit a live published post (YouTube title/description/tags/playlist/visibility/localizations or FB cover)."""
+    if not post_id:
+        raise ValueError("post_id is required for edit_published_post.")
+    plat = str(platform or "youtube").strip().lower()
+    body: dict[str, Any] = {"platform": plat}
+    if account_id:
+        body["accountId"] = account_id
+    if content is not None and content != "":
+        body["content"] = content
+    if plat == "youtube" and (youtube_options or thumbnail_url):
+        y_opts = dict(youtube_options or {})
+        if thumbnail_url and "thumbnailUrl" not in y_opts:
+            y_opts["thumbnailUrl"] = thumbnail_url
+        body["platformOptions"] = _build_youtube_platform_options(y_opts)
+    elif thumbnail_url:
+        body["platformOptions"] = {"thumbnailUrl": thumbnail_url}
+    res = zernio_request(version="v2", method="POST", path=f"/posts/{quote(str(post_id), safe='')}/edits", body=body)
+    if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
+        return wait_for_job(str(res.get("location") or res["data"]["jobId"]))
+    return res["data"]
+
+
+def edit_youtube_video(
+    *,
+    account_id: str | None = None,
+    video_id: str,
+    content: str | None = None,
+    youtube_options: dict | None = None,
+    cover_path: str | Path | None = None,
+    srt_path: str | Path | None = None,
+    srt_language: str = "hi",
+    wait: bool = True,
+) -> dict:
+    """Edit any YouTube video on the connected channel (even outside Zernio), incl. metadata & SRT captions."""
+    aid = _require_account_id(account_id, platform="youtube")
+    vid = str(video_id or "").strip()
+    if not vid:
+        raise ValueError("video_id is required for edit_youtube_video.")
+    opts = dict(youtube_options or {})
+    if cover_path and not opts.get("thumbnailUrl"):
+        opts["thumbnailUrl"] = upload_local_media(file_path=cover_path)["url"]
+    if srt_path and not opts.get("subtitles"):
+        up_srt = upload_local_media(file_path=srt_path, content_type="application/x-subrip")
+        if up_srt.get("url"):
+            opts["subtitles"] = [{"url": up_srt["url"], "language": srt_language}]
+    body: dict[str, Any] = {}
+    if content is not None and content != "":
+        body["content"] = content
+    built_opts = _build_youtube_platform_options(opts)
+    if built_opts:
+        body["platformOptions"] = built_opts
+    if not body:
+        raise ValueError("Provide content and/or youtube_options/cover_path/srt_path for edit_youtube_video.")
+    res = zernio_request(
+        version="v2",
+        method="POST",
+        path=f"/accounts/{quote(aid, safe='')}/youtube-videos/{quote(vid, safe='')}/edits",
+        body=body,
+    )
+    if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
+        return wait_for_job(str(res.get("location") or res["data"]["jobId"]))
+    return res["data"]
+
+
+def hide_post(*, post_id: str) -> dict:
+    if not post_id:
+        raise ValueError("post_id is required.")
+    return zernio_request(version="v2", method="POST", path=f"/posts/{quote(str(post_id), safe='')}/hide", body={})["data"]
+
+
+def pin_post(*, post_id: str, platform: str = "facebook", account_id: str = "", pin: bool = True) -> dict:
+    if not post_id:
+        raise ValueError("post_id is required.")
+    if pin:
+        body: dict[str, Any] = {"platform": platform}
+        if account_id:
+            body["accountId"] = account_id
+        return zernio_request(version="v2", method="POST", path=f"/posts/{quote(str(post_id), safe='')}/pin", body=body)["data"]
+    return zernio_request(
+        version="v2",
+        method="DELETE",
+        path=f"/posts/{quote(str(post_id), safe='')}/pin",
+        query={"platform": platform, "accountId": account_id},
+    )["data"]
+
+
+def get_post_logs(*, post_id: str) -> dict:
+    if not post_id:
+        raise ValueError("post_id is required.")
+    return zernio_request(version="v2", method="GET", path=f"/posts/{quote(str(post_id), safe='')}/logs")["data"]
+
+
+def get_job_status(*, job_id: str) -> dict:
+    if not job_id:
+        raise ValueError("job_id is required.")
+    return zernio_request(version="v2", method="GET", path=f"/jobs/{quote(str(job_id), safe='')}")["data"]
 
 
 def get_post_poll(*, post_id: str) -> dict:
@@ -929,7 +1435,7 @@ def review_post(*, post_id: str, decision: str = "approve", note: str = "") -> d
 
 
 # =========================================================================
-# 3. Analytics & Instagram Insights (v2 + v1)
+# 3. 100% Native Zernio v2 Analytics (Instagram, YouTube & Cross-Platform)
 # =========================================================================
 
 
@@ -938,88 +1444,224 @@ def get_zernio_analytics(
     action: str = "post_metrics",
     account_id: str = "",
     profile_id: str = "",
-    platform: str = "instagram",
+    platform: str = "",
     post_id: str = "",
+    platform_post_id: str = "",
     story_id: str = "",
     from_date: str = "",
     to_date: str = "",
     period: str = "30d",
     granularity: str = "day",
+    group_by: str = "",
     breakdown: str = "",
+    metrics: str = "",
+    sort: str = "",
+    include: str = "",
+    sync_status: str = "",
+    origin: str = "",
+    entity: str = "posts",
+    limit: int = 50,
+    cursor: str = "",
 ) -> dict:
+    """Read Zernio v2 analytics: posts, accounts, live IG/YouTube insights, retention, demographics & catalogs."""
     if action == "post_metrics":
         return zernio_request(
-            version="v2", method="GET", path="/metrics/posts",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "postId": post_id, "fromDate": from_date, "toDate": to_date},
+            version="v2",
+            method="GET",
+            path="/metrics/posts",
+            query={
+                "accountId": account_id,
+                "profileId": profile_id,
+                "platform": platform or ("instagram" if not (account_id or post_id or platform_post_id) else ""),
+                "postId": post_id,
+                "platformPostId": platform_post_id,
+                "fromDate": from_date,
+                "toDate": to_date,
+                "granularity": granularity if granularity in ("total", "day") else "",
+                "groupBy": group_by,
+                "metrics": metrics,
+                "sort": sort,
+                "include": include,
+                "syncStatus": sync_status,
+                "origin": origin,
+                "limit": limit,
+                "cursor": cursor,
+            },
         )["data"]
     if action == "account_metrics":
         return zernio_request(
-            version="v2", method="GET", path="/metrics/accounts",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "fromDate": from_date, "toDate": to_date, "granularity": granularity},
+            version="v2",
+            method="GET",
+            path="/metrics/accounts",
+            query={
+                "accountId": account_id,
+                "profileId": profile_id,
+                "platform": platform or ("instagram" if not account_id else ""),
+                "fromDate": from_date,
+                "toDate": to_date,
+                "granularity": granularity or "day",
+                "groupBy": group_by,
+                "origin": origin,
+                "limit": limit,
+                "cursor": cursor,
+            },
         )["data"]
-    if action == "ig_insights":
-        aid = _require_account_id(account_id)
+    if action in ("follower_history", "daily_metrics"):
+        aid = _require_account_id(account_id or None, platform=platform or "instagram") if action == "follower_history" else account_id
         return zernio_request(
-            version="v2", method="GET", path="/metrics/insights",
-            query={"accountId": aid, "platformPostId": post_id, "fromDate": from_date, "toDate": to_date, "breakdown": breakdown},
-        )["data"]
-    if action == "follower_history":
-        aid = _require_account_id(account_id)
-        return zernio_request(
-            version="v1", method="GET", path="/analytics/instagram/follower-history",
-            query={"accountId": aid, "fromDate": from_date, "toDate": to_date},
-        )["data"]
-    if action == "demographics":
-        aid = _require_account_id(account_id)
-        return zernio_request(
-            version="v1", method="GET", path="/analytics/instagram/demographics",
-            query={"accountId": aid, "breakdown": breakdown or "age"},
-        )["data"]
-    if action == "story_insights":
-        aid = _require_account_id(account_id)
-        if not story_id:
-            raise ValueError("story_id is required for story_insights.")
-        return zernio_request(
-            version="v1", method="GET",
-            path=f"/accounts/{quote(aid, safe='')}/instagram/stories/{quote(str(story_id), safe='')}/insights",
-        )["data"]
-    if action == "share_card":
-        return zernio_request(
-            version="v2", method="GET", path="/metrics/share-card",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "period": period},
-        )["data"]
-    if action == "inbox_metrics":
-        return zernio_request(
-            version="v2", method="GET", path="/metrics/inbox",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "fromDate": from_date, "toDate": to_date},
+            version="v2",
+            method="GET",
+            path="/metrics/accounts",
+            query={
+                "accountId": aid,
+                "profileId": profile_id,
+                "platform": platform if not aid else "",
+                "fromDate": from_date,
+                "toDate": to_date,
+                "granularity": "day",
+                "origin": origin,
+                "limit": limit,
+                "cursor": cursor,
+            },
         )["data"]
     if action == "best_time":
         return zernio_request(
-            version="v1", method="GET", path="/analytics/best-time",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform},
+            version="v2",
+            method="GET",
+            path="/metrics/posts",
+            query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "groupBy": "dayOfWeek,hour", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "format_breakdown":
         return zernio_request(
-            version="v1", method="GET", path="/analytics/format-breakdown",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "fromDate": from_date, "toDate": to_date},
+            version="v2",
+            method="GET",
+            path="/metrics/posts",
+            query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "groupBy": "format", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "content_decay":
         return zernio_request(
-            version="v1", method="GET", path="/analytics/content-decay",
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "postId": post_id},
+            version="v2",
+            method="GET",
+            path="/metrics/posts",
+            query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "postId": post_id, "groupBy": "postAge", "fromDate": from_date, "toDate": to_date},
         )["data"]
-    if action == "daily_metrics":
+    if action in ("ig_insights", "yt_channel_insights"):
+        default_pl = "youtube" if action == "yt_channel_insights" else "instagram"
+        aid = _require_account_id(account_id or None, platform=default_pl)
         return zernio_request(
-            version="v1", method="GET", path="/analytics/daily-metrics",
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={
+                "accountId": aid,
+                "platformPostId": platform_post_id or post_id,
+                "fromDate": from_date,
+                "toDate": to_date,
+                "granularity": granularity if granularity in ("total", "day") else "total",
+                "groupBy": group_by,
+                "breakdown": breakdown,
+                "metrics": metrics,
+            },
+        )["data"]
+    if action == "ig_account_breakdown":
+        aid = _require_account_id(account_id or None, platform="instagram")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={
+                "accountId": aid,
+                "granularity": "total",
+                "groupBy": group_by or "mediaProductType",
+                "metrics": metrics,
+                "fromDate": from_date,
+                "toDate": to_date,
+            },
+        )["data"]
+    if action == "ig_online_followers":
+        aid = _require_account_id(account_id or None, platform="instagram")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={"accountId": aid, "groupBy": "hour", "fromDate": from_date, "toDate": to_date},
+        )["data"]
+    if action == "demographics":
+        aid = _require_account_id(account_id or None, platform=platform or "instagram")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={
+                "accountId": aid,
+                "platformPostId": platform_post_id or post_id,
+                "groupBy": "demographic",
+                "breakdown": breakdown or "age",
+                "fromDate": from_date,
+                "toDate": to_date,
+            },
+        )["data"]
+    if action == "story_insights":
+        aid = _require_account_id(account_id or None, platform="instagram")
+        target_id = story_id or platform_post_id or post_id
+        if not target_id:
+            raise ValueError("story_id (or platform_post_id) is required for story_insights.")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={"accountId": aid, "platformPostId": target_id},
+        )["data"]
+    if action == "yt_daily_views":
+        aid = _require_account_id(account_id or None, platform="youtube")
+        target_id = platform_post_id or post_id
+        if not target_id:
+            raise ValueError("post_id / platform_post_id (YouTube video ID) is required for yt_daily_views.")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={"accountId": aid, "platformPostId": target_id, "granularity": "day", "fromDate": from_date, "toDate": to_date},
+        )["data"]
+    if action == "yt_video_retention":
+        aid = _require_account_id(account_id or None, platform="youtube")
+        target_id = platform_post_id or post_id
+        if not target_id:
+            raise ValueError("post_id / platform_post_id (YouTube video ID) is required for yt_video_retention.")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/insights",
+            query={"accountId": aid, "platformPostId": target_id, "groupBy": "retention", "fromDate": from_date, "toDate": to_date},
+        )["data"]
+    if action == "metrics_catalog":
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/catalog",
+            query={"entity": entity or "posts", "platform": platform},
+        )["data"]
+    if action == "share_card":
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/share-card",
+            query={"accountId": account_id, "profileId": profile_id, "platform": platform or "instagram", "period": period},
+        )["data"]
+    if action == "inbox_metrics":
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/metrics/inbox",
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "external_posts":
-        return list_account_external_posts(account_id=account_id or None)
+        return list_account_external_posts(account_id=account_id or None, limit=limit, cursor=cursor)
     raise ValueError(f"Unsupported analytics action: {action}")
 
 
 # =========================================================================
-# 4. Unified Inbox (Comments & DMs)
+# 4. Unified Inbox (Comments, YT Moderation, Post Likes, Mentions & DMs)
 # =========================================================================
 
 
@@ -1032,6 +1674,7 @@ def handle_zernio_inbox(
     post_id: str = "",
     comment_id: str = "",
     conversation_id: str = "",
+    mention_id: str = "",
     message: str = "",
     media_urls: list[str] | None = None,
     attachment_url: str = "",
@@ -1044,6 +1687,9 @@ def handle_zernio_inbox(
     to_username: str = "",
     hidden: bool | None = None,
     liked: bool | None = None,
+    moderation_status: str = "",
+    ban_author: bool = False,
+    query_text: str = "",
     thread_action: str = "",
     target_app_id: str = "",
     limit: int = 25,
@@ -1052,7 +1698,9 @@ def handle_zernio_inbox(
     if action == "list_comments":
         path = "/comments" if post_id else "/comments/posts"
         return zernio_request(
-            version="v2", method="GET", path=path,
+            version="v2",
+            method="GET",
+            path=path,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "postId": post_id, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "create_comment":
@@ -1060,14 +1708,18 @@ def handle_zernio_inbox(
         if not post_id or not message:
             raise ValueError("post_id and message are required for create_comment.")
         return zernio_request(
-            version="v2", method="POST", path="/comments",
+            version="v2",
+            method="POST",
+            path="/comments",
             body={"accountId": aid, "postId": post_id, "message": message},
         )["data"]
     if action == "reply_comment":
         if not comment_id or not message:
             raise ValueError("comment_id and message are required for reply_comment.")
         return zernio_request(
-            version="v2", method="POST", path=f"/comments/{quote(str(comment_id), safe='')}/replies",
+            version="v2",
+            method="POST",
+            path=f"/comments/{quote(str(comment_id), safe='')}/replies",
             body={"message": message},
         )["data"]
     if action == "private_reply":
@@ -1079,30 +1731,91 @@ def handle_zernio_inbox(
         if quick_replies:
             body["quickReplies"] = list(quick_replies)
         return zernio_request(
-            version="v2", method="POST", path=f"/comments/{quote(str(comment_id), safe='')}/private-replies", body=body,
+            version="v2",
+            method="POST",
+            path=f"/comments/{quote(str(comment_id), safe='')}/private-replies",
+            body=body,
         )["data"]
     if action == "moderate_comment":
         if not comment_id:
             raise ValueError("comment_id is required for moderate_comment.")
         body = {}
-        if hidden is not None:
+        if moderation_status:
+            if moderation_status not in ("published", "rejected", "heldForReview"):
+                raise ValueError("moderation_status must be published, rejected, or heldForReview.")
+            body["moderationStatus"] = moderation_status
+            if ban_author and moderation_status == "rejected":
+                body["banAuthor"] = True
+        elif hidden is not None:
             body["hidden"] = bool(hidden)
-        if liked is not None:
+        elif liked is not None:
             body["liked"] = bool(liked)
+        else:
+            raise ValueError("Specify hidden, liked, or moderation_status for moderate_comment.")
+        return zernio_request(version="v2", method="PATCH", path=f"/comments/{quote(str(comment_id), safe='')}", body=body)["data"]
+    if action == "delete_comment":
+        if not comment_id:
+            raise ValueError("comment_id is required for delete_comment.")
         return zernio_request(
-            version="v2", method="PATCH", path=f"/comments/{quote(str(comment_id), safe='')}", body=body,
+            version="v2",
+            method="DELETE",
+            path=f"/comments/{quote(str(comment_id), safe='')}",
+            query={"accountId": account_id or None},
+        )["data"]
+    if action in ("like_post", "unlike_post"):
+        aid = _require_account_id(account_id or None, platform=platform)
+        if not post_id:
+            raise ValueError("post_id is required to like/unlike a post.")
+        method = "POST" if action == "like_post" else "DELETE"
+        return zernio_request(
+            version="v2",
+            method=method,
+            path=f"/accounts/{quote(aid, safe='')}/posts/{quote(str(post_id), safe='')}/like",
+            body={} if method == "POST" else None,
+        )["data"]
+    if action == "list_mentions":
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/mentions",
+            query={"accountId": account_id, "profileId": profile_id, "platform": platform or "instagram", "limit": limit, "cursor": cursor},
+        )["data"]
+    if action == "sync_mentions":
+        aid = _require_account_id(account_id or None, platform="instagram")
+        return zernio_request(version="v2", method="POST", path="/mentions/syncs", body={"accountId": aid})["data"]
+    if action == "reply_mention":
+        if not mention_id or not message:
+            raise ValueError("mention_id and message are required for reply_mention.")
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path=f"/mentions/{quote(str(mention_id), safe='')}/replies",
+            body={"text": message},
         )["data"]
     if action == "list_conversations":
         return zernio_request(
-            version="v2", method="GET", path="/conversations",
+            version="v2",
+            method="GET",
+            path="/conversations",
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "get_messages":
         if not conversation_id:
             raise ValueError("conversation_id is required for get_messages.")
         return zernio_request(
-            version="v2", method="GET", path=f"/conversations/{quote(str(conversation_id), safe='')}/messages",
+            version="v2",
+            method="GET",
+            path=f"/conversations/{quote(str(conversation_id), safe='')}/messages",
             query={"accountId": account_id or None, "limit": limit, "cursor": cursor},
+        )["data"]
+    if action == "search_messages":
+        if not query_text:
+            raise ValueError("query (query_text) is required for search_messages.")
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/messages/search",
+            query={"q": query_text, "accountId": account_id, "profileId": profile_id, "platform": platform, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "send_dm":
         body = {"conversationId": conversation_id} if conversation_id else {"accountId": _require_account_id(account_id or None, platform=platform)}
@@ -1131,7 +1844,19 @@ def handle_zernio_inbox(
         if not conversation_id:
             raise ValueError("conversation_id is required.")
         return zernio_request(
-            version="v2", method="POST", path=f"/conversations/{quote(str(conversation_id), safe='')}/reads", body={},
+            version="v2",
+            method="POST",
+            path=f"/conversations/{quote(str(conversation_id), safe='')}/reads",
+            body={},
+        )["data"]
+    if action == "typing_indicator":
+        if not conversation_id:
+            raise ValueError("conversation_id is required.")
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path=f"/conversations/{quote(str(conversation_id), safe='')}/typing-indicators",
+            body={},
         )["data"]
     if action == "thread_control":
         if not conversation_id or not thread_action:
@@ -1140,14 +1865,96 @@ def handle_zernio_inbox(
         if target_app_id:
             body["targetAppId"] = target_app_id
         return zernio_request(
-            version="v2", method="POST", path=f"/conversations/{quote(str(conversation_id), safe='')}/thread-control", body=body,
+            version="v2",
+            method="POST",
+            path=f"/conversations/{quote(str(conversation_id), safe='')}/thread-control",
+            body=body,
         )["data"]
     raise ValueError(f"Unsupported inbox action: {action}")
 
 
 # =========================================================================
-# 5. Comment Automations, Workflows & Webhooks
+# 5. Unified v2 Automations & Webhooks v2
 # =========================================================================
+
+
+def _build_v2_comment_automation_payload(
+    *,
+    profile_id: str,
+    account_id: str,
+    name: str,
+    trigger_kind: str = "comment",
+    platform_post_id: str = "",
+    keywords: list[str] | None = None,
+    match_mode: str = "word",
+    dm_message: str = "",
+    comment_reply: str = "",
+    public_reply_policy: str = "after_dm",
+    repeat_policy: dict | None = None,
+    follow_gate: dict | None = None,
+    is_active: bool = True,
+) -> dict:
+    trig_type = {
+        "comment": "comment.keyword",
+        "live_comment": "comment.keyword",
+        "story_reply": "story.reply",
+        "story_mention": "story.mention",
+    }.get(trigger_kind, "comment.keyword")
+
+    trigger_obj: dict[str, Any] = {
+        "type": trig_type,
+        "profileId": profile_id,
+        "accountId": account_id,
+        "entry": ["audience" if follow_gate else "dm"],
+    }
+    if platform_post_id:
+        trigger_obj["platformPostId"] = platform_post_id
+    if keywords:
+        trigger_obj["filter"] = {
+            "left": {"var": "comment.text"},
+            "op": "matches_text",
+            "right": {"keywords": list(keywords), "mode": match_mode},
+        }
+
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    if follow_gate:
+        fg = dict(follow_gate)
+        gate_text = str(fg.get("gateMessage") or "Follow first, then tap below to unlock!")
+        decline_text = str(fg.get("declineMessage") or "Looks like you are not following yet — follow and tap again.")
+        nodes.extend([
+            {"id": "audience", "type": "condition", "config": {"rules": [{"id": "not_following", "variable": "contact.isFollower", "operator": "not_equals", "value": "true"}]}},
+            {"id": "gate", "type": "messages.send", "config": {"via": "trigger", "unlock": "follow", "text": gate_text, "confirmLabel": "I'm following", "profileLabel": "Open profile"}},
+            {"id": "decline", "type": "messages.send", "config": {"via": "trigger", "text": decline_text, "confirmLabel": "I'm following", "profileLabel": "Open profile"}},
+            {"id": "gate_wait", "type": "wait_for_event", "config": {"event": "button_tap"}},
+            {"id": "gate_check", "type": "condition", "config": {"rules": [{"id": "not_following", "variable": "contact.isFollower", "operator": "not_equals", "value": "true"}], "fresh": True}},
+            {"id": "nudge", "type": "messages.send", "config": {"via": "trigger", "text": decline_text, "confirmLabel": "I'm following", "profileLabel": "Open profile"}},
+        ])
+        edges.extend([
+            {"source": "audience", "target": "dm", "sourceHandle": "default"},
+            {"source": "audience", "target": "gate", "sourceHandle": "unknown"},
+            {"source": "audience", "target": "decline", "sourceHandle": "not_following"},
+            {"source": "gate", "target": "gate_wait", "sourceHandle": "sent"},
+            {"source": "decline", "target": "gate_wait", "sourceHandle": "sent"},
+            {"source": "gate_wait", "target": "gate_check", "sourceHandle": "tapped"},
+            {"source": "gate_check", "target": "dm", "sourceHandle": "default"},
+            {"source": "gate_check", "target": "dm", "sourceHandle": "unknown"},
+            {"source": "gate_check", "target": "nudge", "sourceHandle": "not_following"},
+            {"source": "nudge", "target": "gate_wait"},
+        ])
+
+    nodes.append({"id": "dm", "type": "messages.send", "config": {"via": "trigger", "text": dm_message}})
+    if comment_reply:
+        nodes.append({"id": "reply", "type": "comments.reply", "config": {"text": comment_reply, "publicReplyPolicy": public_reply_policy, "secondsAfterTrigger": 0}})
+        edges.append({"source": "dm", "target": "reply", "sourceHandle": "sent"})
+
+    return {
+        "name": name,
+        "status": "active" if is_active else "paused",
+        "trigger": trigger_obj,
+        "graph": {"nodes": nodes, "edges": edges},
+        "limits": {"repeat": repeat_policy or {"mode": "once"}},
+    }
 
 
 def handle_zernio_automations_and_webhooks(
@@ -1158,110 +1965,140 @@ def handle_zernio_automations_and_webhooks(
     automation_id: str = "",
     workflow_id: str = "",
     webhook_id: str = "",
+    delivery_id: str = "",
+    template_id: str = "",
+    kind: str = "comment",
     name: str = "",
-    trigger: str = "comment",
+    trigger: str | dict = "comment",
+    graph: dict | None = None,
     platform_post_id: str = "",
     keywords: list[str] | None = None,
     match_mode: str = "word",
     dm_message: str = "",
     comment_reply: str = "",
     public_reply_policy: str = "after_dm",
-    buttons: list[dict] | None = None,
-    like_comment: bool = False,
-    hide_comment: bool = False,
     repeat_policy: dict | None = None,
-    dedupe_same_text_hours: int = 24,
     follow_gate: dict | None = None,
-    also_match_in_dms: bool = False,
-    is_active: bool = True,
+    is_active: bool | None = None,
     nodes: list[dict] | None = None,
     edges: list[dict] | None = None,
     webhook_url: str = "",
     webhook_events: list[str] | None = None,
+    limit: int = 50,
+    cursor: str = "",
 ) -> dict:
-    if action == "list_comment_automations":
+    active_flag = True if is_active is None else bool(is_active)
+    if action in ("list_automations", "list_comment_automations", "list_workflows"):
+        resolved_kind = "workflow" if action == "list_workflows" else ("comment" if action == "list_comment_automations" else kind)
         return zernio_request(
-            version="v1", method="GET", path="/comment-automations",
-            query={"accountId": account_id, "profileId": profile_id},
+            version="v2",
+            method="GET",
+            path="/automations",
+            query={"kind": resolved_kind, "accountId": account_id, "profileId": profile_id, "limit": limit, "cursor": cursor},
+        )["data"]
+    if action == "get_automation":
+        aid = automation_id or workflow_id
+        if not aid:
+            raise ValueError("automation_id is required.")
+        return zernio_request(version="v2", method="GET", path=f"/automations/{quote(str(aid), safe='')}")["data"]
+    if action == "create_automation":
+        if not name or not isinstance(trigger, dict) or not isinstance(graph, dict):
+            raise ValueError("name, trigger object, and graph object are required for v2 create_automation.")
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path="/automations",
+            body={"name": name, "status": "active" if active_flag else "paused", "trigger": trigger, "graph": graph},
         )["data"]
     if action == "create_comment_automation":
         aid = _require_account_id(account_id or None)
         pid = _require_profile_id(profile_id or None)
         if not name or not dm_message:
             raise ValueError("name and dm_message are required for create_comment_automation.")
-        body: dict[str, Any] = {
-            "profileId": pid,
-            "accountId": aid,
-            "name": name,
-            "trigger": trigger,
-            "keywords": list(keywords or []),
-            "matchMode": match_mode,
-            "dmMessage": dm_message,
-            "actions": {"likeComment": bool(like_comment), "hideComment": bool(hide_comment)},
-            "repeatPolicy": repeat_policy or {"mode": "once"},
-            "dedupeSameTextHours": dedupe_same_text_hours,
-            "alsoMatchInDms": bool(also_match_in_dms),
-            "isActive": bool(is_active),
-        }
-        if platform_post_id:
-            body["platformPostId"] = platform_post_id
-        if comment_reply:
-            body["commentReply"] = comment_reply
-            body["publicReplyPolicy"] = public_reply_policy
-        if buttons:
-            body["buttons"] = list(buttons)
-        if follow_gate:
-            body["audience"] = {"followerStatus": "follower", "whenUnknown": "verify"}
-            body["followGate"] = follow_gate
-        return zernio_request(version="v1", method="POST", path="/comment-automations", body=body)["data"]
+        body = _build_v2_comment_automation_payload(
+            profile_id=pid,
+            account_id=aid,
+            name=name,
+            trigger_kind=str(trigger or "comment"),
+            platform_post_id=platform_post_id,
+            keywords=keywords,
+            match_mode=match_mode,
+            dm_message=dm_message,
+            comment_reply=comment_reply,
+            public_reply_policy=public_reply_policy,
+            repeat_policy=repeat_policy,
+            follow_gate=follow_gate,
+            is_active=active_flag,
+        )
+        return zernio_request(version="v2", method="POST", path="/automations", body=body)["data"]
     if action == "toggle_comment_automation":
-        if not automation_id:
+        target_id = automation_id or workflow_id
+        if not target_id:
             raise ValueError("automation_id is required.")
-        return zernio_request(
-            version="v1", method="PATCH", path=f"/comment-automations/{quote(str(automation_id), safe='')}",
-            body={"isActive": bool(is_active)},
-        )["data"]
-    if action == "list_workflows":
-        return zernio_request(
-            version="v2", method="GET", path="/automations",
-            query={"kind": "workflow", "accountId": account_id, "profileId": profile_id},
-        )["data"]
+        sub = "activate" if active_flag else "pause"
+        return zernio_request(version="v2", method="POST", path=f"/automations/{quote(str(target_id), safe='')}/{sub}", body={})["data"]
+    if action == "delete_automation":
+        target_id = automation_id or workflow_id
+        if not target_id:
+            raise ValueError("automation_id is required.")
+        return zernio_request(version="v2", method="DELETE", path=f"/automations/{quote(str(target_id), safe='')}")["data"]
     if action == "create_workflow":
         aid = _require_account_id(account_id or None)
         pid = _require_profile_id(profile_id or None)
         if not name or not nodes or not edges:
             raise ValueError("name, nodes, and edges are required for create_workflow.")
         return zernio_request(
-            version="v1", method="POST", path="/workflows",
-            body={"profileId": pid, "accountId": aid, "platform": "instagram", "name": name, "nodes": list(nodes), "edges": list(edges)},
+            version="v2",
+            method="POST",
+            path="/automations",
+            body={
+                "name": name,
+                "status": "active" if active_flag else "draft",
+                "trigger": trigger if isinstance(trigger, dict) else {"type": "inbound_message", "profileId": pid, "accountId": aid, "entry": [nodes[0].get("id", "start")]},
+                "graph": {"nodes": list(nodes), "edges": list(edges)},
+            },
         )["data"]
-    if action == "activate_workflow":
-        if not workflow_id:
-            raise ValueError("workflow_id is required.")
-        return zernio_request(
-            version="v1", method="POST", path=f"/workflows/{quote(str(workflow_id), safe='')}/activate", body={},
-        )["data"]
-    if action == "activate_automation":
-        if not automation_id:
-            raise ValueError("automation_id is required for activate_automation.")
-        return zernio_request(
-            version="v2", method="POST", path=f"/automations/{quote(str(automation_id), safe='')}/activate", body={},
-        )["data"]
+    if action in ("activate_automation", "activate_workflow"):
+        target_id = automation_id or workflow_id
+        if not target_id:
+            raise ValueError("automation_id / workflow_id is required.")
+        return zernio_request(version="v2", method="POST", path=f"/automations/{quote(str(target_id), safe='')}/activate", body={})["data"]
     if action == "pause_automation":
-        if not automation_id:
+        target_id = automation_id or workflow_id
+        if not target_id:
             raise ValueError("automation_id is required for pause_automation.")
-        return zernio_request(
-            version="v2", method="POST", path=f"/automations/{quote(str(automation_id), safe='')}/pause", body={},
-        )["data"]
+        return zernio_request(version="v2", method="POST", path=f"/automations/{quote(str(target_id), safe='')}/pause", body={})["data"]
     if action == "dry_run_automation":
-        if not automation_id:
+        target_id = automation_id or workflow_id
+        if not target_id:
             raise ValueError("automation_id is required for dry_run_automation.")
+        return zernio_request(version="v2", method="POST", path=f"/automations/{quote(str(target_id), safe='')}/dry-runs", body={})["data"]
+    if action == "list_automation_runs":
+        target_id = automation_id or workflow_id
+        if not target_id:
+            raise ValueError("automation_id is required.")
         return zernio_request(
-            version="v2", method="POST", path=f"/automations/{quote(str(automation_id), safe='')}/dry-runs", body={},
+            version="v2",
+            method="GET",
+            path=f"/automations/{quote(str(target_id), safe='')}/runs",
+            query={"limit": limit, "cursor": cursor},
+        )["data"]
+    if action == "list_templates":
+        return zernio_request(version="v2", method="GET", path="/automations/templates", query={"limit": limit, "cursor": cursor})["data"]
+    if action == "install_template":
+        if not template_id:
+            raise ValueError("template_id is required.")
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path=f"/automations/templates/{quote(str(template_id), safe='')}/install",
+            body={"profileId": _require_profile_id(profile_id or None), "accountId": _require_account_id(account_id or None)},
         )["data"]
     if action == "export_collected_contacts":
         return zernio_request(
-            version="v2", method="GET", path="/automations/collected-contacts/export",
+            version="v2",
+            method="GET",
+            path="/automations/collected-contacts/export",
             query={"accountId": account_id, "profileId": profile_id, "automationId": automation_id},
         )["data"]
     if action == "list_webhooks":
@@ -1287,8 +2124,39 @@ def handle_zernio_automations_and_webhooks(
             "webhookSecretStoredInEncryptedVault": bool(raw_secret),
             "webhookSecretMask": mask_secret(str(raw_secret)) if raw_secret else None,
         }
+    if action == "update_webhook":
+        if not webhook_id:
+            raise ValueError("webhook_id is required.")
+        body = {}
+        if webhook_url:
+            body["url"] = webhook_url
+        if webhook_events:
+            body["events"] = list(webhook_events)
+        if name:
+            body["name"] = name
+        if is_active is not None:
+            body["isActive"] = bool(is_active)
+        if not body:
+            raise ValueError("Provide url, webhook_events, name, or is_active for update_webhook.")
+        return zernio_request(version="v2", method="PATCH", path=f"/webhooks/{quote(str(webhook_id), safe='')}", body=body)["data"]
+    if action == "delete_webhook":
+        if not webhook_id:
+            raise ValueError("webhook_id is required.")
+        return zernio_request(version="v2", method="DELETE", path=f"/webhooks/{quote(str(webhook_id), safe='')}")["data"]
     if action == "test_webhook":
         if not webhook_id:
             raise ValueError("webhook_id is required.")
         return zernio_request(version="v2", method="POST", path=f"/webhooks/{quote(str(webhook_id), safe='')}/tests", body={})["data"]
+    if action == "list_webhook_deliveries":
+        path = f"/webhooks/{quote(str(webhook_id), safe='')}/deliveries" if webhook_id else "/webhook-deliveries"
+        return zernio_request(version="v2", method="GET", path=path, query={"limit": limit, "cursor": cursor})["data"]
+    if action == "redeliver_webhook":
+        if not webhook_id or not delivery_id:
+            raise ValueError("webhook_id and delivery_id are required.")
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path=f"/webhooks/{quote(str(webhook_id), safe='')}/deliveries/{quote(str(delivery_id), safe='')}/redeliveries",
+            body={},
+        )["data"]
     raise ValueError(f"Unsupported automation/webhook action: {action}")

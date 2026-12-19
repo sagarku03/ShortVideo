@@ -73,12 +73,12 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voiceover_audio` | `shortvideo generate-voice --script s.txt --out vo.wav` |
 | Check current vs latest release/commits on `github.com/sagarku03/ShortVideo` | `shortvideo_check_for_updates` | `shortvideo check-update` |
 | Update from GitHub cleanly (`git pull` + `install.py` + skills/MCP refresh) | `shortvideo_update_repository` | `shortvideo update --yes` |
-| Encrypted Zernio vault (`~/.config/shortvideo/secrets.enc.json`, AES-256-GCM `0600`) & guard config | `zernio_auth_security` | `shortvideo zernio-auth --action status` |
-| Manage Zernio profiles, IG/YT/FB accounts, limits, queues (`6/day`, `60m` gap IST) & hashtags | `zernio_accounts_and_queues` | `shortvideo zernio-accounts --action list-accounts` |
-| 1-shot Zernio v2 publish/schedule (`publish_episode` from `_publish_pack.json` or media path) | `zernio_publish_or_schedule` | `shortvideo zernio-publish --dir <ep> --platforms instagram youtube facebook` |
-| Read Zernio v2/v1 post/account metrics, best-time, demographics & retention insights | `zernio_analytics` | *(MCP)* |
-| Manage Zernio Unified Inbox comments, private replies & DMs | `zernio_inbox_and_comments` | *(MCP)* |
-| Create/manage Comment-to-DM automations, Workflows & Webhooks v2 | `zernio_automations_and_webhooks` | *(MCP)* |
+| Encrypted Zernio vault (`~/.config/shortvideo/secrets.enc.json`, AES-256-GCM `0600`), live `verify_auth` & guard config | `zernio_auth_security` | `shortvideo zernio-auth --action verify` |
+| Manage Zernio v2 profiles, OAuth connections (IG Login / FB Login / YouTube / invites), YT playlists & captions, limits, queues (`6/day`, `60m` gap IST), IG sounds/hashtags/collabs | `zernio_accounts_and_queues` | `shortvideo zernio-accounts --action list-playlists` |
+| 1-shot Zernio v2 publish/schedule (`publish_episode`, `thumbnailUrl`, YouTube `youtube_options` incl. `madeForKids`, `containsSyntheticMedia`, `playlistId`, `localizations`), live `edit_youtube_video` / `edit_published_post`, hide/pin & job logs | `zernio_publish_or_schedule` | `shortvideo zernio-publish --dir <ep> --platforms instagram youtube` |
+| Read native Zernio v2 `/metrics/posts`, `/metrics/accounts`, `/metrics/insights` (YT channel/daily views/retention, IG online followers/account breakdown/Story insights, best-time, demographics) & `/metrics/catalog` | `zernio_analytics` | `shortvideo zernio-analytics --action yt_channel_insights --platform youtube` |
+| Manage Zernio v2 Unified Inbox comments (incl. YouTube `moderationStatus` & `ban_author`, delete, like/unlike), IG `@mentions`, 7-day private replies & DMs/search | `zernio_inbox_and_comments` | `shortvideo zernio-inbox --action list_comments --platform youtube` |
+| Create/manage unified Zernio v2 `/automations` (Comment-to-DM, Story-Reply/Mention, Follow Gate, templates, runs) & Standard Webhooks v2 (CRUD, deliveries, redeliver) | `zernio_automations_and_webhooks` | *(MCP)* |
 
 ---
 

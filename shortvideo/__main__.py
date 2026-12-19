@@ -36,14 +36,27 @@ from .word_timing_sync import sync_phrases_with_groq
 from .zernio_safety_guard import compute_daily_slots_plan, get_guard_config, get_ledger_stats_today, update_guard_config
 from .zernio_security import clear_secure_credentials, get_credential_security_status, save_secure_credentials
 from .zernio_service import (
+    create_connection,
+    create_youtube_playlist,
+    delete_account,
+    edit_published_post,
+    edit_youtube_video,
     get_account_health,
     get_publishing_limits,
+    get_youtube_captions,
+    get_zernio_analytics,
+    handle_zernio_inbox,
+    hide_post,
+    list_account_destinations,
     list_accounts,
     list_profiles,
     list_queues,
+    pin_post,
     publish_episode_via_zernio,
     publish_or_schedule_post,
+    set_default_destination,
     setup_daily_queue,
+    verify_auth_and_usage,
 )
 
 
@@ -342,7 +355,7 @@ def main():
     sub.add_parser("doctor", help="Check ffmpeg, skills, GitHub repo link, and MCP server registration across agents")
 
     p_za = sub.add_parser("zernio-auth", help="Manage ShortVideo encrypted Zernio vault (~/.config/shortvideo/secrets.enc.json)")
-    p_za.add_argument("--action", choices=["status", "save", "clear", "guard-config"], default="status")
+    p_za.add_argument("--action", choices=["status", "save", "clear", "guard-config", "verify"], default="status")
     p_za.add_argument("--api-key", default=None)
     p_za.add_argument("--account-id", default=None)
     p_za.add_argument("--profile-id", default=None)
@@ -352,17 +365,35 @@ def main():
     p_za.add_argument("--daily-target", type=int, default=None)
     p_za.add_argument("--min-gap", type=int, default=None)
 
-    p_zac = sub.add_parser("zernio-accounts", help="Inspect Zernio profiles, connected accounts, queues, limits & IST slots")
-    p_zac.add_argument("--action", choices=["list-profiles", "list-accounts", "list-queues", "daily-slots-plan", "setup-daily-queue", "publishing-limits", "account-health"], default="list-accounts")
+    p_zac = sub.add_parser("zernio-accounts", help="Inspect & manage Zernio v2 profiles, OAuth connections, YT playlists/captions & queues")
+    p_zac.add_argument(
+        "--action",
+        choices=[
+            "list-profiles", "list-accounts", "connect", "list-playlists", "create-playlist",
+            "set-default-playlist", "youtube-captions", "delete-account",
+            "list-queues", "daily-slots-plan", "setup-daily-queue", "publishing-limits", "account-health",
+        ],
+        default="list-accounts",
+    )
     p_zac.add_argument("--platform", default="")
     p_zac.add_argument("--profile-id", default="")
     p_zac.add_argument("--account-id", default="")
     p_zac.add_argument("--name", default="sochwhatif-daily")
+    p_zac.add_argument("--description", default="")
+    p_zac.add_argument("--login-method", default="", help="OAuth login method e.g. instagram_login or facebook_login")
+    p_zac.add_argument("--video-id", default="", help="YouTube videoId for captions")
+    p_zac.add_argument("--destination-id", default="", help="YouTube playlist/destination ID")
+    p_zac.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
+    p_zac.add_argument("--language", default="", help="Caption language code e.g. hi or en")
+    p_zac.add_argument("--refresh", action="store_true")
 
-    p_zp = sub.add_parser("zernio-publish", help="1-shot Zernio publish/schedule from episode dir, _publish_pack.json, or media path")
+    p_zp = sub.add_parser("zernio-publish", help="1-shot Zernio v2 publish/schedule/edit/hide/pin from episode dir, _publish_pack.json, or media path")
+    p_zp.add_argument("--action", choices=["publish", "edit-post", "edit-youtube", "hide-post", "pin-post"], default="publish")
     p_zp.add_argument("--dir", default=None, help="Episode directory containing project.json / MP4 / _publish_pack.json")
     p_zp.add_argument("--pack", default=None, help="Path to *_publish_pack.json")
     p_zp.add_argument("--config", default=None, help="Path to project.json")
+    p_zp.add_argument("--post-id", default=None, help="Zernio postId (for edit-post / hide-post / pin-post)")
+    p_zp.add_argument("--video-id", default=None, help="YouTube videoId (for edit-youtube)")
     p_zp.add_argument("--media", default=None, help="Direct local MP4/PNG/JPG media path")
     p_zp.add_argument("--cover", default=None)
     p_zp.add_argument("--srt", default=None)
@@ -371,6 +402,11 @@ def main():
     p_zp.add_argument("--profile-id", default=None)
     p_zp.add_argument("--caption", default="")
     p_zp.add_argument("--title", default="")
+    p_zp.add_argument("--youtube-visibility", default="", choices=["", "public", "unlisted", "private"])
+    p_zp.add_argument("--playlist-id", default="")
+    p_zp.add_argument("--category-id", default="")
+    p_zp.add_argument("--made-for-kids", action="store_true")
+    p_zp.add_argument("--unpin", action="store_true")
     p_zp.add_argument("--schedule", default=None, help="ISO 8601 timestamp")
     p_zp.add_argument("--now", action="store_true")
     p_zp.add_argument("--trial", action="store_true")
@@ -379,6 +415,54 @@ def main():
     p_zp.add_argument("--no-auto-space", action="store_true")
     p_zp.add_argument("--bypass-safety", action="store_true")
     p_zp.add_argument("--sync-git", action="store_true")
+
+    p_zan = sub.add_parser("zernio-analytics", help="Fetch native Zernio v2 Instagram & YouTube analytics")
+    p_zan.add_argument(
+        "--action",
+        choices=[
+            "post_metrics", "account_metrics", "ig_insights", "yt_channel_insights",
+            "ig_account_breakdown", "ig_online_followers", "follower_history", "demographics",
+            "story_insights", "yt_daily_views", "yt_video_retention", "metrics_catalog",
+            "share_card", "inbox_metrics", "best_time", "format_breakdown", "content_decay",
+            "daily_metrics", "external_posts",
+        ],
+        default="post_metrics",
+    )
+    p_zan.add_argument("--platform", default="")
+    p_zan.add_argument("--account-id", default="")
+    p_zan.add_argument("--profile-id", default="")
+    p_zan.add_argument("--post-id", default="")
+    p_zan.add_argument("--platform-post-id", default="")
+    p_zan.add_argument("--story-id", default="")
+    p_zan.add_argument("--period", default="30d")
+    p_zan.add_argument("--from-date", default="")
+    p_zan.add_argument("--to-date", default="")
+    p_zan.add_argument("--group-by", default="")
+    p_zan.add_argument("--limit", type=int, default=50)
+
+    p_zin = sub.add_parser("zernio-inbox", help="Manage Zernio v2 Unified Inbox comments, moderation, IG mentions & DMs")
+    p_zin.add_argument(
+        "--action",
+        required=True,
+        choices=[
+            "list_comments", "create_comment", "reply_comment", "private_reply", "moderate_comment",
+            "delete_comment", "like_post", "unlike_post", "list_mentions", "sync_mentions", "reply_mention",
+            "list_conversations", "get_messages", "search_messages", "send_dm", "mark_read", "typing_indicator",
+        ],
+    )
+    p_zin.add_argument("--platform", default="instagram")
+    p_zin.add_argument("--account-id", default="")
+    p_zin.add_argument("--post-id", default="")
+    p_zin.add_argument("--comment-id", default="")
+    p_zin.add_argument("--conversation-id", default="")
+    p_zin.add_argument("--mention-id", default="")
+    p_zin.add_argument("--message", default="")
+    p_zin.add_argument("--query-text", default="")
+    p_zin.add_argument("--moderation-status", default="", choices=["", "published", "heldForReview", "rejected"])
+    p_zin.add_argument("--ban-author", action="store_true")
+    p_zin.add_argument("--hidden", action="store_true")
+    p_zin.add_argument("--liked", action="store_true")
+    p_zin.add_argument("--limit", type=int, default=25)
 
     args = parser.parse_args()
 
@@ -837,7 +921,9 @@ def main():
             "bundled_flow_extension": inspect_bundled_flow_extension(),
         }, indent=2))
     elif args.cmd == "zernio-auth":
-        if args.action == "save":
+        if args.action == "verify":
+            res = verify_auth_and_usage()
+        elif args.action == "save":
             acct_map = {}
             if args.account_id:
                 acct_map["instagram"] = args.account_id
@@ -876,6 +962,36 @@ def main():
             res = list_profiles()
         elif args.action == "list-accounts":
             res = list_accounts(platform=args.platform, profile_id=args.profile_id)
+        elif args.action == "connect":
+            res = create_connection(
+                platform=args.platform or "instagram",
+                profile_id=args.profile_id or None,
+                login_method=args.login_method,
+            )
+        elif args.action == "list-playlists":
+            res = list_account_destinations(account_id=args.account_id or None, refresh=bool(args.refresh))
+        elif args.action == "create-playlist":
+            res = create_youtube_playlist(
+                account_id=args.account_id or None,
+                name=args.name,
+                description=args.description,
+                privacy=args.privacy,
+            )
+        elif args.action == "set-default-playlist":
+            res = set_default_destination(
+                account_id=args.account_id or None,
+                destination_id=args.destination_id,
+                name=args.name,
+            )
+        elif args.action == "youtube-captions":
+            res = get_youtube_captions(
+                account_id=args.account_id or None,
+                video_id=args.video_id,
+                language=args.language,
+                refresh=bool(args.refresh),
+            )
+        elif args.action == "delete-account":
+            res = delete_account(account_id=args.account_id)
         elif args.action == "list-queues":
             res = list_queues(profile_id=args.profile_id or None)
         elif args.action == "daily-slots-plan":
@@ -888,7 +1004,40 @@ def main():
             res = get_account_health(account_id=args.account_id)
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "zernio-publish":
-        if args.dir or args.pack or args.config:
+        yt_opts = {
+            **({"title": args.title} if args.title else {}),
+            **({"visibility": args.youtube_visibility} if args.youtube_visibility else {}),
+            **({"playlistId": args.playlist_id} if args.playlist_id else {}),
+            **({"categoryId": args.category_id} if args.category_id else {}),
+            **({"madeForKids": True} if args.made_for_kids else {}),
+        } or None
+        if args.action == "edit-post":
+            res = edit_published_post(
+                post_id=args.post_id or "",
+                platform=args.platforms[0] if args.platforms else "youtube",
+                account_id=args.account_id,
+                content=args.caption or None,
+                youtube_options=yt_opts,
+            )
+        elif args.action == "edit-youtube":
+            res = edit_youtube_video(
+                account_id=args.account_id,
+                video_id=args.video_id or "",
+                content=args.caption or None,
+                youtube_options=yt_opts,
+                cover_path=args.cover,
+                srt_path=args.srt,
+            )
+        elif args.action == "hide-post":
+            res = hide_post(post_id=args.post_id or "")
+        elif args.action == "pin-post":
+            res = pin_post(
+                post_id=args.post_id or "",
+                platform=args.platforms[0] if args.platforms else "facebook",
+                account_id=args.account_id or "",
+                pin=not args.unpin,
+            )
+        elif args.dir or args.pack or args.config:
             res = publish_episode_via_zernio(
                 episode_dir=args.dir,
                 publish_pack_path=args.pack,
@@ -906,6 +1055,7 @@ def main():
                 is_trial=args.trial,
                 validate_only=args.validate,
                 sync_git=args.sync_git,
+                youtube_options=yt_opts,
             )
         else:
             res = publish_or_schedule_post(
@@ -923,7 +1073,42 @@ def main():
                 auto_space_schedule=not args.no_auto_space,
                 bypass_safety_guard=args.bypass_safety,
                 is_trial=args.trial,
+                youtube_options=yt_opts,
             )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "zernio-analytics":
+        res = get_zernio_analytics(
+            action=args.action,
+            account_id=args.account_id,
+            profile_id=args.profile_id,
+            platform=args.platform,
+            post_id=args.post_id,
+            platform_post_id=args.platform_post_id,
+            story_id=args.story_id,
+            from_date=args.from_date,
+            to_date=args.to_date,
+            period=args.period,
+            group_by=args.group_by,
+            limit=args.limit,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "zernio-inbox":
+        res = handle_zernio_inbox(
+            action=args.action,
+            account_id=args.account_id,
+            platform=args.platform,
+            post_id=args.post_id,
+            comment_id=args.comment_id,
+            conversation_id=args.conversation_id,
+            mention_id=args.mention_id,
+            message=args.message,
+            query_text=args.query_text,
+            moderation_status=args.moderation_status,
+            ban_author=args.ban_author,
+            hidden=(True if args.hidden else None),
+            liked=(True if args.liked else None),
+            limit=args.limit,
+        )
         print(json.dumps(res, indent=2, ensure_ascii=False))
 
 
