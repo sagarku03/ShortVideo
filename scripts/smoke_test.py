@@ -95,7 +95,7 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 27, f"Expected 27 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 96, f"Expected 96 unified tools (35 ShortVideo + 61 Google Flow), got {len(tool_names)}"
+    assert len(tool_names) == 102, f"Expected 102 unified tools (35 ShortVideo + 6 Zernio + 61 Google Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic_web",
@@ -129,6 +129,12 @@ def test_mcp_stdio(
         "shortvideo_generate_voiceover_audio",
         "shortvideo_check_for_updates",
         "shortvideo_update_repository",
+        "zernio_auth_security",
+        "zernio_accounts_and_queues",
+        "zernio_publish_or_schedule",
+        "zernio_analytics",
+        "zernio_inbox_and_comments",
+        "zernio_automations_and_webhooks",
     ):
         assert req_name in tool_names, f"Missing tool: {req_name}"
 
@@ -1665,7 +1671,245 @@ def main():
         assert coach_seo["recommended_title"] != "Board Exam Aur Coaching Band Ho?", coach_seo
         assert coach_seo["facebook_reels"]["title"] != coach_seo["recommended_title"], coach_seo
 
-        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync & FFmpeg verify checks passed")
+        # Zernio v2/v1 Publishing System Suite (AES-256-GCM separate vault, redaction, SSRF, webhooks, safety guard, presign upload & 1-shot multi-platform episode publish)
+        import base64 as _b64
+        import hashlib as _hl
+        import hmac as _hmac
+        import http.server as _hs
+        import os as _os
+        import threading as _thr
+        from shortvideo.zernio_safety_guard import evaluate_publish_safety, get_guard_config, update_guard_config
+        from shortvideo.zernio_security import (
+            assert_safe_external_https_url,
+            assert_safe_zernio_auth_url,
+            clear_secure_credentials,
+            get_credential_security_status,
+            redact_secrets,
+            save_secure_credentials,
+            verify_zernio_webhook_signature,
+        )
+        from shortvideo.zernio_service import (
+            get_zernio_analytics,
+            handle_zernio_automations_and_webhooks,
+            handle_zernio_inbox,
+            list_accounts,
+            publish_episode_via_zernio,
+            publish_or_schedule_post,
+            setup_daily_queue,
+        )
+
+        z_vault = tmp / "zernio_vault_test"
+        prev_vdir = _os.environ.get("SHORTVIDEO_VAULT_DIR")
+        prev_zkey = _os.environ.get("ZERNIO_API_KEY")
+        prev_zorig = _os.environ.get("ZERNIO_TEST_ORIGIN")
+        try:
+            _os.environ["SHORTVIDEO_VAULT_DIR"] = str(z_vault)
+            _os.environ.pop("ZERNIO_API_KEY", None)
+
+            # 1) AES-256-GCM vault isolation, permissions & secret redaction
+            mock_z_tok = "zn_" + "mock_test_998877"
+            saved_v = save_secure_credentials(
+                zernio_api_key=mock_z_tok,
+                zernio_default_account_id="acc_ig_01",
+                zernio_default_profile_id="prof_01",
+                zernio_default_accounts={"instagram": "acc_ig_01", "youtube": "acc_yt_01", "facebook": "acc_fb_01"},
+            )
+            assert saved_v["saved"] is True and saved_v["permissions"] == "0600" and saved_v["zernioConfigured"] is True
+            assert "998877" not in json.dumps(saved_v)
+            assert mock_z_tok not in (z_vault / "secrets.enc.json").read_text(encoding="utf-8")
+            st_v = get_credential_security_status(repo_dir=ROOT)
+            assert st_v["zernio"]["source"] == "encrypted_vault" and st_v["vaultSecurity"]["gitignoreSecretRules"] is True, st_v
+            red_str = redact_secrets(f"Bearer {mock_z_tok} https://r2.example.com/a?X-Amz-Signature=deadbeef1234")
+            assert mock_z_tok not in red_str and "deadbeef1234" not in red_str, red_str
+
+            # Refuses storing vault inside git repo
+            try:
+                save_secure_credentials(zernio_api_key="zn_bad", vault_dir=ROOT / "tmp_bad_vault")
+                raise AssertionError("Expected security refusal inside git repo")
+            except RuntimeError:
+                pass
+
+            # 2) Host allowlist & SSRF checks
+            _os.environ.pop("ZERNIO_TEST_ORIGIN", None)
+            try:
+                assert_safe_zernio_auth_url("https://evil.example.com/v2/posts")
+                raise AssertionError("Expected untrusted Zernio host block")
+            except ValueError:
+                pass
+            try:
+                assert_safe_external_https_url("https://169.254.169.254/latest/meta-data")
+                raise AssertionError("Expected SSRF link-local block")
+            except ValueError:
+                pass
+
+            # 3) Webhook Standard Webhooks v2 & v1 signature checks
+            wh_sec = "whsec_" + _b64.b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii")
+            wh_body = '{"event":"post.published","id":"p1"}'
+            wh_id, wh_ts = "msg_123", "1766000000"
+            sig_b64 = _b64.b64encode(
+                _hmac.new(_b64.b64decode(wh_sec[6:]), f"{wh_id}.{wh_ts}.{wh_body}".encode("utf-8"), _hl.sha256).digest()
+            ).decode("ascii")
+            assert verify_zernio_webhook_signature(
+                headers={"webhook-id": wh_id, "webhook-timestamp": wh_ts, "webhook-signature": f"v1,{sig_b64}"},
+                raw_body=wh_body,
+                secret=wh_sec,
+                now_unix_sec=1766000050,
+            )["valid"] is True
+            assert verify_zernio_webhook_signature(
+                headers={"webhook-id": wh_id, "webhook-timestamp": wh_ts, "webhook-signature": f"v1,{sig_b64}"},
+                raw_body=wh_body,
+                secret=wh_sec,
+                now_unix_sec=1766005000,
+            )["reason"] == "timestamp_out_of_window"
+
+            # 4) ShortVideo Safety Guard defaults (6/day, 60m gap, duplicate guard)
+            g_cfg = get_guard_config()
+            assert g_cfg["dailyTarget"] == 6 and g_cfg["minGapMinutes"] == 60 and g_cfg["handle"] == "@SochWhatIf", g_cfg
+            g_upd = update_guard_config({"dailyTarget": 8})
+            assert g_upd["dailyTarget"] == 8
+            update_guard_config({"dailyTarget": 6})
+            sens = evaluate_publish_safety(content="suicide guide")
+            assert sens["allowed"] is False and sens["code"] == "sensitive_content_blocked"
+
+            # 5) End-to-End Local HTTP Mock Server for Zernio v2/v1 + 1-shot publish_episode
+            z_captured: list[dict] = []
+            put_auth_seen: list[str] = []
+
+            class _MockZernioHandler(_hs.BaseHTTPRequestHandler):
+                def _read_body(self) -> bytes:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    return self.rfile.read(ln) if ln > 0 else b""
+
+                def _send_json(self, code: int, obj: dict):
+                    raw = json.dumps(obj).encode("utf-8")
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+                def do_GET(self):
+                    z_captured.append({"method": "GET", "path": self.path, "auth": self.headers.get("Authorization")})
+                    if "/metrics/posts" in self.path or "/analytics/" in self.path:
+                        return self._send_json(200, {"ok": True, "metrics": {"views": 12000}})
+                    if "/accounts" in self.path:
+                        return self._send_json(200, {"accounts": [{"id": "acc_ig_01", "platform": "instagram"}, {"id": "acc_yt_01", "platform": "youtube"}, {"id": "acc_fb_01", "platform": "facebook"}]})
+                    if "/comments" in self.path:
+                        return self._send_json(200, {"comments": []})
+                    if "/posts" in self.path:
+                        return self._send_json(200, {"posts": []})
+                    return self._send_json(200, {"ok": True})
+
+                def do_POST(self):
+                    raw = self._read_body()
+                    parsed = json.loads(raw.decode("utf-8")) if raw else {}
+                    z_captured.append({"method": "POST", "path": self.path, "auth": self.headers.get("Authorization"), "body": parsed})
+                    if self.path == "/v2/media/uploads":
+                        return self._send_json(200, {"id": "up_1", "uploadUrl": f"http://127.0.0.1:{self.server.server_port}/storage/put/up_1"})
+                    if self.path == "/v2/media/uploads/up_1/complete":
+                        return self._send_json(200, {"url": "https://cdn.zernio.com/media/up_1.mp4"})
+                    if self.path == "/v2/posts":
+                        return self._send_json(201, {"id": "post_999", "status": "scheduled", "scheduledFor": parsed.get("scheduledFor"), "platforms": parsed.get("platforms", [])})
+                    if self.path == "/v2/webhooks":
+                        return self._send_json(201, {"webhook": {"id": "wh_1", "secret": "whsec_" + "returned_mock_123456"}})
+                    return self._send_json(200, {"ok": True, "id": "res_1"})
+
+                def do_PUT(self):
+                    _ = self._read_body()
+                    if self.headers.get("Authorization"):
+                        put_auth_seen.append(str(self.headers.get("Authorization")))
+                    self.send_response(200)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+                def log_message(self, *args):
+                    return
+
+            zsrv = _hs.ThreadingHTTPServer(("127.0.0.1", 0), _MockZernioHandler)
+            zthr = _thr.Thread(target=zsrv.serve_forever, daemon=True)
+            zthr.start()
+            try:
+                _os.environ["ZERNIO_TEST_ORIGIN"] = f"http://127.0.0.1:{zsrv.server_port}"
+                assert len(list_accounts()["accounts"]) == 3
+                q_res = setup_daily_queue(profile_id="prof_01", name="sochwhatif-test")
+                assert q_res["success"] is True and q_res["slotsPerDay"] == 6 and q_res["weeklySlotsCount"] == 42, q_res
+
+                # Verify 'reel' contentType stripped, profileId omitted when platforms set, ZERO auth leaked on PUT
+                pub_single = publish_or_schedule_post(
+                    media_path=ex_mp4,
+                    content="Unique test caption 1",
+                    publish_now=True,
+                    instagram_options={"contentType": "reel", "shareToFeed": True},
+                )
+                assert pub_single["success"] is True and pub_single["postId"] == "post_999", pub_single
+                assert len(put_auth_seen) == 0, f"Authorization leaked on presign PUT: {put_auth_seen}"
+                post_call = next(c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts")
+                assert "profileId" not in post_call["body"], post_call["body"]
+                ig_po = post_call["body"]["platforms"][0].get("platformOptions", {})
+                assert "contentType" not in ig_po and ig_po.get("shareToFeed") is True, ig_po
+
+                # Verify story contentType IS kept and 2nd upload hits cache / burst guard shifts when auto_space_schedule=True
+                z_ep = tmp / "z_ep_dir"
+                z_ep.mkdir()
+                z_mp4 = z_ep / "test_what_if.mp4"
+                z_mp4.write_bytes(b"FAKE_MP4_EPISODE_BYTES_1234567890")
+                z_cov = z_ep / "test_what_if_cover.png"
+                z_cov.write_bytes(b"FAKE_PNG_COVER_1234567890")
+                z_srt = z_ep / "test_what_if.srt"
+                z_srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nTest line\n", encoding="utf-8")
+                z_pack = z_ep / "test_what_if_publish_pack.json"
+                z_pack.write_text(json.dumps({
+                    "video_path": str(z_mp4),
+                    "cover_path": str(z_cov),
+                    "srt_path": str(z_srt),
+                    "recommended_title": "Test YT Short Title?",
+                    "youtube_shorts": {"title": "Test YT Short Title?", "description": "YT Desc", "tags": ["what if"], "pinned_comment": "Opt 1 vs Opt 2?"},
+                    "instagram_reels": {"caption": "Unique IG Episode Hook! #WhatIfHindi"},
+                    "facebook_reels": {"title": "Test FB Title?", "description": "FB Desc"},
+                }), encoding="utf-8")
+
+                ep_pub = publish_episode_via_zernio(
+                    episode_dir=z_ep,
+                    platforms=["instagram", "youtube", "facebook"],
+                    publish_now=True,
+                    auto_space_schedule=True,
+                    mark_published_in_ledger=False,
+                )
+                assert ep_pub["success"] is True and ep_pub["postId"] == "post_999", ep_pub
+                assert ep_pub["scheduledFor"] is not None, "Expected burst spacing to auto-shift 2nd same-day post to nextSafeSlotIso"
+                ep_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
+                assert [p["platform"] for p in ep_post["body"]["platforms"]] == ["instagram", "youtube", "facebook"], ep_post["body"]
+
+                assert get_zernio_analytics(action="post_metrics")["ok"] is True
+                assert "comments" in handle_zernio_inbox(action="list_comments")
+                wh_res = handle_zernio_automations_and_webhooks(action="create_webhook", webhook_url="https://hooks.example.com/z")
+                assert wh_res["webhookSecretStoredInEncryptedVault"] is True and "123456" not in json.dumps(wh_res), wh_res
+
+                from mcp_server.server import handle_tool_call as _htc
+                assert _htc("zernio_auth_security", {"action": "status"})["zernio"]["configured"] is True
+                assert len(_htc("zernio_accounts_and_queues", {"action": "list_accounts"})["accounts"]) == 3
+                assert _htc("zernio_publish_or_schedule", {"action": "list_posts"}) == {"posts": []}
+
+                cli_z = subprocess.run(
+                    [sys.executable, "-m", "shortvideo", "zernio-auth", "--action", "status"],
+                    cwd=str(ROOT),
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                assert json.loads(cli_z.stdout)["zernio"]["configured"] is True
+            finally:
+                zsrv.shutdown()
+                zsrv.server_close()
+                clear_secure_credentials()
+        finally:
+            for k, old in (("SHORTVIDEO_VAULT_DIR", prev_vdir), ("ZERNIO_API_KEY", prev_zkey), ("ZERNIO_TEST_ORIGIN", prev_zorig)):
+                if old is None:
+                    _os.environ.pop(k, None)
+                else:
+                    _os.environ[k] = old
+
+        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync, FFmpeg & Zernio v2/v1 suite checks passed")
 
 
 if __name__ == "__main__":

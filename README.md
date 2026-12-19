@@ -18,7 +18,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
 ---
 
 ## What's Inside
-- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **94 tools** in one connection (**33 `shortvideo_*` tools + all 61 bundled `flow_*` Google Flow Nano Banana 2.1 tools** proxied cleanly to AntiGem's live WebView worker):
+- **Pure-Python Unified MCP Server (`mcp_server/server.py`)**: Stdio JSON-RPC 2.0 server exposing **102 tools** in one connection (**35 `shortvideo_*` tools + 6 `zernio_*` publishing/analytics/inbox/automation suite tools + all 61 bundled `flow_*` Google Flow Nano Banana 2.1 tools** proxied cleanly to AntiGem's live WebView worker):
   - `shortvideo_research_topic_web` *(Real-time 50+ source TODAY-dated deep web research + full page reading + consensus cross-checking)*
   - `shortvideo_prepare_episode_pipeline` *(Fast 1-call pre-Flow autopilot: duplicate gate, fact-check, Rohan `sonic-3.6` TTS, 360° plan & chunked `<=10` `Nano Banana 2.1` Flow jobs)*
   - `shortvideo_finish_and_render_episode` *(Fast 1-call post-Flow autopilot: parallel sync, dual corner-badge cleanup, `NON_2D_STYLE` QA, project config, audit & 2K 60fps render)*
@@ -52,6 +52,7 @@ Read [`RULES.md`](./RULES.md) before making any changes or generating videos —
   - `shortvideo_calculate_post_engagement` *(Instagram/YouTube/Facebook engagement, save rate, share rate & CTR calculator)*
   - `shortvideo_audit_channel_compliance` *(10-episode anti-template diversity & YPP compliance scorer)*
   - `shortvideo_generate_voiceover_audio` *(Cartesia Sonic-3.6 continuous Hindi Rohan narration with Gemini 3.8 TTS fallback)*
+  - **Zernio v2/v1 Publishing & Growth Suite (`zernio_*`)**: `zernio_auth_security` *(separate AES-256-GCM encrypted vault in `~/.config/shortvideo/secrets.enc.json`)*, `zernio_accounts_and_queues` *(profiles, IG/YT/FB accounts, limits, queues, hashtags, collabs)*, `zernio_publish_or_schedule` *(1-shot `publish_episode` from `_publish_pack.json` across IG/YT/FB + Safety Guard `6/day`, `60m` gap + presigned local uploads + `published_videos.json` auto-sync)*, `zernio_analytics`, `zernio_inbox_and_comments`, and `zernio_automations_and_webhooks`
 - **Bundled Google Flow WebView Extension (`extensions/shortvideo-google-flow/` + `antigem-plugins.json`)**:
   - Self-contained `shortvideo-google-flow` v1.2.8 (`Nano Banana 2.1` default -> `Nano Banana 2 Lite` quota fallback -> Agent Mode fallback, `3:4` dropdown fix, `/asb/` chip tracking, `TrustedHTML` CSP safety).
   - Packaged cleanly to `~/.config/shortvideo/shortvideo-google-flow.zip` via `./install.sh --register-mcp` (one-time Install approval, zero external plugins).

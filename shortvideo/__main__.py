@@ -33,6 +33,18 @@ from .updater import GITHUB_REPO_URL, check_for_updates, update_repository
 from .voiceover_tts import format_storytelling_script, generate_cartesia_voiceover
 from .watermark_remover import batch_clean_watermarks
 from .word_timing_sync import sync_phrases_with_groq
+from .zernio_safety_guard import compute_daily_slots_plan, get_guard_config, get_ledger_stats_today, update_guard_config
+from .zernio_security import clear_secure_credentials, get_credential_security_status, save_secure_credentials
+from .zernio_service import (
+    get_account_health,
+    get_publishing_limits,
+    list_accounts,
+    list_profiles,
+    list_queues,
+    publish_episode_via_zernio,
+    publish_or_schedule_post,
+    setup_daily_queue,
+)
 
 
 def main():
@@ -328,6 +340,45 @@ def main():
     p_up.add_argument("--no-register-mcp", action="store_true", help="Skip refreshing MCP client configs during install.py")
 
     sub.add_parser("doctor", help="Check ffmpeg, skills, GitHub repo link, and MCP server registration across agents")
+
+    p_za = sub.add_parser("zernio-auth", help="Manage ShortVideo encrypted Zernio vault (~/.config/shortvideo/secrets.enc.json)")
+    p_za.add_argument("--action", choices=["status", "save", "clear", "guard-config"], default="status")
+    p_za.add_argument("--api-key", default=None)
+    p_za.add_argument("--account-id", default=None)
+    p_za.add_argument("--profile-id", default=None)
+    p_za.add_argument("--youtube-id", default=None)
+    p_za.add_argument("--facebook-id", default=None)
+    p_za.add_argument("--webhook-secret", default=None)
+    p_za.add_argument("--daily-target", type=int, default=None)
+    p_za.add_argument("--min-gap", type=int, default=None)
+
+    p_zac = sub.add_parser("zernio-accounts", help="Inspect Zernio profiles, connected accounts, queues, limits & IST slots")
+    p_zac.add_argument("--action", choices=["list-profiles", "list-accounts", "list-queues", "daily-slots-plan", "setup-daily-queue", "publishing-limits", "account-health"], default="list-accounts")
+    p_zac.add_argument("--platform", default="")
+    p_zac.add_argument("--profile-id", default="")
+    p_zac.add_argument("--account-id", default="")
+    p_zac.add_argument("--name", default="sochwhatif-daily")
+
+    p_zp = sub.add_parser("zernio-publish", help="1-shot Zernio publish/schedule from episode dir, _publish_pack.json, or media path")
+    p_zp.add_argument("--dir", default=None, help="Episode directory containing project.json / MP4 / _publish_pack.json")
+    p_zp.add_argument("--pack", default=None, help="Path to *_publish_pack.json")
+    p_zp.add_argument("--config", default=None, help="Path to project.json")
+    p_zp.add_argument("--media", default=None, help="Direct local MP4/PNG/JPG media path")
+    p_zp.add_argument("--cover", default=None)
+    p_zp.add_argument("--srt", default=None)
+    p_zp.add_argument("--platforms", nargs="+", default=["instagram"], help="Platforms (e.g. instagram youtube facebook)")
+    p_zp.add_argument("--account-id", default=None)
+    p_zp.add_argument("--profile-id", default=None)
+    p_zp.add_argument("--caption", default="")
+    p_zp.add_argument("--title", default="")
+    p_zp.add_argument("--schedule", default=None, help="ISO 8601 timestamp")
+    p_zp.add_argument("--now", action="store_true")
+    p_zp.add_argument("--trial", action="store_true")
+    p_zp.add_argument("--draft", action="store_true")
+    p_zp.add_argument("--validate", action="store_true")
+    p_zp.add_argument("--no-auto-space", action="store_true")
+    p_zp.add_argument("--bypass-safety", action="store_true")
+    p_zp.add_argument("--sync-git", action="store_true")
 
     args = parser.parse_args()
 
@@ -785,6 +836,95 @@ def main():
             "mcp_registered": mcp_files,
             "bundled_flow_extension": inspect_bundled_flow_extension(),
         }, indent=2))
+    elif args.cmd == "zernio-auth":
+        if args.action == "save":
+            acct_map = {}
+            if args.account_id:
+                acct_map["instagram"] = args.account_id
+            if args.youtube_id:
+                acct_map["youtube"] = args.youtube_id
+            if args.facebook_id:
+                acct_map["facebook"] = args.facebook_id
+            res = save_secure_credentials(
+                zernio_api_key=args.api_key,
+                zernio_default_account_id=args.account_id,
+                zernio_default_profile_id=args.profile_id,
+                zernio_default_accounts=acct_map or None,
+                zernio_webhook_secret=args.webhook_secret,
+            )
+            if args.daily_target is not None or args.min_gap is not None:
+                res["guardConfig"] = update_guard_config({
+                    **({"dailyTarget": args.daily_target} if args.daily_target is not None else {}),
+                    **({"minGapMinutes": args.min_gap} if args.min_gap is not None else {}),
+                })
+        elif args.action == "clear":
+            res = clear_secure_credentials()
+        elif args.action == "guard-config":
+            patch = {
+                **({"dailyTarget": args.daily_target} if args.daily_target is not None else {}),
+                **({"minGapMinutes": args.min_gap} if args.min_gap is not None else {}),
+            }
+            res = {"guardConfig": update_guard_config(patch) if patch else get_guard_config(), "todayStats": get_ledger_stats_today()}
+        else:
+            from .updater import get_repo_root as _grr
+            res = get_credential_security_status(repo_dir=_grr())
+            res["guardConfig"] = get_guard_config()
+            res["todayStats"] = get_ledger_stats_today()
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "zernio-accounts":
+        if args.action == "list-profiles":
+            res = list_profiles()
+        elif args.action == "list-accounts":
+            res = list_accounts(platform=args.platform, profile_id=args.profile_id)
+        elif args.action == "list-queues":
+            res = list_queues(profile_id=args.profile_id or None)
+        elif args.action == "daily-slots-plan":
+            res = compute_daily_slots_plan()
+        elif args.action == "setup-daily-queue":
+            res = setup_daily_queue(profile_id=args.profile_id or None, name=args.name)
+        elif args.action == "publishing-limits":
+            res = get_publishing_limits(account_id=args.account_id or None)
+        else:
+            res = get_account_health(account_id=args.account_id)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.cmd == "zernio-publish":
+        if args.dir or args.pack or args.config:
+            res = publish_episode_via_zernio(
+                episode_dir=args.dir,
+                publish_pack_path=args.pack,
+                project_path=args.config,
+                video_path=args.media,
+                cover_path=args.cover,
+                srt_path=args.srt,
+                platforms=args.platforms,
+                profile_id=args.profile_id,
+                publish_now=args.now,
+                scheduled_for=args.schedule,
+                auto_space_schedule=not args.no_auto_space,
+                bypass_safety_guard=args.bypass_safety,
+                is_draft=args.draft,
+                is_trial=args.trial,
+                validate_only=args.validate,
+                sync_git=args.sync_git,
+            )
+        else:
+            res = publish_or_schedule_post(
+                account_id=args.account_id,
+                profile_id=args.profile_id,
+                platform=args.platforms[0] if args.platforms else "instagram",
+                content=args.caption,
+                title=args.title,
+                media_path=args.media,
+                cover_path=args.cover,
+                publish_now=args.now,
+                scheduled_for=args.schedule,
+                is_draft=args.draft,
+                validate_only=args.validate,
+                auto_space_schedule=not args.no_auto_space,
+                bypass_safety_guard=args.bypass_safety,
+                is_trial=args.trial,
+            )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
