@@ -1,6 +1,7 @@
 """CLI entrypoint for ShortVideo (rules, audio, storyboard, render, research, publishing)."""
 
 import argparse
+import getpass
 import json
 import shutil
 import sys
@@ -364,6 +365,8 @@ def main():
     p_za.add_argument("--webhook-secret", default=None)
     p_za.add_argument("--daily-target", type=int, default=None)
     p_za.add_argument("--min-gap", type=int, default=None)
+    p_za.add_argument("--prompt", action="store_true", help="Read API key interactively (hidden input, not stored in bash history)")
+    p_za.add_argument("--auto-discover", action="store_true", help="After saving API key, auto-verify and bind default profile/Instagram/YouTube IDs")
 
     p_zac = sub.add_parser("zernio-accounts", help="Inspect & manage Zernio v2 profiles, OAuth connections, YT playlists/captions & queues")
     p_zac.add_argument(
@@ -924,6 +927,9 @@ def main():
         if args.action == "verify":
             res = verify_auth_and_usage()
         elif args.action == "save":
+            api_key_val = args.api_key
+            if args.prompt and not api_key_val:
+                api_key_val = getpass.getpass("Zernio API Key (hidden, never saved in shell history): ").strip() or None
             acct_map = {}
             if args.account_id:
                 acct_map["instagram"] = args.account_id
@@ -932,7 +938,7 @@ def main():
             if args.facebook_id:
                 acct_map["facebook"] = args.facebook_id
             res = save_secure_credentials(
-                zernio_api_key=args.api_key,
+                zernio_api_key=api_key_val,
                 zernio_default_account_id=args.account_id,
                 zernio_default_profile_id=args.profile_id,
                 zernio_default_accounts=acct_map or None,
@@ -943,6 +949,30 @@ def main():
                     **({"dailyTarget": args.daily_target} if args.daily_target is not None else {}),
                     **({"minGapMinutes": args.min_gap} if args.min_gap is not None else {}),
                 })
+            if args.auto_discover or args.prompt:
+                try:
+                    res["verified"] = verify_auth_and_usage()
+                    profs = (list_profiles() or {}).get("profiles") or []
+                    accts = (list_accounts(limit=50) or {}).get("accounts") or []
+                    disc_profile = args.profile_id or (profs[0].get("id") or profs[0].get("_id") if profs else None)
+                    disc_map = dict(acct_map)
+                    for ac in accts:
+                        plat = str(ac.get("platform") or "").lower()
+                        aid = ac.get("id") or ac.get("_id")
+                        if plat in ("instagram", "youtube", "facebook") and aid and plat not in disc_map:
+                            disc_map[plat] = str(aid)
+                    if disc_profile or disc_map:
+                        bind = save_secure_credentials(
+                            zernio_default_account_id=disc_map.get("instagram") or next(iter(disc_map.values()), None),
+                            zernio_default_profile_id=disc_profile,
+                            zernio_default_accounts=disc_map or None,
+                        )
+                        res["autoDiscovered"] = {
+                            "defaultProfileId": disc_profile,
+                            "defaultAccounts": bind.get("defaultAccounts"),
+                        }
+                except Exception as exc:
+                    res["autoDiscoverWarning"] = str(exc)
         elif args.action == "clear":
             res = clear_secure_credentials()
         elif args.action == "guard-config":

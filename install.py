@@ -240,6 +240,41 @@ def install_flow_extension():
     print("     If webview_extension_list shows shortvideo-google-flow not loaded yet, call webview_extension_install(zip_path=...) ONCE and approve Install.")
 
 
+def install_secret_guard_hook():
+    """Ensure local .git/hooks/pre-commit secret-leak guard and 0700 external vault dirs are present."""
+    if os.name != "nt":
+        for d in (Path.home() / ".config" / "shortvideo", Path.home() / ".local" / "share" / "shortvideo"):
+            d.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(d, 0o700)
+            except OSError:
+                pass
+    hooks_dir = REPO_ROOT / ".git" / "hooks"
+    if hooks_dir.is_dir():
+        hook = hooks_dir / "pre-commit"
+        if not hook.exists():
+            hook.write_text(
+                "#!/usr/bin/env bash\n"
+                "# Secret-leak guard: blocks accidental commits containing API keys or secret files.\n"
+                "if git diff --cached --name-only | grep -qiE '(^|/)(\\.env|.*secret.*\\.json|.*credentials.*\\.json|zernio.*\\.json|.*\\.(key|pem))$'; then\n"
+                "  echo 'BLOCKED: Secret/credential file staged for commit!'\n"
+                "  exit 1\n"
+                "fi\n"
+                "if git diff --cached -U0 | grep -E '^\\+' | grep -qE '(Bearer [-A-Za-z0-9._+/=]{16,}|whsec_[-A-Za-z0-9+/=_]{12,}|EAAG[A-Za-z0-9]{16,}|(zn|sk|live)_[-A-Za-z0-9._]{16,})'; then\n"
+                "  echo 'BLOCKED: Potential API key/token detected in staged diff!'\n"
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+        if os.name != "nt":
+            try:
+                hook.chmod(0o700)
+            except OSError:
+                pass
+        print(f"[OK] Secret-leak guard active -> {hook} & 0700 vault dirs")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Install ShortVideo Skill, MCP Server, Plugin, and CLI.")
     parser.add_argument("--system-python", action="store_true", help="Install into current Python instead of .venv")
@@ -250,6 +285,7 @@ def main():
     py = setup_python_env(use_system=args.system_python)
     install_skills()
     install_flow_extension()
+    install_secret_guard_hook()
     if args.register_mcp:
         register_mcp_configs(py)
 
