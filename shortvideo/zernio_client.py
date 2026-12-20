@@ -19,6 +19,7 @@ from .zernio_security import (
     assert_safe_zernio_auth_url,
     redact_secrets,
     register_known_secret,
+    resolve_zernio_api_key,
     resolve_zernio_credentials,
 )
 
@@ -83,9 +84,9 @@ def _get_upload_cache_path() -> Path | None:
         return None
 
 
-def _build_upload_cache_key(file_path: Path, st: os.stat_result, mime: str) -> str:
+def _build_upload_cache_key(file_path: Path, st: os.stat_result, mime: str, key_scope: str = "") -> str:
     origin = get_zernio_base_url("v2")
-    raw = f"{origin}|{file_path.resolve()}|{st.st_size}|{int(st.st_mtime_ns)}|{mime}"
+    raw = f"{origin}|{key_scope}|{file_path.resolve()}|{st.st_size}|{int(st.st_mtime_ns)}|{mime}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
@@ -206,12 +207,17 @@ def zernio_request(
     body: Any = None,
     idempotency_key: str | None = None,
     api_key: str | None = None,
+    platform: str | None = None,
+    account_id: str | None = None,
     max_retries: int = 2,
     vault_dir: Path | str | None = None,
 ) -> dict:
-    """Call Zernio API v2 or v1 with strict host checks, Idempotency-Key retries & secret scrubbing."""
-    creds = resolve_zernio_credentials(vault_dir)
-    token = str(api_key or creds["apiKey"] or "").strip()
+    """Call Zernio API v2 or v1 with per-platform workspace key routing, host checks & secret scrubbing."""
+    token = str(
+        api_key
+        or resolve_zernio_api_key(platform=platform, account_id=account_id, vault_dir=vault_dir)
+        or ""
+    ).strip()
     if not token:
         raise ZernioApiError(
             "Zernio API key not configured. Call zernio_auth_security or set ZERNIO_API_KEY env.",
@@ -339,6 +345,8 @@ def wait_for_job(
     timeout_sec: float = 120.0,
     interval_sec: float = 2.0,
     api_key: str | None = None,
+    platform: str | None = None,
+    account_id: str | None = None,
     vault_dir: Path | str | None = None,
 ) -> dict:
     """Poll Zernio v2 async job (`GET /v2/jobs/{jobId}`) until succeeded or failed."""
@@ -354,6 +362,8 @@ def wait_for_job(
             method="GET",
             path=f"/jobs/{job_id}",
             api_key=api_key,
+            platform=platform,
+            account_id=account_id,
             vault_dir=vault_dir,
         )
         data = res.get("data") or {}
@@ -385,10 +395,12 @@ def upload_local_media(
     filename: str | None = None,
     content_type: str | None = None,
     api_key: str | None = None,
+    platform: str | None = None,
+    account_id: str | None = None,
     bypass_cache: bool = False,
     vault_dir: Path | str | None = None,
 ) -> dict:
-    """Upload a local file cleanly via Zernio v2 3-step presign flow without leaking Bearer auth."""
+    """Upload a local file cleanly via Zernio v2 3-step presign flow scoped per workspace API key."""
     if not file_path:
         raise ValueError("Missing local media file_path.")
     src = Path(file_path).expanduser().resolve()
@@ -400,9 +412,16 @@ def upload_local_media(
     if st.st_size > 5 * 1024 * 1024 * 1024:
         raise ValueError("Media file exceeds Zernio 5 GB presign limit.")
 
+    resolved_key = str(
+        api_key
+        or resolve_zernio_api_key(platform=platform, account_id=account_id, vault_dir=vault_dir)
+        or ""
+    ).strip()
+    key_scope = hashlib.sha256(resolved_key.encode("utf-8")).hexdigest()[:10] if resolved_key else "default"
+
     resolved_name = filename or src.name
     mime = content_type or infer_mime_type(src)
-    cache_key = None if bypass_cache else _build_upload_cache_key(src, st, mime)
+    cache_key = None if bypass_cache else _build_upload_cache_key(src, st, mime, key_scope=key_scope)
     if cache_key:
         cached = _read_cached_upload(cache_key)
         if cached:
@@ -424,7 +443,9 @@ def upload_local_media(
             "contentType": mime,
             "size": st.st_size,
         },
-        api_key=api_key,
+        api_key=resolved_key or api_key,
+        platform=platform,
+        account_id=account_id,
         vault_dir=vault_dir,
     )
     sdata = start_res.get("data") or {}
@@ -458,7 +479,9 @@ def upload_local_media(
         method="POST",
         path=f"/media/uploads/{upload_id}/complete",
         body={},
-        api_key=api_key,
+        api_key=resolved_key or api_key,
+        platform=platform,
+        account_id=account_id,
         vault_dir=vault_dir,
     )
     public_url = (complete_res.get("data") or {}).get("url") or fallback_url

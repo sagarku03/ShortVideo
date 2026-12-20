@@ -430,6 +430,7 @@ def write_encrypted_vault(data: dict, vault_dir: Path | str | None = None) -> Pa
 def save_secure_credentials(
     *,
     zernio_api_key: str | None = None,
+    zernio_platform_api_keys: dict[str, str] | None = None,
     zernio_default_account_id: str | None = None,
     zernio_default_profile_id: str | None = None,
     zernio_webhook_secret: str | None = None,
@@ -439,13 +440,26 @@ def save_secure_credentials(
     ig_access_token: str | None = None,
     vault_dir: Path | str | None = None,
 ) -> dict:
-    """Encrypt & store Zernio credentials outside Git (0600); never returns plaintext secrets."""
+    """Encrypt & store Zernio credentials (including optional per-platform workspace API keys) outside Git (0600)."""
     current = read_encrypted_vault(vault_dir)
     next_data = dict(current)
 
     if zernio_api_key is not None and str(zernio_api_key).strip():
         next_data["zernioApiKey"] = str(zernio_api_key).strip()
         register_known_secret(next_data["zernioApiKey"])
+    if isinstance(zernio_platform_api_keys, dict):
+        merged_keys = dict(next_data.get("zernioPlatformApiKeys") or {})
+        for plat, pkey in zernio_platform_api_keys.items():
+            p_name = str(plat or "").strip().lower()
+            if not p_name:
+                continue
+            val = str(pkey or "").strip()
+            if val:
+                merged_keys[p_name] = val
+                register_known_secret(val)
+            else:
+                merged_keys.pop(p_name, None)
+        next_data["zernioPlatformApiKeys"] = merged_keys
     if zernio_default_account_id is not None:
         next_data["zernioDefaultAccountId"] = str(zernio_default_account_id).strip() or None
     if zernio_default_profile_id is not None:
@@ -494,8 +508,11 @@ def save_secure_credentials(
         "permissions": "0600",
         "vaultOutsideRepo": "/ShortVideo/" not in str(vfile),
         "vaultPath": str(vfile),
-        "zernioConfigured": bool(next_data.get("zernioApiKey")),
+        "zernioConfigured": bool(next_data.get("zernioApiKey") or next_data.get("zernioPlatformApiKeys")),
         "zernioKeyMask": mask_secret(next_data.get("zernioApiKey")),
+        "platformApiKeyMasks": {
+            p: mask_secret(k) for p, k in (next_data.get("zernioPlatformApiKeys") or {}).items()
+        },
         "defaultAccountId": next_data.get("zernioDefaultAccountId") or None,
         "defaultProfileId": next_data.get("zernioDefaultProfileId") or None,
         "defaultAccounts": dict(next_data.get("zernioDefaultAccounts") or {}),
@@ -534,6 +551,19 @@ def resolve_zernio_credentials(vault_dir: Path | str | None = None) -> dict:
     if webhook_secret:
         register_known_secret(webhook_secret)
 
+    platform_keys: dict[str, str] = {}
+    for p, pk in (vault.get("zernioPlatformApiKeys") or {}).items():
+        p_norm = str(p or "").strip().lower()
+        k_norm = str(pk or "").strip()
+        if p_norm and k_norm:
+            platform_keys[p_norm] = k_norm
+            register_known_secret(k_norm)
+    for plat_env in ("INSTAGRAM", "YOUTUBE", "FACEBOOK"):
+        env_pk = resolve_env_secret(f"ZERNIO_API_KEY_{plat_env}") or None
+        if env_pk:
+            platform_keys[plat_env.lower()] = env_pk
+            register_known_secret(env_pk)
+
     acct_map = dict(vault.get("zernioDefaultAccounts") or {})
     prof_map = dict(vault.get("zernioDefaultProfiles") or {})
     default_acc = (
@@ -553,13 +583,39 @@ def resolve_zernio_credentials(vault_dir: Path | str | None = None) -> dict:
 
     return {
         "apiKey": api_key,
-        "source": "env" if env_key else ("encrypted_vault" if vault_key else "none"),
+        "platformApiKeys": platform_keys,
+        "source": "env" if env_key else ("encrypted_vault" if (vault_key or platform_keys) else "none"),
         "defaultAccountId": default_acc,
         "defaultProfileId": default_prof,
         "defaultAccounts": acct_map,
         "defaultProfiles": prof_map,
         "webhookSecret": webhook_secret,
     }
+
+
+def resolve_zernio_api_key(
+    *,
+    platform: str | None = None,
+    account_id: str | None = None,
+    vault_dir: Path | str | None = None,
+) -> str | None:
+    """Resolve the exact Zernio API key for a platform/account workspace (falls back to primary key)."""
+    creds = resolve_zernio_credentials(vault_dir)
+    pkeys = creds.get("platformApiKeys") or {}
+    acct_map = creds.get("defaultAccounts") or {}
+
+    if platform:
+        pl = str(platform).strip().lower()
+        if pkeys.get(pl):
+            return pkeys[pl]
+
+    if account_id:
+        aid = str(account_id).strip()
+        for pl, mapped_aid in acct_map.items():
+            if mapped_aid == aid and pkeys.get(pl):
+                return pkeys[pl]
+
+    return creds.get("apiKey") or next(iter(pkeys.values()), None)
 
 
 def resolve_meta_credentials(
@@ -619,9 +675,14 @@ def get_credential_security_status(repo_dir: Path | str | None = None, vault_dir
 
     return {
         "zernio": {
-            "configured": bool(z["apiKey"]),
+            "configured": bool(z["apiKey"] or z.get("platformApiKeys")),
             "source": z["source"],
             "keyMask": mask_secret(z["apiKey"]),
+            "platformApiKeys": {
+                p: {"configured": True, "keyMask": mask_secret(k)}
+                for p, k in (z.get("platformApiKeys") or {}).items()
+            },
+            "multiWorkspaceEnabled": bool(z.get("platformApiKeys")),
             "defaultAccountId": z["defaultAccountId"],
             "defaultProfileId": z["defaultProfileId"],
             "defaultAccounts": z["defaultAccounts"],

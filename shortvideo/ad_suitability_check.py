@@ -224,14 +224,25 @@ def check_ad_suitability(
 
     public_figures = list(dict.fromkeys(m.group(0) for m in _PUBLIC_FIGURE_RE.finditer(combined)))
     trademark_brands = list(dict.fromkeys(m.group(0) for m in _TRADEMARK_BRAND_RE.finditer(combined)))
+    realistic_triggers = re.findall(
+        r"\b(photorealistic|real footage|cctv footage|leaked video|breaking news clip|voice clone|deepfake)\b",
+        combined,
+        re.I,
+    )
+    realistic_depiction_risk = bool(public_figures or realistic_triggers)
     ai_disclosure_check = {
-        "altered_or_synthetic_label_recommended": bool(public_figures),
+        "altered_or_synthetic_label_recommended": realistic_depiction_risk,
+        "recommended_youtube_contains_synthetic_media": realistic_depiction_risk,
+        "meta_ai_info_label_recommended": realistic_depiction_risk,
+        "realistic_depiction_risk": "HIGH" if realistic_depiction_risk else "LOW_STYLIZED_2D",
+        "realistic_triggers_detected": list(dict.fromkeys(t.lower() for t in realistic_triggers))[:6],
         "public_figures_detected": public_figures[:6],
         "trademark_brands_detected": trademark_brands[:6],
         "reason": (
-            f"Real public figure(s) referenced ({', '.join(public_figures[:4])}): if realistically depicted or voice-mimicked, check 'Yes' on YouTube Studio 'Altered or synthetic content'."
-            if public_figures
-            else "Stylized 2D comic What-If content with fictional/abstract framing — generally exempt from YouTube's realistic 'Altered or synthetic content' label."
+            f"Real public figure/realistic cue detected ({', '.join((public_figures + realistic_triggers)[:4])}): "
+            "set YouTube Studio 'containsSyntheticMedia=true' and Meta 'AI info' label if depicted realistically."
+            if realistic_depiction_risk
+            else "Stylized 2D comic What-If content with fictional/abstract framing — generally exempt from YouTube's realistic 'Altered or synthetic content' label and Meta 'AI info' penalty."
         ),
     }
 

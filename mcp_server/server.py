@@ -58,6 +58,16 @@ from shortvideo.zernio_security import (
     save_secure_credentials,
     verify_zernio_webhook_signature,
 )
+from shortvideo.policy_kb import read_policy_kb, upsert_policy_entry, verify_policy_sources
+from shortvideo.repo_memory import (
+    append_or_update_lesson,
+    load_repo_memory,
+    record_episode_journal,
+    reflect_and_persist_memory,
+    search_memory_history,
+    sync_memory_with_git,
+    upsert_memory_note,
+)
 from shortvideo.zernio_service import (
     complete_connection,
     create_connection,
@@ -922,7 +932,11 @@ CORE_TOOLS = [
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["status", "save", "clear", "guard_config", "verify_auth", "discover_accounts"], "default": "status"},
-                "zernio_api_key": {"type": "string", "description": "Zernio API key (prefer ZERNIO_API_KEY env; saved encrypted at 0600 if provided)."},
+                "zernio_api_key": {"type": "string", "description": "Primary Zernio API key (e.g. IG+YT workspace; saved encrypted at 0600 outside Git)."},
+                "platform_api_keys": {
+                    "type": "object",
+                    "description": "Optional per-platform secondary Zernio API keys stored encrypted in the same vault, e.g. {facebook: '<key_2>'} for a separate Zernio workspace.",
+                },
                 "default_account_id": {"type": "string", "description": "Default primary Zernio accountId (e.g. Instagram)."},
                 "default_profile_id": {"type": "string", "description": "Default Zernio profileId."},
                 "default_accounts": {
@@ -1254,6 +1268,78 @@ CORE_TOOLS = [
                 "cursor": {"type": "string"},
             },
             "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_read_policy_kb",
+        "description": (
+            "Read ShortVideo's source-verified official platform Policy Knowledge Base (YouTube YPP/Inauthentic Content/"
+            "AI Disclosure/Shorts API, Instagram Recommendations/AI Info/India monetization, Facebook Content Monetization/"
+            "Reels API, Zernio v2 limits). Flags stale rules > max_age_days. Can also upsert strictly verified official entries."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["read", "upsert"], "default": "read"},
+                "platform": {"type": "string", "description": "Optional filter: youtube, instagram, facebook, meta, zernio."},
+                "topic": {"type": "string", "description": "Optional topic filter (e.g. ai_disclosure, monetization_ai, api_limits)."},
+                "max_age_days": {"type": "number", "default": 30},
+                "include_docs": {"type": "boolean", "default": False},
+                "entry": {"type": "object", "description": "Official policy entry for action='upsert' (must cite allowed primary HTTPS domain)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_verify_policy_sources",
+        "description": (
+            "Ping primary official policy documentation URLs referenced by knowledge/policies/policy_registry.json "
+            "to detect moved, dead, or bot-gated platform policy pages without mutating repo files."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "platform": {"type": "string", "description": "Optional platform filter."},
+                "timeout_sec": {"type": "number", "default": 8},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shortvideo_sync_memory",
+        "description": (
+            "Hermes-inspired GitHub-backed persistent channel memory inside memory/ (CREATOR_PROFILE.md, CHANNEL_MEMORY.md, "
+            "CONTENT_STRATEGY.md, episodes_journal.jsonl, lessons_ledger.jsonl). Supports load, search, note, lesson, "
+            "episode, reflect, git_status, pull, and push ('chore(memory): ... [skip ci]' — zero VERSION bump)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["load", "search", "note", "lesson", "episode", "reflect", "git_status", "pull", "push"],
+                    "default": "load",
+                },
+                "query": {"type": "string"},
+                "target": {"type": "string", "enum": ["profile", "channel", "strategy"], "default": "channel"},
+                "note_action": {"type": "string", "enum": ["add", "patch", "remove"], "default": "add"},
+                "content": {"type": "string"},
+                "old_text": {"type": "string"},
+                "rule_id": {"type": "string"},
+                "domain": {"type": "string"},
+                "rule": {"type": "string"},
+                "why": {"type": "string"},
+                "fix": {"type": "string"},
+                "episode": {"type": "object"},
+                "lesson": {"type": "object"},
+                "memory_note": {"type": "object"},
+                "strategy_text": {"type": "string"},
+                "push_git": {"type": "boolean", "default": False},
+                "commit_message": {"type": "string"},
+                "recent_episodes": {"type": "number", "default": 10},
+                "limit": {"type": "number", "default": 10},
+            },
             "additionalProperties": False,
         },
     },
@@ -1859,6 +1945,63 @@ def handle_tool_call(name: str, args: dict) -> dict:
             res["tools_refreshed_in_memory"] = _refresh_tools_from_disk()
         return res
 
+    if name == "shortvideo_read_policy_kb":
+        act = str(args.get("action") or "read").strip().lower()
+        if act == "upsert":
+            return upsert_policy_entry(args.get("entry") or {})
+        return read_policy_kb(
+            platform=args.get("platform", ""),
+            topic=args.get("topic", ""),
+            max_age_days=int(args.get("max_age_days", 30)),
+            include_docs=bool(args.get("include_docs", False)),
+        )
+
+    if name == "shortvideo_verify_policy_sources":
+        return verify_policy_sources(
+            platform=args.get("platform", ""),
+            timeout_sec=float(args.get("timeout_sec", 8.0)),
+        )
+
+    if name == "shortvideo_sync_memory":
+        act = str(args.get("action") or "load").strip().lower()
+        if act == "load":
+            return load_repo_memory(recent_episodes=int(args.get("recent_episodes", 10)))
+        if act == "search":
+            return search_memory_history(args.get("query", ""), limit=int(args.get("limit", 10)))
+        if act == "note":
+            return upsert_memory_note(
+                target=args.get("target", "channel"),
+                action=args.get("note_action", "add"),
+                content=args.get("content", ""),
+                old_text=args.get("old_text", ""),
+            )
+        if act == "lesson":
+            return append_or_update_lesson(
+                rule_id=args.get("rule_id", ""),
+                domain=args.get("domain", "general"),
+                rule=args.get("rule", ""),
+                why=args.get("why", ""),
+                fix=args.get("fix", ""),
+            )
+        if act == "episode":
+            return record_episode_journal(args.get("episode") or {})
+        if act == "reflect":
+            return reflect_and_persist_memory(
+                episode=args.get("episode"),
+                lesson=args.get("lesson"),
+                memory_note=args.get("memory_note"),
+                strategy_text=args.get("strategy_text", ""),
+                push_git=bool(args.get("push_git", False)),
+                commit_message=args.get("commit_message", ""),
+            )
+        if act == "git_status":
+            return sync_memory_with_git(action="status")
+        if act == "pull":
+            return sync_memory_with_git(action="pull")
+        if act == "push":
+            return sync_memory_with_git(action="push", message=args.get("commit_message", ""))
+        raise ValueError(f"Unknown action for shortvideo_sync_memory: {act}")
+
     if name == "zernio_auth_security":
         act = str(args.get("action") or "status").strip().lower()
         if act == "verify_auth":
@@ -1868,6 +2011,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if act == "save":
             res = save_secure_credentials(
                 zernio_api_key=args.get("zernio_api_key"),
+                zernio_platform_api_keys=args.get("platform_api_keys"),
                 zernio_default_account_id=args.get("default_account_id"),
                 zernio_default_profile_id=args.get("default_profile_id"),
                 zernio_default_accounts=args.get("default_accounts"),

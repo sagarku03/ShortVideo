@@ -31,6 +31,11 @@ DEFAULT_BRANCH = "main"
 _LEDGER_REL_FILES = {
     "registry/published_videos.json",
     "registry/suggested_topics.json",
+    "memory/CREATOR_PROFILE.md",
+    "memory/CHANNEL_MEMORY.md",
+    "memory/CONTENT_STRATEGY.md",
+    "memory/episodes_journal.jsonl",
+    "memory/lessons_ledger.jsonl",
 }
 
 

@@ -11,7 +11,13 @@ from urllib.parse import quote
 
 from .zernio_client import upload_local_media, wait_for_job, zernio_request
 from .zernio_safety_guard import evaluate_publish_safety, get_guard_config, record_publish_attempt
-from .zernio_security import mask_secret, redact_secrets, resolve_zernio_credentials, save_secure_credentials
+from .zernio_security import (
+    mask_secret,
+    redact_secrets,
+    resolve_zernio_api_key,
+    resolve_zernio_credentials,
+    save_secure_credentials,
+)
 
 
 def _require_account_id(explicit_account_id: str | None = None, platform: str = "instagram") -> str:
@@ -45,55 +51,87 @@ def _require_profile_id(explicit_profile_id: str | None = None, platform: str | 
 
 
 def discover_and_bind_accounts(*, vault_dir: Path | str | None = None) -> dict:
-    """Verify Zernio key, discover all profiles & IG/YT/FB accounts, and bind them in the encrypted mobile vault."""
-    auth_res = verify_auth_and_usage()
-    raw_profiles = list_profiles()
-    raw_accounts = list_accounts(limit=100)
-
-    prof_items = (
-        raw_profiles
-        if isinstance(raw_profiles, list)
-        else (raw_profiles.get("profiles") or raw_profiles.get("data") or [])
-    )
-    acct_items = (
-        raw_accounts
-        if isinstance(raw_accounts, list)
-        else (raw_accounts.get("accounts") or raw_accounts.get("data") or [])
-    )
+    """Verify Primary + all configured per-platform Zernio API keys and bind IG/YT/FB accounts in the encrypted vault."""
+    creds = resolve_zernio_credentials(vault_dir)
+    key_entries: list[tuple[str, str]] = []
+    seen_keys: set[str] = set()
+    if creds.get("apiKey"):
+        key_entries.append(("primary", creds["apiKey"]))
+        seen_keys.add(creds["apiKey"])
+    for plat_name, pk in (creds.get("platformApiKeys") or {}).items():
+        if pk and pk not in seen_keys:
+            key_entries.append((plat_name, pk))
+            seen_keys.add(pk)
+    if not key_entries:
+        raise ValueError("No Zernio API key configured. Save primary or platform_api_keys first.")
 
     clean_profiles: list[dict] = []
-    for p in prof_items:
-        if not isinstance(p, dict):
-            continue
-        pid = str(p.get("id") or p.get("_id") or "").strip()
-        if pid:
-            clean_profiles.append({"id": pid, "name": p.get("name") or ""})
-
+    seen_prof_ids: set[str] = set()
     acct_map: dict[str, str] = {}
     prof_map: dict[str, str] = {}
     clean_accounts: list[dict] = []
-    for a in acct_items:
-        if not isinstance(a, dict):
-            continue
-        aid = str(a.get("id") or a.get("_id") or "").strip()
-        plat = str(a.get("platform") or "").strip().lower()
-        p_raw = a.get("profileId") or a.get("profile")
-        if isinstance(p_raw, dict):
-            apid = str(p_raw.get("id") or p_raw.get("_id") or "").strip()
-        else:
-            apid = str(p_raw or "").strip()
-        if aid and plat:
-            if plat not in acct_map:
-                acct_map[plat] = aid
-            if apid and plat not in prof_map:
-                prof_map[plat] = apid
-            clean_accounts.append({
-                "id": aid,
-                "platform": plat,
-                "profileId": apid or None,
-                "username": a.get("username") or a.get("displayName") or a.get("name") or None,
-                "status": a.get("status") or ("active" if a.get("isActive", True) else "inactive"),
-            })
+    workspace_reports: list[dict] = []
+    primary_auth = None
+    primary_usage = None
+
+    for label, tok in key_entries:
+        auth_res = verify_auth_and_usage(api_key=tok, vault_dir=vault_dir)
+        if label == "primary" or primary_auth is None:
+            primary_auth = auth_res.get("auth")
+            primary_usage = auth_res.get("usage")
+        raw_profiles = zernio_request(version="v2", method="GET", path="/profiles", api_key=tok, vault_dir=vault_dir)["data"]
+        raw_accounts = zernio_request(
+            version="v2",
+            method="GET",
+            path="/accounts",
+            query={"limit": 100, "include": "permissions"},
+            api_key=tok,
+            vault_dir=vault_dir,
+        )["data"]
+
+        prof_items = raw_profiles if isinstance(raw_profiles, list) else (raw_profiles.get("profiles") or raw_profiles.get("data") or [])
+        acct_items = raw_accounts if isinstance(raw_accounts, list) else (raw_accounts.get("accounts") or raw_accounts.get("data") or [])
+
+        ws_accs = 0
+        for p in prof_items:
+            if not isinstance(p, dict):
+                continue
+            pid = str(p.get("id") or p.get("_id") or "").strip()
+            if pid and pid not in seen_prof_ids:
+                seen_prof_ids.add(pid)
+                clean_profiles.append({"id": pid, "name": p.get("name") or "", "workspace": label})
+
+        for a in acct_items:
+            if not isinstance(a, dict):
+                continue
+            aid = str(a.get("id") or a.get("_id") or "").strip()
+            plat = str(a.get("platform") or "").strip().lower()
+            p_raw = a.get("profileId") or a.get("profile")
+            apid = str((p_raw.get("id") or p_raw.get("_id")) if isinstance(p_raw, dict) else (p_raw or "")).strip()
+            if aid and plat:
+                ws_accs += 1
+                # Prefer explicit workspace key match (e.g. 'facebook' key owns 'facebook' account)
+                should_bind = (plat not in acct_map) or (label == plat)
+                if should_bind:
+                    acct_map[plat] = aid
+                    if apid:
+                        prof_map[plat] = apid
+                clean_accounts.append({
+                    "id": aid,
+                    "platform": plat,
+                    "workspace": label,
+                    "profileId": apid or None,
+                    "username": a.get("username") or a.get("displayName") or a.get("name") or None,
+                    "status": a.get("status") or ("active" if a.get("isActive", True) else "inactive"),
+                })
+
+        workspace_reports.append({
+            "workspace": label,
+            "keyMask": mask_secret(tok),
+            "auth": auth_res.get("auth"),
+            "usage": auth_res.get("usage"),
+            "accountsFound": ws_accs,
+        })
 
     primary_acc = acct_map.get("instagram") or acct_map.get("youtube") or next(iter(acct_map.values()), None)
     primary_prof = (
@@ -111,8 +149,9 @@ def discover_and_bind_accounts(*, vault_dir: Path | str | None = None) -> dict:
     )
     return redact_secrets({
         "discovered": True,
-        "auth": auth_res.get("auth"),
-        "usage": auth_res.get("usage"),
+        "auth": primary_auth,
+        "usage": primary_usage,
+        "workspaces": workspace_reports,
         "profilesCount": len(clean_profiles),
         "accountsCount": len(clean_accounts),
         "profiles": clean_profiles,
@@ -121,6 +160,7 @@ def discover_and_bind_accounts(*, vault_dir: Path | str | None = None) -> dict:
         "defaultProfileId": saved.get("defaultProfileId"),
         "defaultAccounts": saved.get("defaultAccounts"),
         "defaultProfiles": saved.get("defaultProfiles"),
+        "platformApiKeyMasks": saved.get("platformApiKeyMasks"),
         "vaultPath": saved.get("vaultPath"),
     })
 
@@ -130,12 +170,17 @@ def discover_and_bind_accounts(*, vault_dir: Path | str | None = None) -> dict:
 # =========================================================================
 
 
-def verify_auth_and_usage() -> dict:
-    """Verify API key validity and read workspace usage counters."""
-    auth_info = zernio_request(version="v2", method="GET", path="/auth/verify")["data"]
+def verify_auth_and_usage(
+    *,
+    platform: str | None = None,
+    api_key: str | None = None,
+    vault_dir: Path | str | None = None,
+) -> dict:
+    """Verify API key validity and read workspace usage counters (routes by platform workspace key if set)."""
+    auth_info = zernio_request(version="v2", method="GET", path="/auth/verify", platform=platform, api_key=api_key, vault_dir=vault_dir)["data"]
     usage_info = None
     try:
-        usage_info = zernio_request(version="v2", method="GET", path="/usage")["data"]
+        usage_info = zernio_request(version="v2", method="GET", path="/usage", platform=platform, api_key=api_key, vault_dir=vault_dir)["data"]
     except Exception:
         usage_info = None
     return {"auth": auth_info, "usage": usage_info}
@@ -181,19 +226,61 @@ def delete_profile(*, profile_id: str) -> dict:
 
 
 def list_accounts(*, platform: str = "", profile_id: str = "", status: str = "", limit: int = 50, cursor: str = "") -> dict:
-    return zernio_request(
-        version="v2",
-        method="GET",
-        path="/accounts",
-        query={
-            "platform": platform,
-            "profileId": profile_id,
-            "status": status,
-            "limit": limit,
-            "cursor": cursor,
-            "include": "permissions",
-        },
-    )["data"]
+    if platform or profile_id:
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/accounts",
+            platform=platform or None,
+            query={
+                "platform": platform,
+                "profileId": profile_id,
+                "status": status,
+                "limit": limit,
+                "cursor": cursor,
+                "include": "permissions",
+            },
+        )["data"]
+
+    creds = resolve_zernio_credentials()
+    keys: list[tuple[str, str]] = []
+    seen_k: set[str] = set()
+    if creds.get("apiKey"):
+        keys.append(("primary", creds["apiKey"]))
+        seen_k.add(creds["apiKey"])
+    for pl, pk in (creds.get("platformApiKeys") or {}).items():
+        if pk and pk not in seen_k:
+            keys.append((pl, pk))
+            seen_k.add(pk)
+    if len(keys) <= 1:
+        return zernio_request(
+            version="v2",
+            method="GET",
+            path="/accounts",
+            query={"status": status, "limit": limit, "cursor": cursor, "include": "permissions"},
+        )["data"]
+
+    merged: list[dict] = []
+    seen_ids: set[str] = set()
+    for _, tok in keys:
+        res = zernio_request(
+            version="v2",
+            method="GET",
+            path="/accounts",
+            api_key=tok,
+            query={"status": status, "limit": limit, "cursor": cursor, "include": "permissions"},
+        )["data"]
+        items = res if isinstance(res, list) else (res.get("accounts") or res.get("data") or [])
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            aid = str(it.get("id") or it.get("_id") or "")
+            if aid and aid in seen_ids:
+                continue
+            if aid:
+                seen_ids.add(aid)
+            merged.append(it)
+    return {"accounts": merged}
 
 
 def get_account(*, account_id: str | None = None) -> dict:
@@ -883,11 +970,11 @@ def publish_or_schedule_post(
 
     resolved_cover_url = cover_url or pre_ig_opts.get("thumbnailUrl") or pre_yt_opts.get("thumbnailUrl")
     if not resolved_cover_url and cover_path:
-        resolved_cover_url = upload_local_media(file_path=cover_path)["url"]
+        resolved_cover_url = upload_local_media(file_path=cover_path, platform=platform, account_id=primary_account_id)["url"]
 
     resolved_media: list[dict] = []
     for idx, lf in enumerate(local_files):
-        up = upload_local_media(file_path=lf)
+        up = upload_local_media(file_path=lf, platform=platform, account_id=primary_account_id)
         m_item: dict[str, Any] = {
             "type": _infer_media_type(up["url"]),
             "url": up["url"],
@@ -985,10 +1072,24 @@ def publish_or_schedule_post(
         payload["publishNow"] = bool(effective_publish_now or not is_draft)
 
     if validate_only:
-        res_data = zernio_request(version="v2", method="POST", path="/posts/validations", body=payload)["data"]
+        res_data = zernio_request(
+            version="v2",
+            method="POST",
+            path="/posts/validations",
+            body=payload,
+            platform=platform,
+            account_id=primary_account_id,
+        )["data"]
         return {"validated": True, "payloadPreview": redact_secrets(payload), "result": res_data}
 
-    create_res = zernio_request(version="v2", method="POST", path="/posts", body=payload)
+    create_res = zernio_request(
+        version="v2",
+        method="POST",
+        path="/posts",
+        body=payload,
+        platform=platform,
+        account_id=primary_account_id,
+    )
     create_data = create_res.get("data") or {}
     job_result = None
     final_post = create_data
@@ -997,13 +1098,15 @@ def publish_or_schedule_post(
 
     if wait_for_completion and create_res["status"] == 202 and (create_res.get("location") or post_id):
         job_target = str(create_res.get("location") or f"job_post_{post_id}")
-        job_result = wait_for_job(job_target)
+        job_result = wait_for_job(job_target, platform=platform, account_id=primary_account_id)
         if post_id:
             final_post = zernio_request(
                 version="v2",
                 method="GET",
                 path=f"/posts/{quote(str(post_id), safe='')}",
                 query={"include": "platformOptions"},
+                platform=platform,
+                account_id=primary_account_id,
             )["data"]
 
     recorded_status = "draft" if is_draft else ("scheduled" if (effective_scheduled or queued_from_profile or queue_id) else "published")
@@ -1182,6 +1285,22 @@ def publish_episode_via_zernio(
         **({"firstComment": pinned_comment} if pinned_comment else {}),
         **dict(instagram_options or {}),
     }
+    auto_synth_meta = None
+    if "youtube" in target_plats and "containsSyntheticMedia" not in (youtube_options or {}):
+        try:
+            from .ad_suitability_check import check_ad_suitability
+
+            ad_chk = check_ad_suitability(
+                script_text=" ".join(
+                    str(p.get("text", "") if isinstance(p, dict) else p) for p in (cfg.get("phrases") or [])
+                ) or yt_desc,
+                title=yt_title,
+                header_text=str(cfg.get("topic") or ""),
+            )
+            auto_synth_meta = bool((ad_chk.get("ai_disclosure_check") or {}).get("altered_or_synthetic_label_recommended"))
+        except Exception:
+            auto_synth_meta = None
+
     merged_yt_opts = {
         "title": yt_title,
         "visibility": "public",
@@ -1189,6 +1308,7 @@ def publish_episode_via_zernio(
         "categoryId": "24",
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
+        **({"containsSyntheticMedia": auto_synth_meta} if auto_synth_meta is not None else {}),
         **({"tags": yt_tags[:14]} if yt_tags else {}),
         **({"firstComment": pinned_comment} if pinned_comment else {}),
         **dict(youtube_options or {}),
@@ -1211,79 +1331,98 @@ def publish_episode_via_zernio(
         except Exception:
             pass
 
-    primary_plat = target_plats[0]
-    primary_acc = acct_map.get(primary_plat) or (creds.get("defaultAccountId") if primary_plat == "instagram" else None)
-    if not primary_acc and not (is_draft and profile_id):
-        primary_acc = _require_account_id(None, platform=primary_plat)
+    # Group target platforms by resolved Zernio API-key workspace so IG+YT (Key 1) and FB (Key 2) publish seamlessly.
+    import hashlib
 
-    if primary_plat == "instagram":
-        primary_content = ig_caption
-        primary_title = ""
-        prim_ig_opts = merged_ig_opts
-        prim_yt_opts = {}
-    elif primary_plat == "youtube":
-        primary_content = yt_desc
-        primary_title = merged_yt_opts.get("title") or yt_title
-        prim_ig_opts = {}
-        prim_yt_opts = merged_yt_opts
-    else:
-        primary_content = fb_desc
-        primary_title = fb_title
-        prim_ig_opts = {}
-        prim_yt_opts = {}
+    key_groups: list[tuple[str, str, list[str]]] = []
+    seen_group_idx: dict[str, int] = {}
+    for pl in target_plats:
+        acc_id = acct_map.get(pl) or (creds.get("defaultAccountId") if pl == "instagram" else None)
+        ws_key = resolve_zernio_api_key(platform=pl, account_id=acc_id) or ""
+        fp = hashlib.sha256(ws_key.encode("utf-8")).hexdigest()[:10] if ws_key else "primary"
+        if fp not in seen_group_idx:
+            seen_group_idx[fp] = len(key_groups)
+            key_groups.append((fp, ws_key, [pl]))
+        else:
+            key_groups[seen_group_idx[fp]][2].append(pl)
 
-    extra_platforms: list[dict] = []
-    for extra_pl in target_plats[1:]:
-        acc_id = acct_map.get(extra_pl)
-        if not acc_id:
-            raise ValueError(
-                f"No connected Zernio accountId found for platform '{extra_pl}'. "
-                "Save it via zernio_auth_security(default_accounts={...}) or pass account_ids."
-            )
-        if extra_pl == "instagram":
-            extra_platforms.append({
-                "platform": "instagram",
-                "accountId": acc_id,
-                "customContent": ig_caption,
-                "platformOptions": merged_ig_opts,
-            })
-        elif extra_pl == "youtube":
-            extra_platforms.append({
-                "platform": "youtube",
-                "accountId": acc_id,
-                "customContent": yt_desc,
-                "platformOptions": merged_yt_opts,
-            })
-        elif extra_pl == "facebook":
-            extra_platforms.append({
-                "platform": "facebook",
-                "accountId": acc_id,
-                "customContent": fb_desc,
-                "platformOptions": {"title": fb_title},
-            })
+    def _build_batch_args(batch_plats: list[str]) -> tuple[str, str | None, str, str, dict, dict, list[dict]]:
+        prim_pl = batch_plats[0]
+        prim_acc = acct_map.get(prim_pl) or (creds.get("defaultAccountId") if prim_pl == "instagram" else None)
+        if not prim_acc and not (is_draft and profile_id):
+            prim_acc = _require_account_id(None, platform=prim_pl)
+        if prim_pl == "instagram":
+            pc, pt, p_ig, p_yt = ig_caption, "", merged_ig_opts, {}
+        elif prim_pl == "youtube":
+            pc, pt, p_ig, p_yt = yt_desc, (merged_yt_opts.get("title") or yt_title), {}, merged_yt_opts
+        else:
+            pc, pt, p_ig, p_yt = fb_desc, fb_title, {}, {}
+        extras: list[dict] = []
+        for ex_pl in batch_plats[1:]:
+            ex_acc = acct_map.get(ex_pl)
+            if not ex_acc:
+                raise ValueError(
+                    f"No connected Zernio accountId found for platform '{ex_pl}'. "
+                    "Save it via zernio_auth_security(default_accounts={...}) or pass account_ids."
+                )
+            if ex_pl == "instagram":
+                extras.append({"platform": "instagram", "accountId": ex_acc, "customContent": ig_caption, "platformOptions": merged_ig_opts})
+            elif ex_pl == "youtube":
+                extras.append({"platform": "youtube", "accountId": ex_acc, "customContent": yt_desc, "platformOptions": merged_yt_opts})
+            elif ex_pl == "facebook":
+                extras.append({"platform": "facebook", "accountId": ex_acc, "customContent": fb_desc, "platformOptions": {"title": fb_title}})
+        return prim_pl, prim_acc, pc, pt, p_ig, p_yt, extras
 
-    pub_res = publish_or_schedule_post(
-        account_id=primary_acc,
-        profile_id=profile_id,
-        platform=primary_plat,
-        additional_platforms=extra_platforms,
-        content=primary_content,
-        title=primary_title,
-        tags=yt_tags[:14] if "youtube" in target_plats else [],
-        media_path=resolved_video,
-        cover_path=upload_cover,
-        subtitles=subtitles_payload,
-        publish_now=publish_now,
-        scheduled_for=scheduled_for,
-        timezone=timezone,
-        is_draft=is_draft,
-        validate_only=validate_only,
-        auto_space_schedule=auto_space_schedule,
-        bypass_safety_guard=bypass_safety_guard,
-        is_trial=is_trial,
-        instagram_options=prim_ig_opts,
-        youtube_options=prim_yt_opts,
-    )
+    batch_results: list[dict] = []
+    for b_idx, (fp, _ws_key, b_plats) in enumerate(key_groups):
+        prim_pl, prim_acc, pc, pt, p_ig, p_yt, extras = _build_batch_args(b_plats)
+        b_res = publish_or_schedule_post(
+            account_id=prim_acc,
+            profile_id=profile_id if b_idx == 0 else None,
+            platform=prim_pl,
+            additional_platforms=extras,
+            content=pc,
+            title=pt,
+            tags=yt_tags[:14] if "youtube" in b_plats else [],
+            media_path=resolved_video,
+            cover_path=upload_cover,
+            subtitles=subtitles_payload if b_idx == 0 or "youtube" in b_plats else [],
+            publish_now=publish_now,
+            scheduled_for=scheduled_for,
+            timezone=timezone,
+            is_draft=is_draft,
+            validate_only=validate_only,
+            auto_space_schedule=auto_space_schedule if b_idx == 0 else False,
+            # Secondary workspaces post the exact same video to a DIFFERENT platform/account (e.g. Facebook).
+            bypass_safety_guard=(bypass_safety_guard or b_idx > 0),
+            is_trial=is_trial if prim_pl == "instagram" else False,
+            instagram_options=p_ig,
+            youtube_options=p_yt,
+        )
+        b_res["workspaceKeyFp"] = fp
+        b_res["batchPlatforms"] = b_plats
+        batch_results.append(b_res)
+
+    pub_res = dict(batch_results[0])
+    if len(batch_results) > 1:
+        merged_platforms: list[dict] = []
+        merged_warnings: list[Any] = []
+        for br in batch_results:
+            merged_platforms.extend(br.get("platforms") or [])
+            merged_warnings.extend(br.get("warnings") or [])
+        pub_res["success"] = all(bool(br.get("success")) for br in batch_results)
+        pub_res["multiWorkspace"] = True
+        pub_res["workspaces"] = {
+            ",".join(br["batchPlatforms"]): {
+                "workspaceKeyFp": br["workspaceKeyFp"],
+                "postId": br.get("postId"),
+                "status": br.get("status"),
+                "platforms": br.get("platforms") or [],
+            }
+            for br in batch_results
+        }
+        pub_res["platforms"] = merged_platforms
+        pub_res["warnings"] = merged_warnings
 
     if mark_published_in_ledger and not is_draft and not validate_only and pub_res.get("success"):
         try:
@@ -1307,6 +1446,27 @@ def publish_episode_via_zernio(
                 sync_git=sync_git,
             )
             pub_res["published_history_updated"] = bool(ledger_upd.get("status") == "published")
+            if sync_git:
+                try:
+                    from .repo_memory import reflect_and_persist_memory
+
+                    mem_res = reflect_and_persist_memory(
+                        episode={
+                            "canonical_key": cfg.get("canonical_key") or "",
+                            "topic": cfg.get("topic") or yt_title,
+                            "title_yt": yt_title,
+                            "category_id": merged_yt_opts.get("categoryId"),
+                            "duration_sec": cfg.get("duration"),
+                            "platforms": target_plats,
+                            "platform_urls": urls_found,
+                            "published_at": pub_res.get("scheduledFor"),
+                        },
+                        push_git=True,
+                        commit_message=f"record published episode {cfg.get('canonical_key') or yt_title[:40]}",
+                    )
+                    pub_res["repo_memory_synced"] = bool(mem_res.get("ok"))
+                except Exception as mem_exc:
+                    pub_res["repo_memory_warning"] = str(mem_exc)
         except Exception as exc:
             pub_res["published_history_warning"] = str(exc)
 
@@ -1582,6 +1742,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/posts",
+            platform=platform or None,
+            account_id=account_id or None,
             query={
                 "accountId": account_id,
                 "profileId": profile_id,
@@ -1606,6 +1768,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/accounts",
+            platform=platform or None,
+            account_id=account_id or None,
             query={
                 "accountId": account_id,
                 "profileId": profile_id,
@@ -1625,6 +1789,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/accounts",
+            platform=platform or None,
+            account_id=aid or None,
             query={
                 "accountId": aid,
                 "profileId": profile_id,

@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "last_updated_utc": "2026-12-20T00:00:00Z",
+  "verification_policy": "Only primary official platform/standard documentation domains are permitted. Third-party blogs are blocked without an official primary citation.",
+  "allowed_primary_domains": [
+    "support.google.com",
+    "developers.google.com",
+    "blog.youtube",
+    "youtube.com",
+    "help.instagram.com",
+    "transparency.meta.com",
+    "developers.facebook.com",
+    "creators.facebook.com",
+    "about.fb.com",
+    "business.facebook.com",
+    "docs.zernio.com",
+    "zernio.com",
+    "c2pa.org",
+    "iptc.org",
+    "github.com"
+  ],
+  "entries": [
+    {
+      "id": "yt_inauthentic_content_policy",
+      "platform": "youtube",
+      "topic": "monetization_ai",
+      "title": "YouTube Inauthentic Content Policy (formerly Repetitious Content)",
+      "summary": "YouTube renamed 'repetitious content' to 'inauthentic content' to clarify that mass-produced, heavily templated, low-effort content is ineligible for YPP. AI tools (TTS voiceovers, AI art) are NOT banned when paired with original scripting, distinct stories, visual editing, and authentic creative value.",
+      "primary_official_url": "https://support.google.com/youtube/answer/1311392",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Vary narrative modes, BGM moods, hooks, and visual pacing across consecutive episodes; keep 21+ unique scenes and 50+ source research per script."
+    },
+    {
+      "id": "yt_altered_synthetic_disclosure",
+      "platform": "youtube",
+      "topic": "ai_disclosure",
+      "title": "Disclosing Altered or Synthetic Content (GenAI)",
+      "summary": "Creators must disclose realistic altered or synthetic media that viewers could mistake for real people, places, or events (including cloning a real person's voice or realistic fake events). Clearly unrealistic 2D animation/cartoons and generic non-impersonating narration voices do NOT require disclosure.",
+      "primary_official_url": "https://support.google.com/youtube/answer/14328491",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Keep containsSyntheticMedia=false for pure stylized 2D comic scenarios without real public figures; auto-set true when real public figures or photorealistic depictions are referenced."
+    },
+    {
+      "id": "yt_advertiser_friendly_edsa",
+      "platform": "youtube",
+      "topic": "ad_suitability",
+      "title": "Advertiser-Friendly Guidelines & EDSA Context",
+      "summary": "Green-dollar ads require avoiding excessive profanity, graphic violence, adult content, self-harm, illicit drug/weapon instructions, hate speech, and exploitative tragedies. Educational, Documentary, Scientific, or Artistic (EDSA) framing mitigates analytical/non-graphic historical or hypothetical topics.",
+      "primary_official_url": "https://support.google.com/youtube/answer/6162278",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Run shortvideo_check_youtube_ad_safety before publishing; frame scenarios strictly as educational/scientific What-Ifs."
+    },
+    {
+      "id": "yt_ypp_eligibility_india",
+      "platform": "youtube",
+      "topic": "monetization_eligibility",
+      "title": "YouTube Partner Program Eligibility Thresholds (India Eligible)",
+      "summary": "Tier 1 (Fan Funding/Shopping): 500 subscribers + 3 uploads/90d + (3,000 watch hrs/yr OR 3M Shorts views/90d). Tier 2 (Ad Revenue): 1,000 subscribers + (4,000 watch hrs/yr OR 10M public Shorts views/90d). Requires zero active Community Guidelines strikes, 2FA, and AdSense for YouTube.",
+      "primary_official_url": "https://support.google.com/youtube/answer/72851",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Track Shorts public views toward 3M/10M 90-day milestones and keep zero strikes."
+    },
+    {
+      "id": "yt_shorts_monetization_pool",
+      "platform": "youtube",
+      "topic": "shorts_monetization",
+      "title": "YouTube Shorts Monetization & Revenue Share",
+      "summary": "Eligible YPP creators earn 45% of allocated Shorts Creator Pool ad revenue after music licensing deductions. Unedited third-party clips, static loops, and watermarked reposts violate Shorts originality rules.",
+      "primary_official_url": "https://support.google.com/youtube/answer/12504220",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Use clean watermark-free original 2D comic MP4s with original Hindi VO and royalty-free BGM."
+    },
+    {
+      "id": "yt_spam_links_metadata",
+      "platform": "youtube",
+      "topic": "metadata_spam",
+      "title": "YouTube Spam, Deceptive Metadata & Non-Clickable Shorts Links",
+      "summary": "External links inside Shorts descriptions, comments, and vertical live feeds are non-clickable to prevent spam/phishing. Misleading titles/thumbnails, keyword stuffing, and repetitive comment spam risk strikes or termination.",
+      "primary_official_url": "https://support.google.com/youtube/answer/2801973",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Keep Shorts titles clear with core subject noun (never vague clickbait), clean Hindi descriptions with Search Topics, and zero external URL spam."
+    },
+    {
+      "id": "yt_community_strikes_90d",
+      "platform": "youtube",
+      "topic": "strikes",
+      "title": "Community Guidelines Warning & 90-Day Strike Basics",
+      "summary": "First-time violations issue a warning (expirable 90 days after optional policy training if not repeated). Active strikes expire after 90 days; 3 active strikes within 90 days result in permanent channel termination.",
+      "primary_official_url": "https://support.google.com/youtube/answer/2802032",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Never publish unverified medical/financial advice or misleading real-world tragedy claims."
+    },
+    {
+      "id": "yt_data_api_v3_insert_synthetic",
+      "platform": "youtube",
+      "topic": "api_specs",
+      "title": "YouTube Data API v3 videos.insert & Quota Buckets",
+      "summary": "No standalone Shorts API flag exists; vertical 9:16 videos under Shorts duration auto-classify. Supports snippet.categoryId (24=Entertainment), snippet.defaultLanguage, status.selfDeclaredMadeForKids, and status.containsSyntheticMedia. videos.insert & search.list use dedicated 100-calls/day buckets (1 unit/call); captions.insert costs 400 units from the 10,000-unit general pool.",
+      "primary_official_url": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Default categoryId='24' (Entertainment), Hindi metadata, <=2 MB custom thumbnail JPEG auto-optimization."
+    },
+    {
+      "id": "ig_recommendations_ai_info",
+      "platform": "instagram",
+      "topic": "ai_disclosure",
+      "title": "Instagram AI Info Labels & Recommendations Eligibility",
+      "summary": "Photorealistic AI images, videos, or realistic audio must carry Meta's 'AI info' disclosure (self-disclosed or auto-detected via C2PA/IPTC metadata). Applying the label does NOT hurt reach; hiding realistic AI removes recommendation eligibility (Explore/Reels tab) and repeated offenses can restrict the entire profile. Stylized cartoons and minor edits are exempt.",
+      "primary_official_url": "https://help.instagram.com/313829416281232",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "2D comic visuals stay exempt unless depicting realistic public figures/events; keep C2PA metadata honest when realistic AI is ever used."
+    },
+    {
+      "id": "ig_monetization_india_truth",
+      "platform": "instagram",
+      "topic": "monetization_eligibility",
+      "title": "Instagram Partner & Content Monetization (India Availability)",
+      "summary": "Account-level Partner Monetization + post-level Content Monetization require original content and Community Standards compliance. View-based Reels Bonus programs are invite-only in select markets (not generally open in India); Indian creators monetize primarily via Gifts (500+ followers), Subscriptions (10,000+ followers), Branded Content / Creator Marketplace, and Reels Affiliate.",
+      "primary_official_url": "https://help.instagram.com/512371932629820",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Optimize IG Reels for Sends per Reach and Watch Time to grow toward Gifts, Subscriptions, and brand deals."
+    },
+    {
+      "id": "meta_ig_fb_no_api_crosspost",
+      "platform": "facebook",
+      "topic": "api_crosspost",
+      "title": "Meta Graph API Has No Native IG-to-FB Auto-Crosspost Toggle",
+      "summary": "The Instagram Content Publishing API (/{ig-user-id}/media) does not trigger the mobile app's 'Automatically share to Facebook' setting. API workflows must publish separately to Facebook Page /{page-id}/video_reels (3-step resumable upload, 30 API-published Reels per rolling 24h cap).",
+      "primary_official_url": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Use per-platform Zernio API key routing (Key 1 for IG+YT, Key 2 for Facebook) so FB publishes explicitly as a separate Reel."
+    },
+    {
+      "id": "meta_app_modes_visibility",
+      "platform": "facebook",
+      "topic": "api_modes",
+      "title": "Meta App Development Mode vs Live Mode Visibility",
+      "summary": "Posts created via a Meta App in Development Mode are visible ONLY to App Admins, Developers, and Testers. Standard Access allows app-role admins to manage their own assets; external users require Live Mode + App Review for Advanced Access.",
+      "primary_official_url": "https://developers.facebook.com/documentation/development/build-and-test/app-modes",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Using Zernio avoids manual Meta App Review / Development Mode visibility issues."
+    },
+    {
+      "id": "meta_fb_content_monetization_originality",
+      "platform": "facebook",
+      "topic": "monetization_ai",
+      "title": "Facebook Content Monetization & Unoriginal Content Rules",
+      "summary": "Meta consolidated Ads on Reels, In-Stream Ads, and Performance Bonus into unified invite-only Facebook Content Monetization (India eligible). Limited Originality of Content triggers a 90-day demonetization penalty plus reduced distribution.",
+      "primary_official_url": "https://transparency.meta.com/policies/community-standards/",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Always upload watermark-free original 2K 9:16 renders with Facebook-native caption/title."
+    },
+    {
+      "id": "zernio_v2_pricing_and_limits",
+      "platform": "zernio",
+      "topic": "api_limits",
+      "title": "Zernio v2 Free Tier, Multi-Account Limits & Webhooks",
+      "summary": "Zernio provides 2 free connected accounts per workspace (3-10 accounts billed at $6/account/mo). Platform upstream caps: Instagram 25 API-published posts/24h rolling, Facebook 30 API-published Reels/24h rolling. Webhooks verify via Standard Webhooks v2 HMAC-SHA256 (X-Zernio/webhook-signature) with 5s 2xx expectation.",
+      "primary_official_url": "https://docs.zernio.com/",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "ShortVideo supports encrypted multi-workspace per-platform API keys (e.g., primary for IG+YT, optional secondary key for FB) and verifies all webhook signatures."
+    },
+    {
+      "id": "c2pa_iptc_provenance_standards",
+      "platform": "meta",
+      "topic": "ai_provenance",
+      "title": "C2PA & IPTC Provenance Metadata Standards",
+      "summary": "Platforms including Meta read embedded C2PA Content Credentials and IPTC DigitalSourceType metadata (e.g., trainedAlgorithmicMedia) to automatically apply 'AI info' provenance labels.",
+      "primary_official_url": "https://c2pa.org/",
+      "source_tier": "official_primary",
+      "last_verified_utc": "2026-12-20T00:00:00Z",
+      "applies_to_sochwhatif": "Preserve transparency for realistic AI media; stylized 2D comics remain exempt from deceptive-realism flags."
+    }
+  ]
+}

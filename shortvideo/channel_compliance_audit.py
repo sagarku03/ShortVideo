@@ -326,6 +326,24 @@ def audit_channel_compliance(
                 f"Swap-the-Title Risk: header '{title}' closely mirrors recent title(s): {high_sim_titles[:3]}."
             )
 
+    # 1b. Cross-device Swap-the-Title check against GitHub-backed memory/episodes_journal.jsonl
+    try:
+        from .repo_memory import load_repo_memory
+
+        journal_eps = load_repo_memory(recent_episodes=10).get("recent_episodes") or []
+        journal_matches = []
+        for ep in journal_eps:
+            ep_t = str(ep.get("title_yt") or ep.get("topic") or "").strip()
+            if ep_t and ep_t.lower() != title.lower() and _word_jaccard(title, ep_t) >= 0.65:
+                journal_matches.append(ep_t)
+        if journal_matches:
+            score -= 10
+            warnings.append(
+                f"Memory Journal Similarity Risk: header '{title}' closely overlaps past GitHub episode(s): {journal_matches[:2]}."
+            )
+    except Exception:
+        pass
+
     # 2. Reused Content Check against reference/competitor transcripts
     max_ref_overlap = 0.0
     cur_3g = _ngrams(script_text, 3)

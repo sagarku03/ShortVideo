@@ -95,7 +95,7 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 27, f"Expected 27 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 102, f"Expected 102 unified tools (35 ShortVideo + 6 Zernio + 61 Google Flow), got {len(tool_names)}"
+    assert len(tool_names) == 105, f"Expected 105 unified tools (38 ShortVideo + 6 Zernio + 61 Google Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic_web",
@@ -129,6 +129,9 @@ def test_mcp_stdio(
         "shortvideo_generate_voiceover_audio",
         "shortvideo_check_for_updates",
         "shortvideo_update_repository",
+        "shortvideo_read_policy_kb",
+        "shortvideo_verify_policy_sources",
+        "shortvideo_sync_memory",
         "zernio_auth_security",
         "zernio_accounts_and_queues",
         "zernio_publish_or_schedule",
@@ -2088,10 +2091,50 @@ def main():
                 assert handle_zernio_automations_and_webhooks(action="delete_webhook", webhook_id="wh_1")["deleted"] is True
 
                 from mcp_server.server import TOOLS as _ALL_TOOLS, handle_tool_call as _htc
-                assert len(_ALL_TOOLS) == 102, f"Expected 102 MCP tools, got {len(_ALL_TOOLS)}"
+                assert len(_ALL_TOOLS) == 105, f"Expected 105 MCP tools, got {len(_ALL_TOOLS)}"
                 assert all(len("mcp_shortvideo_" + t["name"]) <= 64 for t in _ALL_TOOLS), "MCP tool name > 64 chars"
                 assert _htc("zernio_auth_security", {"action": "status"})["zernio"]["configured"] is True
                 assert _htc("zernio_auth_security", {"action": "verify_auth"})["auth"]["valid"] is True
+                assert _htc("shortvideo_read_policy_kb", {"platform": "youtube"})["count"] >= 5
+                assert _htc("shortvideo_sync_memory", {"action": "load"})["lessons_total"] >= 3
+
+                # Multi-workspace Zernio routing: IG+YT via primary key, Facebook via encrypted secondary key
+                mock_fb_tok = "zn_" + "fb_key_second_9876543210"
+                save_secure_credentials(zernio_platform_api_keys={"facebook": mock_fb_tok})
+                st_multi = get_credential_security_status(repo_dir=ROOT)
+                assert st_multi["zernio"]["multiWorkspaceEnabled"] is True, st_multi
+                assert mock_fb_tok not in json.dumps(st_multi), "Secondary FB key leaked in status output!"
+
+                z_ep3 = tmp / "z_ep_dir_multi"
+                z_ep3.mkdir()
+                z_mp4_3 = z_ep3 / "test_multi_ws.mp4"
+                z_mp4_3.write_bytes(b"FAKE_MP4_MULTI_WORKSPACE_1122334455")
+                z_cov_3 = z_ep3 / "test_multi_ws_cover.png"
+                z_cov_3.write_bytes(b"FAKE_PNG_MULTI_WORKSPACE_1122334455")
+                (z_ep3 / "test_multi_ws_publish_pack.json").write_text(json.dumps({
+                    "video_path": str(z_mp4_3),
+                    "cover_path": str(z_cov_3),
+                    "recommended_title": "Unique Multi-WS Title?",
+                    "youtube_shorts": {"title": "Unique Multi-WS Title?", "description": "Multi WS YT Desc", "tags": ["what if"]},
+                    "instagram_reels": {"caption": "Unique Multi-WS IG Caption! #WhatIfHindi"},
+                    "facebook_reels": {"title": "Unique Multi-WS FB Title?", "description": "Multi WS FB Desc"},
+                }), encoding="utf-8")
+                z_posts_before = len([c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"])
+                multi_pub = publish_episode_via_zernio(
+                    episode_dir=z_ep3,
+                    platforms=["instagram", "youtube", "facebook"],
+                    publish_now=True,
+                    auto_space_schedule=False,
+                    bypass_safety_guard=True,
+                    mark_published_in_ledger=False,
+                )
+                assert multi_pub["success"] is True and multi_pub.get("multiWorkspace") is True, multi_pub
+                new_posts = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][z_posts_before:]
+                assert len(new_posts) == 2, f"Expected 2 workspace POST batches (IG+YT and FB), got {len(new_posts)}"
+                assert [p["platform"] for p in new_posts[0]["body"]["platforms"]] == ["instagram", "youtube"]
+                assert new_posts[0]["auth"] == f"Bearer {mock_z_tok}", new_posts[0]
+                assert [p["platform"] for p in new_posts[1]["body"]["platforms"]] == ["facebook"]
+                assert new_posts[1]["auth"] == f"Bearer {mock_fb_tok}", new_posts[1]
                 assert len(_htc("zernio_accounts_and_queues", {"action": "list_accounts"})["accounts"]) == 3
                 assert _htc("zernio_accounts_and_queues", {"action": "list_destinations", "account_id": "acc_yt_01"})["destinations"][0]["id"] == "PL_01"
                 assert _htc("zernio_publish_or_schedule", {"action": "list_posts"}) == {"posts": []}
@@ -2118,7 +2161,82 @@ def main():
                 else:
                     _os.environ[k] = old
 
-        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync, FFmpeg & Zernio v2/v1 suite checks passed")
+        # Phase 1, 2 & 4 checks: Policy KB gate, Hermes Repo Memory + Git [skip ci], smart synthetic disclosure & auto-version ignore
+        from shortvideo.policy_kb import read_policy_kb, upsert_policy_entry, verify_policy_sources
+        from shortvideo.repo_memory import (
+            append_or_update_lesson,
+            load_repo_memory,
+            record_episode_journal,
+            reflect_and_persist_memory,
+            search_memory_history,
+            sync_memory_with_git,
+            upsert_memory_note,
+        )
+        from shortvideo.ad_suitability_check import check_ad_suitability
+
+        pkb_live = read_policy_kb()
+        assert pkb_live["count"] >= 14 and pkb_live["stale_count"] == 0, pkb_live
+        kb_tmp = tmp / "kb_test"
+        kb_tmp.mkdir()
+        try:
+            upsert_policy_entry({
+                "id": "bad_blog", "platform": "youtube", "topic": "test", "title": "Bad",
+                "summary": "Unverified blog", "primary_official_url": "https://random-blog.example.com/post",
+                "last_verified_utc": "2026-12-20T00:00:00Z",
+            }, kb_dir=kb_tmp)
+            raise AssertionError("Expected Policy KB gate to reject non-primary blog URL")
+        except ValueError as exc:
+            assert "POLICY_KB_GATE" in str(exc), exc
+        up_ok = upsert_policy_entry({
+            "id": "yt_test_official", "platform": "youtube", "topic": "test", "title": "Official Rule",
+            "summary": "Verified", "primary_official_url": "https://support.google.com/youtube/answer/1311392",
+            "last_verified_utc": "2026-12-20T00:00:00Z",
+        }, kb_dir=kb_tmp)
+        assert up_ok["saved"] is True
+        v_chk = verify_policy_sources(kb_dir=kb_tmp, url_checker=lambda u, t: {"ok": True, "status": 200, "final_url": u})
+        assert v_chk["ok_count"] == 1 and v_chk["failed_count"] == 0, v_chk
+
+        mem_tmp = tmp / "mem_test"
+        assert load_repo_memory()["lessons_total"] >= 3
+        fake_sk = "sk_" + "AbCdEf1234567890"
+        n1 = upsert_memory_note(target="channel", action="add", content="Use key " + fake_sk, memory_dir=mem_tmp)
+        assert n1["saved"] is True
+        raw_mem = (mem_tmp / "CHANNEL_MEMORY.md").read_text(encoding="utf-8")
+        assert fake_sk not in raw_mem and "[REDACTED_" in raw_mem, raw_mem
+        try:
+            upsert_memory_note(target="channel", action="add", content="browser tool is broken forever", memory_dir=mem_tmp)
+            raise AssertionError("Expected non-poisoning guard to block negative tool constraint")
+        except ValueError:
+            pass
+        l1 = append_or_update_lesson(rule_id="test-rule", domain="seo", rule="Keep noun", why="Clarity", fix="Trim filler", memory_dir=mem_tmp)
+        l2 = append_or_update_lesson(rule_id="test-rule", domain="seo", rule="Keep noun always", why="Clarity", fix="Trim filler", memory_dir=mem_tmp)
+        assert l1["updated_existing"] is False and l2["updated_existing"] is True and l2["lesson"]["hits"] == 2
+        record_episode_journal({"canonical_key": "ep_test_1", "topic": "Gravity Band", "title_yt": "Gravity Band?"}, memory_dir=mem_tmp)
+        assert search_memory_history("Gravity", memory_dir=mem_tmp)["count"] >= 1
+        assert reflect_and_persist_memory(strategy_text="# Test Strategy", memory_dir=mem_tmp)["ok"] is True
+
+        # Local bare git repo check for chore(memory): ... [skip ci]
+        bare_repo = tmp / "mem_bare.git"
+        work_repo = tmp / "mem_work"
+        subprocess.run(["git", "init", "--bare", str(bare_repo)], check=True, capture_output=True)
+        subprocess.run(["git", "clone", str(bare_repo), str(work_repo)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(work_repo), "config", "user.email", "test@example.com"], check=True)
+        subprocess.run(["git", "-C", str(work_repo), "config", "user.name", "Test"], check=True)
+        (work_repo / "memory").mkdir(parents=True, exist_ok=True)
+        (work_repo / "memory" / "CHANNEL_MEMORY.md").write_text("Rule 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(work_repo), "branch", "-M", "main"], check=True)
+        push_mem = sync_memory_with_git(action="push", message="unit test memory", repo_dir=work_repo)
+        assert push_mem["pushed"] is True and push_mem["commit_message"].startswith("chore(memory):") and "[skip ci]" in push_mem["commit_message"], push_mem
+
+        # Smart containsSyntheticMedia & auto-version.yml memory/** ignore
+        ad_2d = check_ad_suitability(script_text="Agar gravity 10 second band ho jaye toh aap hawa mein udege.", title="Gravity 10 Sec Band?")
+        ad_real = check_ad_suitability(script_text="Agar Modi aur Trump ki deepfake video viral ho jaye toh?", title="Modi Deepfake?")
+        assert ad_2d["ai_disclosure_check"]["recommended_youtube_contains_synthetic_media"] is False, ad_2d
+        assert ad_real["ai_disclosure_check"]["recommended_youtube_contains_synthetic_media"] is True, ad_real
+        av_yml = (ROOT / ".github" / "workflows" / "auto-version.yml").read_text(encoding="utf-8")
+        assert "'memory/**'" in av_yml and "[skip ci]" in av_yml, av_yml
+
+        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync, FFmpeg, Policy KB, Hermes Memory & Multi-WS Zernio suite checks passed")
 
 
 if __name__ == "__main__":

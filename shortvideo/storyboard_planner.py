@@ -34,11 +34,41 @@ def load_owner_rules() -> dict:
 
 
 def get_playbook() -> dict:
-    """Return PLAYBOOK enriched with live RULES.md contents so edits to RULES.md apply automatically."""
+    """Return PLAYBOOK enriched with live RULES.md, verified Policy KB status, and Hermes-style repo memory summary."""
     rules_info = load_owner_rules()
+    policy_summary = None
+    memory_summary = None
+    try:
+        from .policy_kb import read_policy_kb
+
+        pkb = read_policy_kb()
+        policy_summary = {
+            "last_updated_utc": pkb["last_updated_utc"],
+            "verified_entries": pkb["count"],
+            "stale_count": pkb["stale_count"],
+            "doc_files": pkb["doc_files"],
+            "tool": "shortvideo_read_policy_kb",
+        }
+    except Exception:
+        pass
+    try:
+        from .repo_memory import load_repo_memory
+
+        rm = load_repo_memory(recent_episodes=5)
+        memory_summary = {
+            "episodes_total": rm["episodes_total"],
+            "active_lessons_count": len(rm["active_lessons"]),
+            "creator_profile_chars": rm["creator_profile"]["chars"],
+            "channel_memory_chars": rm["channel_memory"]["chars"],
+            "tool": "shortvideo_sync_memory",
+        }
+    except Exception:
+        pass
     return {
         **PLAYBOOK,
         "owner_rules": rules_info,
+        "policy_kb_summary": policy_summary,
+        "repo_memory_summary": memory_summary,
     }
 
 DEFAULT_MASCOT_LOOK = (
