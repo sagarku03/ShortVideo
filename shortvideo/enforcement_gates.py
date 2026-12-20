@@ -98,7 +98,20 @@ def load_flow_provenance(directory: Path | str) -> dict[str, Any]:
     if not data:
         return {"schema_version": 1, "source": "google_flow", "updated_at": None, "by_sha256": {}, "by_filename": {}}
     data.setdefault("by_sha256", {})
-    data.setdefault("by_filename", {})
+    raw_by_name = data.get("by_filename") or {}
+    # Normalize any '~/flow-media/01_scene.png' keys emitted by older WebView extension builds to basename
+    norm_by_name: dict[str, Any] = {}
+    if isinstance(raw_by_name, dict):
+        for k, v in raw_by_name.items():
+            bn = Path(str(k)).name
+            if bn:
+                if isinstance(v, dict):
+                    rec = dict(v)
+                    rec["filename"] = bn
+                    norm_by_name[bn] = rec
+                else:
+                    norm_by_name[bn] = v
+    data["by_filename"] = norm_by_name
     return data
 
 

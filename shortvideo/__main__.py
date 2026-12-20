@@ -335,7 +335,9 @@ def main():
     p_pe.add_argument("--line2", default=None)
     p_pe.add_argument("--world", action="append", dest="worlds")
     p_pe.add_argument("--project-id", default=None)
-    p_pe.add_argument("--batch-size", type=int, default=10)
+    p_pe.add_argument("--batch-size", "--safe-batch-size", dest="batch_size", type=int, default=10)
+    p_pe.add_argument("--frame-sec", "--target-frame-sec", dest="frame_sec", type=float, default=1.65)
+    p_pe.add_argument("--min-sources", dest="min_sources", type=int, default=50)
     p_pe.add_argument("--audio", default=None)
     p_pe.add_argument("--phrases", default=None)
     p_pe.add_argument("--no-web", action="store_true")
@@ -860,6 +862,8 @@ def main():
             worlds=args.worlds,
             project_id=args.project_id,
             safe_batch_size=args.batch_size,
+            target_frame_sec=args.frame_sec,
+            min_sources=args.min_sources,
             audio_path=args.audio,
             phrases_path=args.phrases,
             include_web_research=not args.no_web,

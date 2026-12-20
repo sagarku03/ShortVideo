@@ -454,7 +454,7 @@ export class FlowClient {
           await this.js(tabId, 's.pressEnter()').catch(() => null);
         }
         return false;
-      }, 28000, 25).catch(() => { throw new Error('Flow did not issue a generation request'); });
+      }, 14000, 25).catch(() => { throw new Error('Flow did not issue a generation request'); });
       if (outcome.blocked && outcome.problems?.[0] !== 'dry-run') { await this.js(tabId,'s.invalidateSettings()'); throw new Error('Request blocked before sending: ' + outcome.problems.join('; ')); }
       if (outcome.problems?.[0] === 'dry-run') { await sleep(350); return { ...outcome,dryRun:true,sent:{ ...outcome.sent,guard_ok:outcome.problems.length === 1,guard_problems:outcome.problems.slice(1) } }; }
       this.pending++; return outcome;

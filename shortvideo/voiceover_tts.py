@@ -129,8 +129,66 @@ def _two_digit_word(n: int) -> str:
     return f"{_TENS_WORDS[tens]}-{_ONES_WORDS[rem]}" if rem else _TENS_WORDS[tens]
 
 
-def _expand_year_to_spoken(year: int) -> str:
-    """Convert 4-digit historical year (1100-2099) into natural spoken year (prevents 'one thousand nine hundred...')."""
+_HI_0_99: tuple[str, ...] = (
+    "shunya", "ek", "do", "teen", "chaar", "paanch", "chhah", "saat", "aath", "nau",
+    "das", "gyarah", "baarah", "terah", "chaudah", "pandrah", "solah", "satrah", "atharah", "unnees",
+    "bees", "ikkees", "baaees", "teeis", "chaubees", "pachchees", "chhabbees", "sattaaees", "atthaaees", "untees",
+    "tees", "ikattees", "battees", "taintees", "chauntees", "paintees", "chhattees", "saintees", "adtees", "untaalis",
+    "chaalees", "iktaalis", "bayaalis", "taintaalis", "chauvaalis", "paintaalis", "chhiyaalis", "saintaalis", "adtaalis", "unchaas",
+    "pachaas", "ikyaavan", "baavan", "tirpan", "chauvan", "pachpan", "chhappan", "sattaavan", "atthaavan", "unsath",
+    "saath", "iksath", "baasath", "tirsath", "chausath", "painsath", "chhiyasath", "sadsath", "adsath", "unhattar",
+    "sattar", "ikhattar", "bahattar", "tihattar", "chauhattar", "pachhattar", "chhihattar", "satahattar", "athhattar", "unaasi",
+    "assi", "ikyaasi", "bayaasi", "tiraasi", "chauraasi", "pachhaasi", "chhiyaasi", "sataasi", "atthaasi", "navaasi",
+    "nabbe", "ikyaanve", "baanve", "tiraanve", "chauraanve", "pachaanve", "chhiyaanve", "sataanve", "atthaanve", "ninyaanve",
+)
+
+
+def _int_to_hindi_words(n: int) -> str:
+    """Convert non-negative integer into crisp natural Roman Hindi words (Indian numbering: hazaar/lakh/crore)."""
+    if n < 0:
+        return f"minus {_int_to_hindi_words(-n)}"
+    if n < 100:
+        return _HI_0_99[n]
+    parts: list[str] = []
+    if n >= 10_000_000:
+        cr, n = divmod(n, 10_000_000)
+        parts.append(f"{_int_to_hindi_words(cr)} crore")
+    if n >= 100_000:
+        lk, n = divmod(n, 100_000)
+        parts.append(f"{_HI_0_99[lk]} lakh")
+    if n >= 1_000:
+        th, n = divmod(n, 1_000)
+        parts.append(f"{_HI_0_99[th]} hazaar")
+    if n >= 100:
+        hu, n = divmod(n, 100)
+        parts.append(f"{_HI_0_99[hu]} sau")
+    if n > 0:
+        parts.append(_HI_0_99[n])
+    return " ".join(parts)
+
+
+def _number_token_to_hindi(raw_num: str) -> str:
+    """Convert integer or decimal token (e.g. '1,220', '1.22', '10') into spoken Roman Hindi words."""
+    clean = raw_num.replace(",", "").strip()
+    if "." in clean:
+        ip, fp = clean.split(".", 1)
+        head = _int_to_hindi_words(int(ip)) if ip.isdigit() else ip
+        tail = " ".join(_HI_0_99[int(ch)] for ch in fp if ch.isdigit())
+        return f"{head} dashamlav {tail}".strip() if tail else head
+    if clean.isdigit():
+        return _int_to_hindi_words(int(clean))
+    return raw_num
+
+
+def _expand_year_to_spoken(year: int, *, hindi: bool = True) -> str:
+    """Convert 4-digit historical year (1100-2099) into natural spoken year."""
+    if hindi:
+        if 2000 <= year <= 2099:
+            return _int_to_hindi_words(year)
+        hi, lo = divmod(year, 100)
+        if lo == 0:
+            return f"{_HI_0_99[hi]} sau"
+        return f"{_HI_0_99[hi]} sau {_HI_0_99[lo]}"
     if 2000 <= year <= 2009:
         return "two thousand" if year == 2000 else f"two thousand {_ONES_WORDS[year - 2000]}"
     hi = year // 100
@@ -143,14 +201,32 @@ def _expand_year_to_spoken(year: int) -> str:
     return f"{hi_word} {_two_digit_word(lo)}"
 
 
-def normalize_hinglish_for_tts(text: str) -> str:
-    """Normalize Hinglish script for crisp Cartesia Sonic-3.6 pronunciation (including natural year reading)."""
+def normalize_hinglish_for_tts(text: str, language: str = "hi") -> str:
+    """Normalize Hinglish script for crisp Cartesia Sonic-3.6 Hindi pronunciation (numbers & Rs -> Hindi words)."""
+    is_hindi = str(language or "hi").strip().lower().startswith("hi")
     t = clean_manual_punctuation(text)
     t = _EMOJI_STRIP_RE.sub("", t)
     t = re.sub(r"[*_`#]", "", t)
-    # Spoken unit & currency expansions so Sonic doesn't mumble symbols
-    t = re.sub(r"₹\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 rupaye", t)
-    t = re.sub(r"\$\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 dollars", t)
+    # Currency expansions FIRST (scale-aware so 'Rs 10 lakh' -> '10 lakh rupaye', not '10 rupaye lakh')
+    def _rs_scale(m: re.Match) -> str:
+        num = m.group(1)
+        scale = m.group(2)
+        return f"{num} {scale.lower()} rupaye"
+
+    t = re.sub(
+        r"(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)\s+(crore|karod|lakh|laakh|hazaar|hazar|million|billion)\b",
+        _rs_scale,
+        t,
+        flags=re.I,
+    )
+    t = re.sub(r"(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 rupaye", t, flags=re.I)
+    t = re.sub(
+        r"(?:\$|\bUSD)\s*(\d[\d,]*(?:\.\d+)?)\s+(million|billion|trillion|crore|lakh)\b",
+        lambda m: f"{m.group(1)} {m.group(2).lower()} dollars",
+        t,
+        flags=re.I,
+    )
+    t = re.sub(r"(?:\$|\bUSD)\s*(\d[\d,]*(?:\.\d+)?)\b", r"\1 dollars", t, flags=re.I)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*%", r"\1 percent", t)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*C\b", r"\1 degree Celsius", t, flags=re.I)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*°\s*F\b", r"\1 degree Fahrenheit", t, flags=re.I)
@@ -169,10 +245,14 @@ def normalize_hinglish_for_tts(text: str) -> str:
             return m.group(0)
         yr = int(m.group(1))
         if 1100 <= yr <= 2099:
-            return _expand_year_to_spoken(yr)
+            return _expand_year_to_spoken(yr, hindi=is_hindi)
         return m.group(0)
 
     t = re.sub(r"\b(1[1-9]\d{2}|20\d{2})\b", _replace_year, t)
+
+    # Convert ALL remaining cardinal digits/decimals to spoken Hindi words for Hindi voice synthesis
+    if is_hindi:
+        t = re.sub(r"\b\d[\d,]*(?:\.\d+)?\b", lambda m: _number_token_to_hindi(m.group(0)), t)
 
     def _fix_upper_token(m: re.Match) -> str:
         tok = m.group(0)
@@ -226,18 +306,18 @@ def format_storytelling_script(
     if not uses_ssml:
         # Preserve original sentence punctuation for continuous prosody (never slap fake periods onto comma clauses)
         full_sentences = [
-            normalize_hinglish_for_tts(s)
+            normalize_hinglish_for_tts(s, language=language)
             for ln in script_text.strip().splitlines()
             if ln.strip()
             for s in re.split(r"(?<=[.?!।])\s+", ln.strip())
-            if normalize_hinglish_for_tts(s)
+            if normalize_hinglish_for_tts(s, language=language)
         ]
         if not full_sentences:
-            full_sentences = [normalize_hinglish_for_tts(p) for p in cleaned_phrases]
+            full_sentences = [normalize_hinglish_for_tts(p, language=language) for p in cleaned_phrases]
         annotated_hi = [s if s[-1] in ".?!।—" else (s + ".") for s in full_sentences]
         return {
             "phrases": cleaned_phrases,
-            "annotated_phrases": [normalize_hinglish_for_tts(p) for p in cleaned_phrases],
+            "annotated_phrases": [normalize_hinglish_for_tts(p, language=language) for p in cleaned_phrases],
             "continuous_transcript": " ".join(annotated_hi),
             "uses_ssml": False,
         }
@@ -479,9 +559,9 @@ def _build_cartesia_payload(
         if str(language).strip().lower().startswith("en") and style_cfg.get("sonic3_emotion"):
             gen_cfg["emotion"] = style_cfg["sonic3_emotion"]
         payload["generation_config"] = gen_cfg
-        # Per Cartesia Sonic-3.6 Hinglish docs: pair language='hi' with normalization='en-IN' when Romanized/digits appear
+        # Keep Hindi normalization strictly 'hi-IN' since digits/currency are already expanded to Hindi words
         if str(language).strip().lower().startswith("hi"):
-            payload["normalization"] = "en-IN" if re.search(r"[A-Za-z0-9]", transcript) else "hi-IN"
+            payload["normalization"] = "hi-IN"
     if add_timestamps:
         payload["add_timestamps"] = True
         payload["use_normalized_timestamps"] = True

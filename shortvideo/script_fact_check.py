@@ -160,40 +160,76 @@ def audit_script_loop(
     claims = extract_atomic_claims(clean)
 
     dossier: dict | None = None
-    if include_web_research:
-        if research_dossier_path and Path(research_dossier_path).exists():
-            try:
-                loaded = json.loads(Path(research_dossier_path).read_text(encoding="utf-8"))
-                same_topic = True
-                if topic and loaded.get("topic"):
-                    t_cur = {w for w in re.findall(r"[a-z0-9]{3,}", str(topic).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
-                    t_old = {w for w in re.findall(r"[a-z0-9]{3,}", str(loaded.get("topic")).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
-                    if t_cur and t_old and not (t_cur & t_old):
-                        same_topic = False
-                if same_topic and int(loaded.get("sources_checked_count", 0)) >= min_sources:
-                    dossier = loaded
-            except Exception:
-                dossier = None
+    has_explicit_dossier = bool(research_dossier_path and Path(research_dossier_path).exists())
+    if has_explicit_dossier:
+        try:
+            loaded = json.loads(Path(research_dossier_path).read_text(encoding="utf-8"))
+            same_topic = True
+            if topic and loaded.get("topic"):
+                t_cur = {w for w in re.findall(r"[a-z0-9]{3,}", str(topic).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
+                t_old = {w for w in re.findall(r"[a-z0-9]{3,}", str(loaded.get("topic")).lower()) if w not in {"what", "agar", "kya", "hoga", "mein"}}
+                if t_cur and t_old and not (t_cur & t_old):
+                    same_topic = False
+            if same_topic and (not include_web_research or int(loaded.get("sources_checked_count", 0)) >= min_sources):
+                dossier = loaded
+        except Exception:
+            dossier = None
 
-        if dossier is None:
-            claim_focus = []
-            seen_cf = set()
-            for cl in claims:
-                for ent in cl.get("entities") or []:
-                    if ent.lower() not in seen_cf:
-                        seen_cf.add(ent.lower())
-                        claim_focus.append(ent)
-            for cl in claims[:4]:
-                if cl["claim"] not in claim_focus:
-                    claim_focus.append(cl["claim"])
-            primary_q = (topic or "").strip() or (clean[:100])
-            dossier = deep_research_topic(
-                topic=primary_q,
-                focus_claims=claim_focus[:8],
-                min_sources=min_sources,
-                agent_sources=agent_sources,
-                out_path=research_dossier_path,
-            )
+    # Always merge & dedupe newly passed agent_sources into cached dossier so fresh verified evidence isn't ignored
+    if dossier is not None and agent_sources:
+        existing_srcs = list(dossier.get("sources") or [])
+        seen_urls = {str(s.get("url") or "").strip().lower() for s in existing_srcs if isinstance(s, dict)}
+        merged_new = []
+        for idx_a, src in enumerate(agent_sources, 1):
+            if not isinstance(src, dict):
+                continue
+            u = str(src.get("url") or "").strip()
+            if not u or u.lower() in seen_urls:
+                continue
+            seen_urls.add(u.lower())
+            body = str(src.get("excerpt") or src.get("snippet") or src.get("full_text") or "").strip()
+            dom = str(src.get("domain") or (u.split("/")[2].replace("www.", "") if "://" in u else "")).strip()
+            merged_new.append({
+                "rank": idx_a,
+                "source_type": str(src.get("source_type") or "agent_native_web_search"),
+                "authority_tier": str(src.get("authority_tier") or "tier2_reputable"),
+                "domain": dom,
+                "origin_cluster_id": dom,
+                "publisher": str(src.get("publisher") or dom),
+                "title": str(src.get("title") or dom),
+                "url": u,
+                "published_date": src.get("published_date"),
+                "age_days": src.get("age_days", 30),
+                "freshness_tier": str(src.get("freshness_tier") or "current_365d"),
+                "full_text_read": bool(body),
+                "excerpt": body[:600],
+                "full_text": body,
+            })
+        if merged_new:
+            dossier["sources"] = merged_new + existing_srcs
+            dossier["sources_checked_count"] = len(dossier["sources"])
+            dossier["agent_native_sources_count"] = int(dossier.get("agent_native_sources_count") or 0) + len(merged_new)
+            dossier.pop("_evidence_texts", None)
+
+    if include_web_research and dossier is None:
+        claim_focus = []
+        seen_cf = set()
+        for cl in claims:
+            for ent in cl.get("entities") or []:
+                if ent.lower() not in seen_cf:
+                    seen_cf.add(ent.lower())
+                    claim_focus.append(ent)
+        for cl in claims[:4]:
+            if cl["claim"] not in claim_focus:
+                claim_focus.append(cl["claim"])
+        primary_q = (topic or "").strip() or (clean[:100])
+        dossier = deep_research_topic(
+            topic=primary_q,
+            focus_claims=claim_focus[:8],
+            min_sources=min_sources,
+            agent_sources=agent_sources,
+            out_path=research_dossier_path,
+        )
 
     authoritative_sources = (dossier or {}).get("sources", [])[:25]
     blocking_issues: list[str] = []
@@ -225,7 +261,7 @@ def audit_script_loop(
         "verified_claims_count": 0,
         "claim_verdicts": [],
     }
-    if include_web_research and dossier:
+    if dossier:
         claim_verification = verify_claims_against_sources(claims, dossier, topic=topic)
         for con in claim_verification["contradictions"]:
             fact_score -= 22
@@ -326,7 +362,7 @@ def audit_script_loop(
         "retention_band": retention_res["band"],
         "atomic_claims_count": len(claims),
         "atomic_claims": claims,
-        "web_research_used": bool(include_web_research and dossier and verified_count > 0),
+        "web_research_used": bool(dossier and verified_count > 0),
         "sources_checked_count": verified_count,
         "min_sources_required": min_sources if include_web_research else 0,
         "unique_domains_count": (dossier or {}).get("unique_domains_count", 0),

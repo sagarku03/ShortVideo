@@ -393,10 +393,12 @@ def _extract_topic_subject(topic: str, base_title: str, header_text: str | None 
         # Skip raw English sentence if clean Hinglish header/title is available
         if cand != (topic or "") or not header_text:
             clean = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean, flags=re.I)
-            clean = re.sub(r"\b(?:toh kya hoga|toh kya|band ho jaye)\b.*$", "", clean, flags=re.I).strip(" ?!.,:-")
+            clean = re.sub(r"\b(?:toh kya hoga|toh kya|ho jaye)\b.*$", "", clean, flags=re.I).strip(" ?!.,:-")
             words = clean.split()
             if words and not _looks_mostly_english(clean):
-                return " ".join(words[:5]).strip()
+                # Keep up to 6 tokens when '&' / connectors appear so outcome verbs like 'Band' are never chopped
+                cap = 6 if "&" in words[:6] else 5
+                return " ".join(words[:cap]).strip()
     clean_fallback = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", (header_text or base_title or topic or "")).strip()
     clean_fallback = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean_fallback, flags=re.I).strip(" ?!.,:-")
     return " ".join(clean_fallback.split()[:5]).strip() or "Ye Cheez"
@@ -459,7 +461,17 @@ def generate_title_variants(
             trimmed_words = qty_prefix + ([hero_noun] if hero_noun not in qty_prefix else [])
         else:
             trimmed_words = list(hi_words[:keep_n])
-        trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an"}
+            # Preserve critical What-If outcome verbs (e.g. "Band", "Gayab", "Free", "Maaf") instead of leaving dangling "Kal Se"
+            outcome_verbs = {"band", "bandh", "gayab", "free", "maaf", "sasta", "mehenga", "khatam", "zero", "ruk", "double", "aadha", "ulta"}
+            dropped = hi_words[keep_n:]
+            key_verb = next((w for w in dropped if w.lower().strip(":,-?!") in outcome_verbs), None)
+            if key_verb and all(w.lower().strip(":,-?!") != key_verb.lower().strip(":,-?!") for w in trimmed_words):
+                temporal_fill = {"aaj", "kal", "ab", "abhi", "se", "mein", "par"}
+                if len(trimmed_words) >= 3 and trimmed_words[-1].lower().strip(":,-?!") in temporal_fill:
+                    trimmed_words[-1] = key_verb
+                else:
+                    trimmed_words.append(key_verb)
+        trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an", "kal", "aaj"}
         while len(trimmed_words) > 2 and trimmed_words[-1].lower().strip(":,-") in trailing_fillers:
             trimmed_words.pop()
         short_lead = " ".join(trimmed_words).strip()
@@ -560,7 +572,14 @@ def build_youtube_ai_citation_pack(
     core_takeaway = key_points[-1] if key_points else summary_line
     closing_sent = sents[-1] if sents else ""
     if closing_sent and "?" in closing_sent and re.search(r"\b(?:ya|vs|option|chunoge|chahiye)\b", closing_sent, re.I):
-        pinned_comment = f"Apni team chuno: {closing_sent} Option 1 ya Option 2 comment mein likho! 👇"
+        clean_closing = re.sub(
+            r"^\s*(?:toh\s+)?(?:aap\s+)?(?:kya\s+)?chunoge\s*[—–:\-]+\s*",
+            "",
+            closing_sent.strip(),
+            flags=re.I,
+        )
+        clean_closing = clean_closing[0].upper() + clean_closing[1:] if clean_closing else closing_sent
+        pinned_comment = f"Apni team chuno: {clean_closing} Option 1 ya Option 2 comment mein likho! 👇"
     else:
         pinned_comment = (
             f"Quick Question: {core_takeaway} "

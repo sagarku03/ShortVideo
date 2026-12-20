@@ -416,7 +416,8 @@ async function recordFlowProvenance(folder, files, { jobId = '', mode = 'standar
   manifest.by_filename = manifest.by_filename || {};
   const now = new Date().toISOString();
   for (const f of files) {
-    const fname = String(f.orderlyName || f.filename || f.path?.split('/').pop() || '').trim();
+    const rawName = String(f.orderlyName || f.filename || f.path || '').trim();
+    const fname = rawName.split(/[\\/]/).pop().trim();
     if (!fname) continue;
     let sizeBytes = typeof f.size === 'number' ? f.size : null;
     if (sizeBytes == null && f.path && chrome.antigem?.stat) {
@@ -479,13 +480,17 @@ function runStandard(args, items, media) {
     await client.begin(tabId);
     let blockReason = null;
     const children = [];
-    // First block: stop every prompt that has not been sent yet; the switch happens once in-flight ones settle.
+    // First block: immediately stop EVERY queued AND in-flight prompt so we switch to Agent Mode without wasting ~50-100s on a 2nd child failure.
     const onBlock = reason => {
       if (blockReason || !parent.auto_fallback) return;
       blockReason = String(reason || 'unusual activity');
       markBlocked(blockReason);
       parent.stage = `Google Flow blocked standard mode (${blockReason.slice(0, 120)}) → switching to Agent Mode`;
-      for (const c of children) if (c.status === 'queued') { c.abort.abort(); c.status = 'cancelled'; c.stage = 'cancelled: will be re-sent in Agent Mode'; }
+      for (const c of children) {
+        if (c && (c.status === 'queued' || (c.status === 'running' && /did not issue a generation request/i.test(blockReason)))) {
+          c.abort.abort(); c.status = 'cancelled'; c.stage = 'cancelled: will be re-sent in Agent Mode';
+        }
+      }
     };
     const attachDone = async (c, i) => {
       parent.completed++;

@@ -83,8 +83,8 @@ def inspect_video_state(video_dir: Path) -> dict:
 
     # Physical artifact discovery on disk (handles runs started before checkpointing too)
     voice_wav = next(
-        (ep_dir / cand for cand in ("voice.wav", "voiceover_raw.wav", "voiceover_tight.wav") if (ep_dir / cand).exists()),
-        ep_dir / "voice.wav",
+        (ep_dir / cand for cand in ("voiceover.wav", "voice.wav", "voiceover_raw.wav", "voiceover_tight.wav") if (ep_dir / cand).exists()),
+        ep_dir / "voiceover.wav",
     )
     phrases_json = ep_dir / "phrases.json"
     plan_json = ep_dir / "continuity_plan.json"
@@ -105,13 +105,21 @@ def inspect_video_state(video_dir: Path) -> dict:
 
     if voice_wav.exists() and phrases_json.exists():
         stages_done.add("voice_generated")
-    if plan_json.exists():
+    if "RESEARCH_50_PLUS" in stages_done:
+        stages_done.add("topic_selected")
+    if "SCRIPT_APPROVED_FINAL" in stages_done:
+        stages_done.add("script_fact_checked")
+    if "VOICE_SYNCED" in stages_done:
+        stages_done.add("voice_generated")
+    if "PLAN_READY" in stages_done or plan_json.exists():
         stages_done.add("plan_ready")
-    if scene_imgs and (expected_frames == 0 or len(scene_imgs) >= expected_frames):
+    if "FLOW_IMAGES_PROVENANCE_OK" in stages_done or (scene_imgs and (expected_frames == 0 or len(scene_imgs) >= expected_frames)):
         stages_done.add("scenes_synced")
     if proj_json.exists():
         stages_done.add("project_scaffolded")
-    if mp4s:
+    if "QA_2D_OK" in stages_done:
+        stages_done.add("validated_and_audited")
+    if "RENDER_2K_OK" in stages_done or mp4s:
         stages_done.add("rendered_and_packaged")
 
     completed = [s for s in STAGES_ORDER if s in stages_done]
@@ -667,17 +675,28 @@ def finish_video(
     if str(audit.get("risk_level", "")).upper() not in ("", "LOW"):
         quality_warnings.append(f"CHANNEL_DIVERSITY_RISK ({audit.get('risk_level')}): rotate theme/hook.")
 
+    sync_summary = dict(sync_res) if isinstance(sync_res, dict) else sync_res
+    if isinstance(sync_summary, dict) and sync_summary.get("watermarks_cleaned") is None:
+        wm_c = sync_summary.get("watermark_removed_count")
+        if wm_c is None:
+            wm_c = (sync_summary.get("visual_qa") or {}).get("watermarks_cleaned")
+        sync_summary["watermarks_cleaned"] = wm_c
+
+    vis_passed = vis_cont.get("passed")
+    if vis_passed is None and isinstance(vis_cont, dict):
+        vis_passed = (vis_cont.get("warning") is None) and (len(vis_cont.get("drift_outliers") or []) == 0)
+
     return {
         "status": "RENDERED_READY",
         "video_dir": str(ep_dir),
         "project_json": str(proj_file),
-        "sync": sync_res,
+        "sync": sync_summary,
         "validation": val,
         "scroll_stop": {"score": scroll.get("scroll_stop_score"), "wcag": scroll.get("contrast_checks")},
         "ad_suitability": {"score": ads.get("ad_suitability_score"), "prediction": ads.get("icon_prediction")},
         "channel_audit": {"score": audit.get("monetization_readiness_score"), "risk": audit.get("risk_level")},
         "visual_continuity": {
-            "passed": vis_cont.get("passed"),
+            "passed": vis_passed,
             "drift_outliers": vis_cont.get("drift_outliers", []),
         },
         "quality_warnings": quality_warnings,

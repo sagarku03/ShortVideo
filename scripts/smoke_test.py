@@ -1305,11 +1305,11 @@ def main():
         except FileExistsError:
             pass
 
-        # Verify viral Shorts voiceover optimizations: en-IN Hinglish normalization, phonetic cleanup, no period-slapping, speed & compressor
+        # Verify viral Shorts voiceover optimizations: hi-IN Hindi number normalization, phonetic cleanup, no period-slapping, speed & compressor
         from shortvideo.sound_effects import build_voice_fx_filter
         from shortvideo.voiceover_tts import VOICE_STYLE_PRESETS, _build_cartesia_payload, format_storytelling_script, normalize_hinglish_for_tts
         norm_tts = normalize_hinglish_for_tts("Aaj ₹115 petrol aur UPI 2x KHATAM ho gaya ⚡")
-        assert "115 rupaye" in norm_tts and "U-P-I" in norm_tts and "2 guna" in norm_tts and "khatam" in norm_tts and "⚡" not in norm_tts, norm_tts
+        assert "ek sau pandrah rupaye" in norm_tts and "U-P-I" in norm_tts and "do guna" in norm_tts and "khatam" in norm_tts and "⚡" not in norm_tts, norm_tts
         hi_fmt = format_storytelling_script(
             "Agar duniya mein ₹115 petrol ho jaye, toh UPI aur saare shops 24 ghante mein ruk jayenge kyunki log cash dhoondhenge.",
             style="storyteller",
@@ -1328,7 +1328,7 @@ def main():
             "raw",
             True,
         )
-        assert cart_payload.get("normalization") == "en-IN", cart_payload
+        assert cart_payload.get("normalization") == "hi-IN", cart_payload
         assert cart_payload["generation_config"]["speed"] >= 1.08, cart_payload
         assert "acompressor=" in build_voice_fx_filter("clarity") and "acompressor=" in build_voice_fx_filter("warm_story")
 
@@ -1522,10 +1522,12 @@ def main():
         # Audio / Voiceover Permanent Fixes: spoken years, tight <=0.16s pause budget, peak headroom, Groq year contraction
         from shortvideo.voiceover_tts import _ensure_wav_headroom, format_storytelling_script, normalize_hinglish_for_tts
         tts_norm = normalize_hinglish_for_tts("Agar 1947 mein 24% kamai thi aur 2026 mein 1500 saal ya ₹5,700 mile toh?")
-        assert "nineteen forty-seven" in tts_norm and "twenty twenty-six" in tts_norm and "24 percent" in tts_norm, tts_norm
-        assert "1500 saal" in tts_norm and "5,700 rupaye" in tts_norm, tts_norm
+        assert "unnees sau saintaalis" in tts_norm and "do hazaar chhabbees" in tts_norm and "chaubees percent" in tts_norm, tts_norm
+        assert "ek hazaar paanch sau saal" in tts_norm and "paanch hazaar saat sau rupaye" in tts_norm, tts_norm
+        tts_norm_en = normalize_hinglish_for_tts("In 1947 and 2026 with 24%.", language="en")
+        assert "nineteen forty-seven" in tts_norm_en and "twenty twenty-six" in tts_norm_en and "24 percent" in tts_norm_en, tts_norm_en
         fmt_hi = format_storytelling_script("Agar 1947 mein Bharat badla toh?", language="hi", model_id="sonic-3.6")
-        assert "1947" in fmt_hi["phrases"][0] and "nineteen forty-seven" in fmt_hi["continuous_transcript"], fmt_hi
+        assert "1947" in fmt_hi["phrases"][0] and "unnees sau saintaalis" in fmt_hi["continuous_transcript"], fmt_hi
 
         import wave as _w_hdr, struct as _st_hdr
         hdr_wav = tmp / "hot_clip.wav"
@@ -2407,6 +2409,98 @@ def main():
             assert "Aarav" in find_forbidden_character_names("Ek din Aarav subah utha aur petrol dekha.")
             assert "Rahul" in find_forbidden_character_names("Sab normal tha", header_text="Rahul Ka Petrol")
             assert find_forbidden_character_names("Agar petrol 10 rupaye ho jaye toh aap sabse pehle gaadi nikaaloge!") == []
+
+            # (g) Hindi TTS spoken-number & currency normalization + hi-IN payload + basename provenance + dossier/unit/SEO/state fixes
+            from shortvideo.voiceover_tts import _build_cartesia_payload, normalize_hinglish_for_tts
+            from shortvideo.script_fact_check import audit_script_loop
+            from shortvideo.social_seo import build_multiplatform_seo_pack, generate_title_variants
+            from shortvideo.video_pipeline import inspect_video_state
+
+            assert normalize_hinglish_for_tts("Agar kal aapki Rs 10 chai band ho?") == "Agar kal aapki das rupaye chai band ho?"
+            assert normalize_hinglish_for_tts("Rs. 10 lakh ka loss") == "das lakh rupaye ka loss"
+            assert normalize_hinglish_for_tts("12 se 24 ghante") == "baarah se chaubees ghante"
+            assert normalize_hinglish_for_tts("122 crore kilo aur 10 lakh workers") == "ek sau baaees crore kilo aur das lakh workers"
+            assert "do hazaar chhabbees" in normalize_hinglish_for_tts("Saal 2026 mein")
+            hi_pl = _build_cartesia_payload("das rupaye chai", "vid", "hi", {"speed_ratio": 1.1}, "sonic-3.6", 44100, "raw", True)
+            assert hi_pl["normalization"] == "hi-IN", hi_pl
+
+            bn_dir = tmp / "bn_prov"
+            bn_dir.mkdir(parents=True, exist_ok=True)
+            bp_img = bn_dir / "01_scene_01.png"
+            Image.new("RGB", (64, 64), (10, 20, 30)).save(bp_img)
+            (bn_dir / PROVENANCE_FILENAME).write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "source": "google_flow",
+                    "by_sha256": {},
+                    "by_filename": {
+                        "~/flow-media/01_scene_01.png": {
+                            "source": "google_flow",
+                            "filename": "~/flow-media/01_scene_01.png",
+                            "media_id": "mid_bn",
+                            "job_id": "job_bn",
+                            "size_bytes": bp_img.stat().st_size,
+                        }
+                    },
+                }),
+                encoding="utf-8",
+            )
+            assert "01_scene_01.png" in load_flow_provenance(bn_dir)["by_filename"]
+
+            # Unit normalization (122 crore <-> 1.22 billion) + snippet fallback + agent_sources merge into cached dossier
+            from shortvideo.web_research import verify_claims_against_sources as _vcs
+            unit_dos_p = tmp / "unit_dos.json"
+            unit_dos_obj = {
+                "topic": "India tea consumption",
+                "sources_checked_count": 55,
+                "sources": [
+                    {"url": "https://example.org/a", "title": "Tea Board report", "snippet": "India consumes 1.22 billion kg tea annually and employs 1 million workers."}
+                ],
+                "freshness_breakdown": {"recent_30d": 5},
+            }
+            unit_dos_p.write_text(json.dumps(unit_dos_obj), encoding="utf-8")
+            fc_u = audit_script_loop(
+                "Agar kal aapki Rs 10 chai band ho? Bharat har saal 122 crore kilo chai pita hai! Isse 10 lakh workers par asar padega. Toh kya chunoge — chai ya neend?",
+                topic="India tea consumption",
+                include_web_research=False,
+                research_dossier_path=unit_dos_p,
+                agent_sources=[{"url": "https://example.org/b", "title": "Extra verified", "snippet": "Extra evidence."}],
+                min_sources=50,
+            )
+            assert fc_u["web_research_used"] is True and fc_u["sources_checked_count"] == 2 and not any("UNVERIFIED_CLAIM" in b for b in fc_u["blocking_issues"]), fc_u
+            vcs_u = _vcs(
+                [{"sentence_index": 2, "claim": "India consumes 122 crore kg tea annually.", "metrics": ["122 crore"], "entities": ["India", "tea"]}],
+                unit_dos_obj,
+            )
+            assert vcs_u["verified_claims_count"] >= 1 and not vcs_u["unverified_numeric_claims"], vcs_u
+
+            # Title keeps outcome verb 'Band' & Pinned Comment has no double 'Toh kya chunoge'
+            tvs = generate_title_variants("Chai & Coffee Kal Se Band", "Chai & Coffee Kal Se Band", header_text="Chai & Coffee Kal Se Band?")
+            assert all("kal se?" not in v["title"].lower() for v in tvs), tvs
+            assert any("band" in v["title"].lower() for v in tvs), tvs
+            sp = build_multiplatform_seo_pack(
+                {
+                    "topic": "Chai & Coffee Kal Se Band",
+                    "title_lines": [[{"text": "Chai & Coffee"}], [{"text": "Kal Se Band?"}]],
+                    "phrases": [
+                        {"start": 0.0, "end": 2.0, "text": "Agar kal aapki Rs 10 chai band ho?"},
+                        {"start": 2.0, "end": 4.5, "text": "Toh kya chunoge — kadak chai ya bina headache subah?"},
+                    ],
+                },
+                tmp / "seo_chk.mp4",
+            )
+            pc = sp["youtube_shorts"]["pinned_comment"]
+            assert "chuno: toh kya chunoge" not in pc.lower(), pc
+
+            # inspect_video_state detects voiceover.wav & uppercase VIDEO_STAGES
+            vs_dir = tmp / "vs_check"
+            vs_dir.mkdir(parents=True, exist_ok=True)
+            (vs_dir / "voiceover.wav").write_bytes(b"RIFF")
+            (vs_dir / "phrases.json").write_text("[]", encoding="utf-8")
+            update_video_stage(vs_dir, "RESEARCH_50_PLUS")
+            update_video_stage(vs_dir, "SCRIPT_APPROVED_FINAL")
+            iv = inspect_video_state(vs_dir)
+            assert iv["discovered_files"]["voice_wav"] is not None and "script_fact_checked" in iv["completed_stages"] and "voice_generated" in iv["completed_stages"], iv
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

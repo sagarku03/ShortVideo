@@ -463,7 +463,8 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
               manifest.by_sha256 = manifest.by_sha256 || {}; manifest.by_filename = manifest.by_filename || {};
               const now = new Date().toISOString();
               for (const f of files) {
-                const fname = String(f.filename || f.path?.split('/').pop() || '').trim();
+                const rawName = String(f.filename || f.path || '').trim();
+                const fname = rawName.split(/[\\/]/).pop().trim();
                 if (!fname) continue;
                 let sizeBytes = typeof f.size === 'number' ? f.size : null;
                 if (sizeBytes == null && f.path && chrome.antigem?.stat) { try { const st = await chrome.antigem.stat({ path: f.path }); if (typeof st?.size === 'number') sizeBytes = st.size; } catch (_) {} }

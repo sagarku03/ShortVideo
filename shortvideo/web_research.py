@@ -1383,7 +1383,7 @@ def _collect_evidence_corpus(dossier: dict) -> list[dict]:
             "age_days": s.get("age_days"),
             "url": s.get("url"),
             "title": s.get("title"),
-            "text": f"{s.get('title', '')}. {s.get('excerpt', '')}",
+            "text": f"{s.get('title', '')}. {s.get('excerpt') or s.get('snippet') or s.get('full_text') or ''}",
         }
         for s in (dossier.get("sources") or [])
     ]
@@ -1405,13 +1405,25 @@ def _sentence_supports_metric(sentence_text: str, num_val: str, full_unit_match:
         try:
             v = float(clean_num)
             if "crore" in full_low:
-                # 1 crore = 10 million
+                # 1 crore = 10 million = 0.01 billion (e.g. 122 crore <-> 1.22 billion / 1220 million)
                 m_val = v * 10.0
+                b_val = v / 100.0
                 scale_cands.append(re.escape(str(int(m_val)) if m_val.is_integer() else f"{m_val:g}"))
+                scale_cands.append(re.escape(f"{b_val:.2f}".rstrip("0").rstrip(".")))
+                if b_val >= 1.0:
+                    scale_cands.append(re.escape(f"{b_val:.1f}".rstrip("0").rstrip(".")))
             elif "lakh" in full_low:
-                # 1 lakh = 100 thousand / 0.1 million
+                # 1 lakh = 100 thousand = 0.1 million (e.g. 10 lakh <-> 1 million / 1000 thousand)
                 k_val = v * 100.0
+                m_val = v / 10.0
                 scale_cands.append(re.escape(str(int(k_val)) if k_val.is_integer() else f"{k_val:g}"))
+                scale_cands.append(re.escape(str(int(m_val)) if m_val.is_integer() else f"{m_val:g}"))
+            elif "billion" in full_low:
+                cr_val = v * 100.0
+                scale_cands.append(re.escape(str(int(cr_val)) if cr_val.is_integer() else f"{cr_val:g}"))
+            elif "million" in full_low:
+                lk_val = v * 10.0
+                scale_cands.append(re.escape(str(int(lk_val)) if lk_val.is_integer() else f"{lk_val:g}"))
         except ValueError:
             pass
         num_alt = "|".join(scale_cands)
