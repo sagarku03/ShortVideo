@@ -285,7 +285,7 @@ def list_accounts(*, platform: str = "", profile_id: str = "", status: str = "",
 
 def get_account(*, account_id: str | None = None) -> dict:
     aid = _require_account_id(account_id)
-    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}")["data"]
+    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}", account_id=aid)["data"]
 
 
 def update_account(*, account_id: str | None = None, display_name: str = "", username: str = "") -> dict:
@@ -295,14 +295,14 @@ def update_account(*, account_id: str | None = None, display_name: str = "", use
         body["displayName"] = display_name
     if username:
         body["username"] = username
-    return zernio_request(version="v2", method="PATCH", path=f"/accounts/{quote(aid, safe='')}", body=body)["data"]
+    return zernio_request(version="v2", method="PATCH", path=f"/accounts/{quote(aid, safe='')}", body=body, account_id=aid)["data"]
 
 
 def delete_account(*, account_id: str) -> dict:
     aid = str(account_id or "").strip()
     if not aid:
         raise ValueError("account_id is required to disconnect an account.")
-    return zernio_request(version="v2", method="DELETE", path=f"/accounts/{quote(aid, safe='')}")["data"]
+    return zernio_request(version="v2", method="DELETE", path=f"/accounts/{quote(aid, safe='')}", account_id=aid)["data"]
 
 
 def move_account_profile(*, account_id: str, profile_id: str) -> dict:
@@ -313,6 +313,7 @@ def move_account_profile(*, account_id: str, profile_id: str) -> dict:
         method="POST",
         path=f"/accounts/{quote(aid, safe='')}/profile-moves",
         body={"profileId": pid},
+        account_id=aid,
     )["data"]
 
 
@@ -392,7 +393,7 @@ def create_connection_invite(*, platform: str, profile_id: str | None = None, lo
 
 def get_account_capabilities(*, account_id: str | None = None) -> dict:
     aid = _require_account_id(account_id)
-    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/capabilities")["data"]
+    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/capabilities", account_id=aid)["data"]
 
 
 def get_account_health(*, account_id: str = "", live_check: bool = False) -> dict:
@@ -400,8 +401,8 @@ def get_account_health(*, account_id: str = "", live_check: bool = False) -> dic
         return zernio_request(version="v2", method="GET", path="/account-health")["data"]
     aid = _require_account_id(account_id)
     if live_check:
-        return zernio_request(version="v2", method="POST", path=f"/accounts/{quote(aid, safe='')}/health-checks", body={})["data"]
-    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/health")["data"]
+        return zernio_request(version="v2", method="POST", path=f"/accounts/{quote(aid, safe='')}/health-checks", body={}, account_id=aid)["data"]
+    return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/health", account_id=aid)["data"]
 
 
 def get_publishing_limits(*, account_id: str | None = None) -> dict:
@@ -410,7 +411,7 @@ def get_publishing_limits(*, account_id: str | None = None) -> dict:
 
     def _safe_get(sub: str) -> Any:
         try:
-            return zernio_request(version="v2", method="GET", path=f"/accounts/{enc}/{sub}")["data"]
+            return zernio_request(version="v2", method="GET", path=f"/accounts/{enc}/{sub}", account_id=aid)["data"]
         except Exception:
             return None
 
@@ -848,6 +849,8 @@ def list_posts(
         version="v2",
         method="GET",
         path="/posts",
+        platform=platform or None,
+        account_id=account_id or None,
         query={
             "accountId": account_id,
             "profileId": profile_id,
@@ -1513,9 +1516,16 @@ def edit_published_post(
         body["platformOptions"] = _build_youtube_platform_options(y_opts)
     elif thumbnail_url:
         body["platformOptions"] = {"thumbnailUrl": thumbnail_url}
-    res = zernio_request(version="v2", method="POST", path=f"/posts/{quote(str(post_id), safe='')}/edits", body=body)
+    res = zernio_request(
+        version="v2",
+        method="POST",
+        path=f"/posts/{quote(str(post_id), safe='')}/edits",
+        body=body,
+        platform=plat,
+        account_id=account_id or None,
+    )
     if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
-        return wait_for_job(str(res.get("location") or res["data"]["jobId"]))
+        return wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform=plat, account_id=account_id or None)
     return res["data"]
 
 
@@ -1537,9 +1547,9 @@ def edit_youtube_video(
         raise ValueError("video_id is required for edit_youtube_video.")
     opts = dict(youtube_options or {})
     if cover_path and not opts.get("thumbnailUrl"):
-        opts["thumbnailUrl"] = upload_local_media(file_path=cover_path)["url"]
+        opts["thumbnailUrl"] = upload_local_media(file_path=cover_path, platform="youtube", account_id=aid)["url"]
     if srt_path and not opts.get("subtitles"):
-        up_srt = upload_local_media(file_path=srt_path, content_type="application/x-subrip")
+        up_srt = upload_local_media(file_path=srt_path, content_type="application/x-subrip", platform="youtube", account_id=aid)
         if up_srt.get("url"):
             opts["subtitles"] = [{"url": up_srt["url"], "language": srt_language}]
     body: dict[str, Any] = {}
@@ -1555,9 +1565,11 @@ def edit_youtube_video(
         method="POST",
         path=f"/accounts/{quote(aid, safe='')}/youtube-videos/{quote(vid, safe='')}/edits",
         body=body,
+        platform="youtube",
+        account_id=aid,
     )
     if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
-        return wait_for_job(str(res.get("location") or res["data"]["jobId"]))
+        return wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform="youtube", account_id=aid)
     return res["data"]
 
 
@@ -1574,11 +1586,20 @@ def pin_post(*, post_id: str, platform: str = "facebook", account_id: str = "", 
         body: dict[str, Any] = {"platform": platform}
         if account_id:
             body["accountId"] = account_id
-        return zernio_request(version="v2", method="POST", path=f"/posts/{quote(str(post_id), safe='')}/pin", body=body)["data"]
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path=f"/posts/{quote(str(post_id), safe='')}/pin",
+            body=body,
+            platform=platform or None,
+            account_id=account_id or None,
+        )["data"]
     return zernio_request(
         version="v2",
         method="DELETE",
         path=f"/posts/{quote(str(post_id), safe='')}/pin",
+        platform=platform or None,
+        account_id=account_id or None,
         query={"platform": platform, "accountId": account_id},
     )["data"]
 
@@ -1630,6 +1651,7 @@ def delete_or_unpublish_post(*, post_id: str, platform: str = "") -> dict:
             method="POST",
             path=f"/posts/{quote(str(post_id), safe='')}/platform-deletions",
             body={"platform": platform},
+            platform=platform,
         )["data"]
     return zernio_request(version="v2", method="DELETE", path=f"/posts/{quote(str(post_id), safe='')}")["data"]
 
@@ -1808,6 +1830,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/posts",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "groupBy": "dayOfWeek,hour", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "format_breakdown":
@@ -1815,6 +1839,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/posts",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "groupBy": "format", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "content_decay":
@@ -1822,6 +1848,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/posts",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform if not account_id else "", "postId": post_id, "groupBy": "postAge", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action in ("ig_insights", "yt_channel_insights"):
@@ -1836,6 +1864,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform=default_pl,
+            account_id=aid,
             query={
                 "accountId": aid,
                 "platformPostId": platform_post_id or post_id,
@@ -1853,6 +1883,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform="instagram",
+            account_id=aid,
             query={
                 "accountId": aid,
                 "granularity": "total",
@@ -1868,14 +1900,19 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform="instagram",
+            account_id=aid,
             query={"accountId": aid, "groupBy": "hour", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "demographics":
-        aid = _require_account_id(account_id or None, platform=platform or "instagram")
+        eff_pl = platform or "instagram"
+        aid = _require_account_id(account_id or None, platform=eff_pl)
         return zernio_request(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform=eff_pl,
+            account_id=aid,
             query={
                 "accountId": aid,
                 "platformPostId": platform_post_id or post_id,
@@ -1894,6 +1931,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform="instagram",
+            account_id=aid,
             query={"accountId": aid, "platformPostId": target_id},
         )["data"]
     if action == "yt_daily_views":
@@ -1905,6 +1944,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform="youtube",
+            account_id=aid,
             query={"accountId": aid, "platformPostId": target_id, "granularity": "day", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "yt_video_retention":
@@ -1916,6 +1957,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/insights",
+            platform="youtube",
+            account_id=aid,
             query={"accountId": aid, "platformPostId": target_id, "groupBy": "retention", "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "metrics_catalog":
@@ -1923,6 +1966,7 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/catalog",
+            platform=platform or None,
             query={"entity": entity or "posts", "platform": platform},
         )["data"]
     if action == "share_card":
@@ -1930,6 +1974,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/share-card",
+            platform=platform or "instagram",
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform or "instagram", "period": period},
         )["data"]
     if action == "inbox_metrics":
@@ -1937,6 +1983,8 @@ def get_zernio_analytics(
             version="v2",
             method="GET",
             path="/metrics/inbox",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "fromDate": from_date, "toDate": to_date},
         )["data"]
     if action == "external_posts":
@@ -1985,6 +2033,8 @@ def handle_zernio_inbox(
             version="v2",
             method="GET",
             path=path,
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "postId": post_id, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "create_comment":
@@ -1995,6 +2045,8 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path="/comments",
+            platform=platform or None,
+            account_id=aid,
             body={"accountId": aid, "postId": post_id, "message": message},
         )["data"]
     if action == "reply_comment":
@@ -2004,6 +2056,8 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path=f"/comments/{quote(str(comment_id), safe='')}/replies",
+            platform=platform or None,
+            account_id=account_id or None,
             body={"message": message},
         )["data"]
     if action == "private_reply":
@@ -2018,6 +2072,8 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path=f"/comments/{quote(str(comment_id), safe='')}/private-replies",
+            platform=platform or None,
+            account_id=account_id or None,
             body=body,
         )["data"]
     if action == "moderate_comment":
@@ -2036,7 +2092,14 @@ def handle_zernio_inbox(
             body["liked"] = bool(liked)
         else:
             raise ValueError("Specify hidden, liked, or moderation_status for moderate_comment.")
-        return zernio_request(version="v2", method="PATCH", path=f"/comments/{quote(str(comment_id), safe='')}", body=body)["data"]
+        return zernio_request(
+            version="v2",
+            method="PATCH",
+            path=f"/comments/{quote(str(comment_id), safe='')}",
+            platform=platform or None,
+            account_id=account_id or None,
+            body=body,
+        )["data"]
     if action == "delete_comment":
         if not comment_id:
             raise ValueError("comment_id is required for delete_comment.")
@@ -2044,6 +2107,8 @@ def handle_zernio_inbox(
             version="v2",
             method="DELETE",
             path=f"/comments/{quote(str(comment_id), safe='')}",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id or None},
         )["data"]
     if action in ("like_post", "unlike_post"):
@@ -2055,6 +2120,8 @@ def handle_zernio_inbox(
             version="v2",
             method=method,
             path=f"/accounts/{quote(aid, safe='')}/posts/{quote(str(post_id), safe='')}/like",
+            platform=platform or None,
+            account_id=aid,
             body={} if method == "POST" else None,
         )["data"]
     if action == "list_mentions":
@@ -2062,11 +2129,13 @@ def handle_zernio_inbox(
             version="v2",
             method="GET",
             path="/mentions",
+            platform=platform or "instagram",
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform or "instagram", "limit": limit, "cursor": cursor},
         )["data"]
     if action == "sync_mentions":
         aid = _require_account_id(account_id or None, platform="instagram")
-        return zernio_request(version="v2", method="POST", path="/mentions/syncs", body={"accountId": aid})["data"]
+        return zernio_request(version="v2", method="POST", path="/mentions/syncs", platform="instagram", account_id=aid, body={"accountId": aid})["data"]
     if action == "reply_mention":
         if not mention_id or not message:
             raise ValueError("mention_id and message are required for reply_mention.")
@@ -2074,6 +2143,8 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path=f"/mentions/{quote(str(mention_id), safe='')}/replies",
+            platform=platform or None,
+            account_id=account_id or None,
             body={"text": message},
         )["data"]
     if action == "list_conversations":
@@ -2081,6 +2152,8 @@ def handle_zernio_inbox(
             version="v2",
             method="GET",
             path="/conversations",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id, "profileId": profile_id, "platform": platform, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "get_messages":
@@ -2090,6 +2163,8 @@ def handle_zernio_inbox(
             version="v2",
             method="GET",
             path=f"/conversations/{quote(str(conversation_id), safe='')}/messages",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"accountId": account_id or None, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "search_messages":
@@ -2099,10 +2174,13 @@ def handle_zernio_inbox(
             version="v2",
             method="GET",
             path="/messages/search",
+            platform=platform or None,
+            account_id=account_id or None,
             query={"q": query_text, "accountId": account_id, "profileId": profile_id, "platform": platform, "limit": limit, "cursor": cursor},
         )["data"]
     if action == "send_dm":
-        body = {"conversationId": conversation_id} if conversation_id else {"accountId": _require_account_id(account_id or None, platform=platform)}
+        aid_dm = None if conversation_id else _require_account_id(account_id or None, platform=platform)
+        body = {"conversationId": conversation_id} if conversation_id else {"accountId": aid_dm}
         if to:
             body["to"] = to
         if to_username:
@@ -2123,7 +2201,14 @@ def handle_zernio_inbox(
             body["sharedMediaId"] = shared_media_id
         if message_tag:
             body["messageTag"] = message_tag
-        return zernio_request(version="v2", method="POST", path="/messages", body=body)["data"]
+        return zernio_request(
+            version="v2",
+            method="POST",
+            path="/messages",
+            platform=platform or None,
+            account_id=(aid_dm or account_id or None),
+            body=body,
+        )["data"]
     if action == "mark_read":
         if not conversation_id:
             raise ValueError("conversation_id is required.")
@@ -2131,6 +2216,8 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path=f"/conversations/{quote(str(conversation_id), safe='')}/reads",
+            platform=platform or None,
+            account_id=account_id or None,
             body={},
         )["data"]
     if action == "typing_indicator":
@@ -2140,18 +2227,23 @@ def handle_zernio_inbox(
             version="v2",
             method="POST",
             path=f"/conversations/{quote(str(conversation_id), safe='')}/typing-indicators",
+            platform=platform or None,
+            account_id=account_id or None,
             body={},
         )["data"]
     if action == "thread_control":
         if not conversation_id or not thread_action:
             raise ValueError("conversation_id and thread_action are required.")
-        body = {"accountId": _require_account_id(account_id or None, platform=platform), "action": thread_action}
+        aid_tc = _require_account_id(account_id or None, platform=platform)
+        body = {"accountId": aid_tc, "action": thread_action}
         if target_app_id:
             body["targetAppId"] = target_app_id
         return zernio_request(
             version="v2",
             method="POST",
             path=f"/conversations/{quote(str(conversation_id), safe='')}/thread-control",
+            platform=platform or None,
+            account_id=aid_tc,
             body=body,
         )["data"]
     raise ValueError(f"Unsupported inbox action: {action}")

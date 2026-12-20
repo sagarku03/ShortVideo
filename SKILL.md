@@ -31,7 +31,7 @@ Produce **scroll-stopping, high-retention, monetization-safe 9:16 vertical `"Wha
 
 ---
 
-## 2. Available Tools (102 Unified MCP Tools: 35 `shortvideo_*` + 6 `zernio_*` + 61 Bundled Google Flow `flow_*`)
+## 2. Available Tools (105 Unified MCP Tools: 38 `shortvideo_*` + 6 `zernio_*` + 61 Bundled Google Flow `flow_*`)
 
 Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`python3 -m shortvideo` / `shortvideo`):
 
@@ -73,7 +73,10 @@ Prefer the MCP server (`python3 -m mcp_server` / `shortvideo-mcp`) or CLI (`pyth
 | Generate Sonic-3 narration WAV (or Gemini TTS fallback) | `shortvideo_generate_voiceover_audio` | `shortvideo generate-voice --script s.txt --out vo.wav` |
 | Check current vs latest release/commits on `github.com/sagarku03/ShortVideo` | `shortvideo_check_for_updates` | `shortvideo check-update` |
 | Update from GitHub cleanly (`git pull` + `install.py` + skills/MCP refresh) | `shortvideo_update_repository` | `shortvideo update --yes` |
-| Encrypted Zernio vault (`~/.config/shortvideo/secrets.enc.json`, AES-256-GCM `0600`), live `verify_auth` & guard config | `zernio_auth_security` | `shortvideo zernio-auth --action verify` |
+| Read or upsert source-verified official Platform Policy KB (`knowledge/policies/`) | `shortvideo_read_policy_kb` | *(MCP)* |
+| Ping official primary policy URLs for freshness/moved/bot-gated checks | `shortvideo_verify_policy_sources` | *(MCP)* |
+| Hermes-style GitHub persistent memory (`memory/`, `chore(memory): ... [skip ci]` zero version bump) | `shortvideo_sync_memory` | *(MCP)* |
+| Encrypted Zernio vault (`~/.config/shortvideo/secrets.enc.json`, AES-256-GCM `0600`), multi-workspace `platform_api_keys` (IG+YT Key 1, FB Key 2), live `verify_auth` & guard config | `zernio_auth_security` | `shortvideo zernio-auth --action verify` |
 | Manage Zernio v2 profiles, OAuth connections (IG Login / FB Login / YouTube / invites), YT playlists & captions, limits, queues (`6/day`, `60m` gap IST), IG sounds/hashtags/collabs | `zernio_accounts_and_queues` | `shortvideo zernio-accounts --action list-playlists` |
 | 1-shot Zernio v2 publish/schedule (`publish_episode`, `thumbnailUrl`, YouTube `youtube_options` incl. `madeForKids`, `containsSyntheticMedia`, `playlistId`, `localizations`), live `edit_youtube_video` / `edit_published_post`, hide/pin & job logs | `zernio_publish_or_schedule` | `shortvideo zernio-publish --dir <ep> --platforms instagram youtube` |
 | Read native Zernio v2 `/metrics/posts`, `/metrics/accounts`, `/metrics/insights` (YT channel/daily views/retention, IG online followers/account breakdown/Story insights, best-time, demographics) & `/metrics/catalog` | `zernio_analytics` | `shortvideo zernio-analytics --action yt_channel_insights --platform youtube` |

@@ -2135,6 +2135,16 @@ def main():
                 assert new_posts[0]["auth"] == f"Bearer {mock_z_tok}", new_posts[0]
                 assert [p["platform"] for p in new_posts[1]["body"]["platforms"]] == ["facebook"]
                 assert new_posts[1]["auth"] == f"Bearer {mock_fb_tok}", new_posts[1]
+
+                # Verify non-publish endpoints also route Facebook calls to Key 2
+                z_before_fb_ops = len(z_captured)
+                _htc("zernio_publish_or_schedule", {"action": "list_posts", "platform": "facebook"})
+                _htc("zernio_analytics", {"action": "best_time", "platform": "facebook"})
+                _htc("zernio_inbox_and_comments", {"action": "list_comments", "platform": "facebook", "account_id": "acc_fb_01"})
+                _htc("zernio_publish_or_schedule", {"action": "pin_post", "post_id": "post_fb_1", "platform": "facebook", "account_id": "acc_fb_01", "pin": True})
+                fb_calls = z_captured[z_before_fb_ops:]
+                assert len(fb_calls) == 4 and all(c["auth"] == f"Bearer {mock_fb_tok}" for c in fb_calls), fb_calls
+
                 assert len(_htc("zernio_accounts_and_queues", {"action": "list_accounts"})["accounts"]) == 3
                 assert _htc("zernio_accounts_and_queues", {"action": "list_destinations", "account_id": "acc_yt_01"})["destinations"][0]["id"] == "PL_01"
                 assert _htc("zernio_publish_or_schedule", {"action": "list_posts"}) == {"posts": []}
