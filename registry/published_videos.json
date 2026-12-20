@@ -1,8 +1,43 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-20T09:21:21+00:00",
+  "updated_at": "2026-12-20T11:39:39+00:00",
   "videos": [
+    {
+      "canonical_key": "india_saari_river_jaise_ganga_yamuna",
+      "topic": "Agar Bharat Ki Saari Nadiyan Jaise Ganga Aur Yamuna Ek Saath Sookh Jayein Toh 7 Din Mein Kya Hoga?",
+      "title": "Saari Nadiyan 7 Din Sookh Jayein? 💧",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "7",
+        "day",
+        "ganga",
+        "india",
+        "jaise",
+        "jayein",
+        "river",
+        "saari",
+        "saath",
+        "sookh",
+        "yamuna"
+      ],
+      "aliases": [
+        "Saari Nadiyan 7 Din Sookh Jayein? 💧",
+        "Agar Bharat Ki Saari Nadiyan Jaise Ganga Aur Yamuna Ek Saath Sookh Jayein Toh 7 Din Mein Kya Hoga?"
+      ],
+      "header_line1": "Saari Nadiyan",
+      "header_line2": "7 Din Sookh Jayein? 💧",
+      "script_text": "Agar kal aapki Ganga aur Yamuna 7 din sookh jayein? Aapko lagega bas garmi mein paani ki kami hogi. Par pehle hi din aadhi Delhi ka paani ruk jayega! Yamuna sookhte hi treatment plants aur nal band honge. Ghar mein doodh, chai aur nahaane ko balti nahi milegi! Asli jhatka teesre din aapke kitchen aur kheton mein lagega! Ganga basin Bharat ke 47 percent logon ko paani deta hai. Sinchai rukte hi gehu, chawal aur sabziyan jalne lagengi! Lekin saatve din bijli ghar bina cooling paani ruk jayenge. Hydro aur thermal plants band hote hi pankhe aur metro thamenge. Toh kya chunoge — mehenga bottle paani ya bina bijli ghar?",
+      "word_count": 110,
+      "duration_sec": 34.45,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "saari_nadiyan_7_din_sookh_jayein.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/saari_nadiyan_7_din_sookh_jayein.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/bharat_nadiyan_sookh_jayein",
+      "rendered_at": "2026-12-20T11:39:39+00:00"
+    },
     {
       "canonical_key": "india_subah_sabhi_dukaanon_chai_coffee",
       "topic": "Agar Bharat Mein Kal Subah Se Sabhi Dukaanon Par Chai Aur Coffee Band Ho Jaye Toh?",
