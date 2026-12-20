@@ -1,14 +1,17 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-20T01:45:47+00:00",
+  "updated_at": "2026-12-20T01:54:47+00:00",
   "videos": [
     {
       "canonical_key": "india_oil_rs_10_litre_milne",
       "topic": "Agar Bharat Mein Petrol Aur Diesel Kal Se Rs 10 Litre Milne Lage Toh Kya Hoga?",
-      "title": "Rs 10 Litre Petrol Aaj Mile Toh? ⛽",
-      "status": "rendered",
-      "platforms": [],
+      "title": "Rs 10 Litre: 88% Ka Asar? ⛽",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube"
+      ],
       "concept_tags": [
         "10",
         "india",
@@ -17,24 +20,33 @@
         "mile",
         "milne",
         "oil",
-        "rs"
+        "rs",
+        "88",
+        "asar"
       ],
       "aliases": [
         "₹10 Litre Petrol Aaj Mile Toh? ⛽",
         "Agar Bharat Mein Petrol Aur Diesel Kal Se Rs 10 Litre Milne Lage Toh Kya Hoga?",
-        "Rs 10 Litre Petrol Aaj Mile Toh? ⛽"
+        "Rs 10 Litre Petrol Aaj Mile Toh? ⛽",
+        "Rs 10 Litre: 88% Ka Asar? ⛽"
       ],
       "header_line1": "Rs 10 Litre Petrol",
       "header_line2": "Aaj Mile Toh? ⛽",
       "script_text": "Agar kal aapki bike ki tanki 100 rupaye mein full ho jaye? Aapko lagega bachat hogi — par pehle hi ghante pump par lamba jam lagega! Har koi ghar ke dabbe aur drum lekar subah se line mein khada milega. Dopahar tak pump khali honge aur sadkon par gaadiyan ruki milengi! Aur pehle din hi sarkar ka sabse bada khazana band ho jayega! Fuel tax ke teen lakh crore rupaye rukte hi budget mein gaddha padega. Sadak, metro aur school ka paisa ek jhatke mein atak jayega! Lekin saatvein din asli jhatka aayega jab Bharat 88 percent oil bahar se kharidega! Das rupaye mein bechne se oil companies doobengi aur sarkar naya tax badhayegi. Toh kya chunoge — das rupaye ka petrol ya bina naye tax wali zindagi?",
       "word_count": 128,
-      "duration_sec": 37.63,
+      "duration_sec": 37.46,
       "resolution": "1440x2560",
       "fps": 60,
       "output_filename": "rs_10_litre_petrol_aaj_mile_toh.mp4",
       "output_path": "/sdcard/Download/ShortVideos/rs_10_litre_petrol_aaj_mile_toh.mp4",
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/petrol_10_rupees_litre",
-      "rendered_at": "2026-12-20T01:45:47+00:00"
+      "rendered_at": "2026-12-20T01:45:47+00:00",
+      "published_at": "2026-12-20T01:54:47+00:00",
+      "platform_urls": {
+        "instagram": "https://www.instagram.com/reel/DhJxMwyuA6s/",
+        "youtube": "https://www.youtube.com/watch?v=60g1pIqqupo"
+      },
+      "notes": "Auto-published via Zernio postId=6b27350a91800ecd28ca29bb"
     },
     {
       "canonical_key": "india_koi_coaching_board_exam_hamesha",
