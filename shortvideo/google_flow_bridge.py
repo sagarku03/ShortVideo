@@ -642,10 +642,11 @@ def prepare_flow_job(
         })
 
     preflight_steps = [
+        "0. HARD RULE: NEVER call invoke_subagent(image-generator) — ShortVideo hard-blocks non-Flow images with [NON_FLOW_IMAGE_BLOCKED] at import, validate, and render time.",
         f"1. Prefer fast reliable Standard Mode (generation_mode='standard', image_model='{image_model}', auto_fallback=True). Auto quota fallback ladder is active: {' -> '.join(FLOW_IMAGE_MODEL_FALLBACK_CHAIN)}.",
         "2. Ensure ~/flow-media/ is clean (run shortvideo_import_flow_scene_images or archive existing files) so new numbered downloads never collide.",
         f"3. Generate anchors cleanly FIRST (include at least 1 abstract 2D '@comic_style' ink+cel swatch anchor if no character appears on cutaway frames, plus '@loc_*' empty location plates for multi-beat scenes), then dispatch scene_job_parts one chunk at a time (<= {chunk_sz} prompts/batch) via flow_generate_media_smart(generation_mode='standard', image_model='{image_model}', aspect_ratio='3:4', ...).",
-        "4. Monitor each part ONLY via flow_get_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs.",
+        "4. Monitor each part ONLY via flow_get_job_status(job_id=..., wait_seconds=30) (ZERO browser_computer wait loops), then pass ONLY per-beat prompt_refs (Subject + Style) and NEVER attach forbidden_refs. If BOTH Standard + Agent Mode fail, STOP and report the error to the owner.",
     ]
 
     flow_mcp_sequence = [
@@ -668,6 +669,11 @@ def prepare_flow_job(
     return {
         "antigem_flow_extension_required": "extension_shortvideo-google-flow",
         "image_model_fallback_chain": list(FLOW_IMAGE_MODEL_FALLBACK_CHAIN),
+        "hard_gates": {
+            "require_flow_provenance": True,
+            "image_generator_subagent_allowed": False,
+            "block_code": "NON_FLOW_IMAGE_BLOCKED",
+        },
         "bundled_flow_extension": inspect_bundled_flow_extension(),
         "preflight_steps": preflight_steps,
         "flow_mcp_sequence": flow_mcp_sequence,
@@ -802,12 +808,22 @@ def sync_flow_media(
     if strict_conflicts and conflicts:
         raise ValueError(f"Flow download naming/manifest conflicts aborted sync: {conflicts[:5]}")
 
+    from .enforcement_gates import assert_flow_provenance, compute_sha256, record_flow_provenance
+
+    prov_check = assert_flow_provenance(
+        src_dir,
+        [p.name for p in candidates],
+        stage="import_flow_scene_images",
+    ) if candidates else {"valid": True, "bypassed_legacy_env": False, "records": {}}
+    raw_records = prov_check.get("records") or {}
+
     def _process_one_sync(item: tuple[int, Path]) -> tuple[dict, list[str], int]:
         out_num, src = item
         local_warnings: list[str] = []
         did_badge = 0
         out_name = f"scene_{out_num:03d}.png"
         out_path = dst_dir / out_name
+        raw_sha = compute_sha256(src)
         with Image.open(src) as im:
             rgb_im, _ = trim_uniform_outer_border(im.convert("RGB"))
             w, h = rgb_im.size
@@ -822,7 +838,8 @@ def sync_flow_media(
                 cleaned_im.save(out_path, format="PNG", compress_level=3)
             else:
                 rgb_im.save(out_path, format="PNG", compress_level=3)
-        return {"source": src.name, "target": out_name, "size": f"{w}x{h}"}, local_warnings, did_badge
+        out_sha = compute_sha256(out_path)
+        return {"source": src.name, "target": out_name, "size": f"{w}x{h}", "raw_sha256": raw_sha, "sha256": out_sha}, local_warnings, did_badge
 
     numbered_items = [(int(start_index) + i, src) for i, src in enumerate(candidates)]
     workers = min(4, max(1, os.cpu_count() or 2), max(1, len(numbered_items)))
@@ -839,6 +856,23 @@ def sync_flow_media(
         warnings.extend(lwarns)
         cleaned_badges += b_inc
     cur_idx = int(start_index) + len(synced)
+    scenes_prov_path = None
+    if synced and not prov_check.get("bypassed_legacy_env"):
+        prov_entries = []
+        for s_rec in synced:
+            orig_meta = raw_records.get(s_rec["source"]) or {}
+            prov_entries.append({
+                "filename": s_rec["target"],
+                "path": str(dst_dir / s_rec["target"]),
+                "sha256": s_rec["sha256"],
+                "raw_sha256": s_rec["raw_sha256"],
+                "media_id": orig_meta.get("media_id", ""),
+                "job_id": orig_meta.get("job_id", ""),
+                "mode": orig_meta.get("mode", "standard"),
+                "model": orig_meta.get("model", "Nano Banana 2.1"),
+                "source_driver": orig_meta.get("source_driver", "google_flow"),
+            })
+        scenes_prov_path = str(record_flow_provenance(dst_dir, prov_entries, source_driver="import_flow_scene_images"))
     if clean_corner_badge and synced:
         mark_watermark_cleaned(dst_dir, [f["target"] for f in synced])
 
@@ -875,6 +909,9 @@ def sync_flow_media(
         "conflicts": conflicts,
         "warnings": warnings,
         "flow_dir_clean": len(remaining) == 0,
+        "provenance_verified": bool(prov_check.get("valid", True)),
+        "provenance_bypassed_legacy_env": bool(prov_check.get("bypassed_legacy_env", False)),
+        "provenance_manifest_path": scenes_prov_path,
     }
 
 

@@ -1034,19 +1034,40 @@ def _run_agent_batch_job(job: dict[str, Any], tab_id: str, project_id: str, item
 
             cur_items = _rpc(tab_id, RPC["PROJECT_CONTENTS"], [f"projects/{project_id}"], "contents") or []
             new_items = [m for m in cur_items if str(m.get("mediaId")) not in before_ids]
-            for j_idx, m in enumerate(new_items):
-                mid = str(m["mediaId"])
-                job["media_ids"].append(mid)
-                if want_download:
-                    ext = "mp4" if m.get("type") == "video" else "jpg"
-                    fname = f"{offset + j_idx + 1:03d}_scene.{ext}"
-                    dl_res = _parallel_download_items(
-                        tab_id,
-                        [{"id": mid, "type": m.get("type", "image"), "name": fname, "title": m.get("title", "")}],
-                        download_folder=download_folder,
-                        concurrency=conc,
-                    )
-                    job["files"].extend(dl_res)
+            if want_download and new_items:
+                dl_batch = [
+                    {
+                        "id": str(m["mediaId"]),
+                        "type": m.get("type", "image"),
+                        "name": f"{offset + j_idx + 1:03d}_scene.{'mp4' if m.get('type') == 'video' else 'jpg'}",
+                        "title": m.get("title", ""),
+                    }
+                    for j_idx, m in enumerate(new_items)
+                ]
+                for m in new_items:
+                    job["media_ids"].append(str(m["mediaId"]))
+                dl_res = _parallel_download_items(tab_id, dl_batch, download_folder=download_folder, concurrency=conc)
+                job["files"].extend(dl_res)
+                try:
+                    from .enforcement_gates import record_flow_provenance
+
+                    ok_dl = [f for f in dl_res if f.get("path") and not f.get("error")]
+                    if ok_dl:
+                        target_dl_dir = Path(ok_dl[0]["path"]).resolve().parent
+                        prov_path = record_flow_provenance(
+                            target_dl_dir,
+                            ok_dl,
+                            job_id=job["job_id"],
+                            mode="agent",
+                            model=model,
+                            source_driver="flow_browser_driver",
+                        )
+                        job["provenance_manifest_path"] = str(prov_path)
+                except Exception:
+                    pass
+            else:
+                for m in new_items:
+                    job["media_ids"].append(str(m["mediaId"]))
             offset += len(part_items)
             job["completed"] += len(part_items)
             job["parts"][p_idx]["status"] = "done"
@@ -1056,12 +1077,27 @@ def _run_agent_batch_job(job: dict[str, Any], tab_id: str, project_id: str, item
     except Exception as exc:
         job["status"] = "failed"
         job["stage"] = "failed"
-        job["error"] = str(exc)
+        job["error"] = f"{exc} — STOPPED cleanly. NEVER invoke AntiGem image-generator subagent."
     finally:
         job["_done"].set()
 
 
+def _reload_flow_tab_once(tab_id: str) -> None:
+    """Single safe reload + helper re-injection when Google Flow composer fails to issue a request."""
+    try:
+        _BM.eval_js(tab_id, "location.reload(); true;")
+        time.sleep(3.5)
+        _ensure_helpers(tab_id)
+    except Exception:
+        pass
+
+
 def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, items: list[dict], args: dict) -> None:
+    """True 3-phase parallel Google Flow Standard Mode runner:
+    1. Submit ALL batch prompts back-to-back without waiting for image #1 to finish.
+    2. Collect ALL in-flight results concurrently (round-robin polling).
+    3. Download ALL images in parallel and stamp ``flow_provenance.json`` (SHA-256).
+    """
     global _STANDARD_BLOCKED_UNTIL
     try:
         video = str(args.get("media_type") or "image").lower() == "video"
@@ -1075,17 +1111,24 @@ def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, i
         auto_fallback = bool(args.get("auto_fallback", True))
         resolution = args.get("resolution")
         duration = args.get("duration")
+        collect_timeout = 900.0 if video else float(args.get("collect_timeout_sec") or 240.0)
 
         job["scenes"] = [{"index": i, "prompt": it["prompt"], "status": "pending"} for i, it in enumerate(items)]
         dl_queue: list[tuple[int, dict]] = []
+        in_flight: list[tuple[int, int, float]] = []  # (idx, seq, deadline)
+        reloaded_once = False
+        block_reason: str | None = None
+        done_indices: set[int] = set()
+        failed_indices: dict[int, str] = {}
 
+        # ---------------- Phase 1: Back-to-back submit ALL prompts ----------------
         idx = 0
         while idx < len(items):
             if job["_cancel"].is_set():
                 job["status"] = "cancelled"
                 return
             it = items[idx]
-            job["stage"] = f"generating {idx + 1}/{len(items)} ({model})"
+            job["stage"] = f"submitting {idx + 1}/{len(items)} ({model})"
             try:
                 sub = _submit_single_standard_item(
                     tab_id,
@@ -1106,56 +1149,22 @@ def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, i
                 if sub.get("dryRun"):
                     job["scenes"][idx]["status"] = "dry_run"
                     job["completed"] += 1
-                    idx += 1
-                    continue
-
-                reply = _collect_standard_result(tab_id, int(sub["seq"]), video=video)
-                if reply.get("images"):
-                    imgs = reply["images"]
-                    mids = [str(im["mediaId"]) for im in imgs]
-                    job["media_ids"].extend(mids)
-                    job["scenes"][idx]["status"] = "done"
-                    job["scenes"][idx]["media_ids"] = mids
-                    if want_download:
-                        for sub_k, im in enumerate(imgs):
-                            suffix = f"_{sub_k + 1}" if len(imgs) > 1 else ""
-                            fname = f"{idx + 1:03d}_scene{suffix}.jpg"
-                            dl_queue.append((idx, {"id": str(im["mediaId"]), "url": im.get("url"), "type": "image", "name": fname, "title": im.get("title", "")}))
+                    done_indices.add(idx)
                 else:
-                    mids = [str(m) for m in (reply.get("mediaIds") or [])]
-                    if video and mids:
-                        vdl = time.time() + 900.0
-                        while time.time() < vdl:
-                            sts = _rpc(tab_id, RPC["VIDEO_STATUS"], [None, None, [[mid] for mid in mids]], "videoStatus") or []
-                            done_all = True
-                            for srec in sts:
-                                st = srec.get("status")
-                                if st in (1, 2, 6):
-                                    done_all = False
-                                elif st is not None and st != 3:
-                                    raise RuntimeError(f"Flow video {srec.get('mediaId')} failed: {srec.get('error') or st}")
-                            if done_all:
-                                break
-                            time.sleep(2.5)
-                    job["media_ids"].extend(mids)
-                    job["scenes"][idx]["status"] = "done"
-                    job["scenes"][idx]["media_ids"] = mids
-                    if want_download:
-                        for sub_k, mid in enumerate(mids):
-                            fname = f"{idx + 1:03d}_{'clip' if video else 'scene'}.{'mp4' if video else 'jpg'}"
-                            dl_queue.append((idx, {"id": mid, "type": "video" if video else "image", "name": fname}))
-                job["completed"] += 1
+                    seq_val = int(sub["seq"])
+                    job["scenes"][idx]["status"] = "submitted"
+                    job["scenes"][idx]["seq"] = seq_val
+                    in_flight.append((idx, seq_val, time.time() + collect_timeout))
                 idx += 1
             except Exception as exc:
                 msg = str(exc)
-                # 1. Transient HTTP 0 / network glitch -> retry same item up to 2 times
-                if re.search(r"HTTP 0|Timed out waiting|did not issue a generation request", msg, re.I):
-                    retries = int(job["scenes"][idx].get("_retries") or 0)
-                    if retries < 2:
-                        job["scenes"][idx]["_retries"] = retries + 1
-                        time.sleep(2.0 * (retries + 1))
-                        continue
-                # 2. Quota / credit error -> step down Nano Banana 2.1 -> Nano Banana 2 Lite cleanly
+                is_transient = bool(re.search(r"HTTP 0|Timed out waiting|did not issue a generation request", msg, re.I))
+                if is_transient and not reloaded_once and not in_flight:
+                    # Single tab reload + composer readiness retry before escalating
+                    reloaded_once = True
+                    job["stage"] = f"reloading Flow tab after transient composer error ({idx + 1}/{len(items)})"
+                    _reload_flow_tab_once(tab_id)
+                    continue
                 if not video and _QUOTA_ERR_RE.search(msg):
                     try:
                         cur_i = IMAGE_QUOTA_CHAIN.index(model)
@@ -1165,33 +1174,106 @@ def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, i
                     if nxt:
                         model = nxt
                         continue
-                # 2. Unusual activity / extension / captcha block -> auto-fallback remaining items into Agent Mode
-                if auto_fallback and _BLOCK_ERR_RE.search(msg):
+                if auto_fallback and (_BLOCK_ERR_RE.search(msg) or is_transient):
+                    block_reason = msg
                     _STANDARD_BLOCKED_UNTIL = time.time() + 900.0
-                    rem = items[idx:]
-                    fb_job = _make_job("agent", "agent", len(rem), dict(args))
-                    fb_job["project_id"] = project_id
-                    job["fallback_job_id"] = fb_job["job_id"]
-                    job["mode_used"] = "agent_fallback"
-                    _run_agent_batch_job(fb_job, tab_id, project_id, rem, args)
-                    job["fallback_job"] = _snapshot_job(fb_job)
-                    job["media_ids"].extend(fb_job.get("media_ids") or [])
-                    job["files"].extend(fb_job.get("files") or [])
-                    if fb_job["status"] == "done":
-                        job["status"] = "done"
-                        job["stage"] = "done (agent fallback)"
-                        job["completed"] = len(items)
-                    else:
-                        job["status"] = "failed"
-                        job["error"] = fb_job.get("error")
                     break
                 job["scenes"][idx]["status"] = "failed"
                 job["scenes"][idx]["error"] = msg
-                job["status"] = "failed"
-                job["stage"] = "failed"
-                job["error"] = msg
-                break
+                failed_indices[idx] = msg
+                idx += 1
 
+        # ---------------- Phase 2: Concurrent round-robin collect ----------------
+        if in_flight:
+            job["stage"] = f"collecting {len(in_flight)} parallel Flow result(s)"
+        remaining_flight = list(in_flight)
+        video_mids_to_wait: list[tuple[int, list[str]]] = []
+        while remaining_flight:
+            if job["_cancel"].is_set():
+                job["status"] = "cancelled"
+                return
+            next_flight: list[tuple[int, int, float]] = []
+            for f_idx, seq_val, dl_ts in remaining_flight:
+                if time.time() > dl_ts:
+                    msg = "Timed out waiting for Google Flow generation result"
+                    job["scenes"][f_idx]["status"] = "failed"
+                    job["scenes"][f_idx]["error"] = msg
+                    failed_indices[f_idx] = msg
+                    continue
+                try:
+                    reply = _collect_standard_result(tab_id, seq_val, video=video, timeout=0.05)
+                except TimeoutError:
+                    next_flight.append((f_idx, seq_val, dl_ts))
+                    continue
+                except Exception as exc:
+                    msg = str(exc)
+                    if auto_fallback and _BLOCK_ERR_RE.search(msg) and not block_reason:
+                        block_reason = msg
+                        _STANDARD_BLOCKED_UNTIL = time.time() + 900.0
+                    job["scenes"][f_idx]["status"] = "failed"
+                    job["scenes"][f_idx]["error"] = msg
+                    failed_indices[f_idx] = msg
+                    continue
+
+                if reply.get("images"):
+                    imgs = reply["images"]
+                    mids = [str(im["mediaId"]) for im in imgs]
+                    job["media_ids"].extend(mids)
+                    job["scenes"][f_idx]["status"] = "done"
+                    job["scenes"][f_idx]["media_ids"] = mids
+                    done_indices.add(f_idx)
+                    job["completed"] += 1
+                    if want_download:
+                        for sub_k, im in enumerate(imgs):
+                            suffix = f"_{sub_k + 1}" if len(imgs) > 1 else ""
+                            fname = f"{f_idx + 1:03d}_scene{suffix}.jpg"
+                            dl_queue.append((f_idx, {"id": str(im["mediaId"]), "url": im.get("url"), "type": "image", "name": fname, "title": im.get("title", "")}))
+                else:
+                    mids = [str(m) for m in (reply.get("mediaIds") or [])]
+                    if video and mids:
+                        video_mids_to_wait.append((f_idx, mids))
+                    else:
+                        job["media_ids"].extend(mids)
+                        job["scenes"][f_idx]["status"] = "done"
+                        job["scenes"][f_idx]["media_ids"] = mids
+                        done_indices.add(f_idx)
+                        job["completed"] += 1
+                        if want_download:
+                            for mid in mids:
+                                dl_queue.append((f_idx, {"id": mid, "type": "image", "name": f"{f_idx + 1:03d}_scene.jpg"}))
+            remaining_flight = next_flight
+            if remaining_flight:
+                time.sleep(0.45)
+
+        for v_idx, mids in video_mids_to_wait:
+            try:
+                vdl = time.time() + 900.0
+                while time.time() < vdl:
+                    sts = _rpc(tab_id, RPC["VIDEO_STATUS"], [None, None, [[mid] for mid in mids]], "videoStatus") or []
+                    done_all = True
+                    for srec in sts:
+                        st = srec.get("status")
+                        if st in (1, 2, 6):
+                            done_all = False
+                        elif st is not None and st != 3:
+                            raise RuntimeError(f"Flow video {srec.get('mediaId')} failed: {srec.get('error') or st}")
+                    if done_all:
+                        break
+                    time.sleep(2.5)
+                job["media_ids"].extend(mids)
+                job["scenes"][v_idx]["status"] = "done"
+                job["scenes"][v_idx]["media_ids"] = mids
+                done_indices.add(v_idx)
+                job["completed"] += 1
+                if want_download:
+                    for mid in mids:
+                        dl_queue.append((v_idx, {"id": mid, "type": "video", "name": f"{v_idx + 1:03d}_clip.mp4"}))
+            except Exception as exc:
+                job["scenes"][v_idx]["status"] = "failed"
+                job["scenes"][v_idx]["error"] = str(exc)
+                failed_indices[v_idx] = str(exc)
+
+        # ---------------- Phase 3: Parallel download + Flow provenance stamp ----------------
         if want_download and dl_queue:
             job["stage"] = f"downloading {len(dl_queue)} files"
             dl_files = _parallel_download_items(
@@ -1202,14 +1284,62 @@ def _run_standard_batch_job(job: dict[str, Any], tab_id: str, project_id: str, i
             )
             job["files"].extend(dl_files)
             job["files"].sort(key=lambda f: str(f.get("filename", "")))
+            try:
+                from .enforcement_gates import record_flow_provenance
 
-        if job["status"] == "running":
+                ok_dl = [f for f in dl_files if f.get("path") and not f.get("error")]
+                if ok_dl:
+                    target_dl_dir = Path(ok_dl[0]["path"]).resolve().parent
+                    prov_path = record_flow_provenance(
+                        target_dl_dir,
+                        ok_dl,
+                        job_id=job["job_id"],
+                        mode="standard",
+                        model=model,
+                        source_driver="flow_browser_driver",
+                    )
+                    job["provenance_manifest_path"] = str(prov_path)
+            except Exception:
+                pass
+
+        # ---------------- Single Clean Bulk Agent Fallback (NO 1-1 fragments!) ----------------
+        missing_indices = [i for i in range(len(items)) if i not in done_indices]
+        if block_reason and auto_fallback and missing_indices:
+            rem_items = [items[i] for i in missing_indices]
+            fb_job = _make_job("agent", "agent", len(rem_items), dict(args))
+            fb_job["project_id"] = project_id
+            job["fallback_job_id"] = fb_job["job_id"]
+            job["mode_used"] = "agent_fallback"
+            job["stage"] = f"standard blocked ({block_reason[:80]}) -> ONE bulk Agent batch ({len(rem_items)} items)"
+            _run_agent_batch_job(fb_job, tab_id, project_id, rem_items, args)
+            job["fallback_job"] = _snapshot_job(fb_job)
+            job["media_ids"].extend(fb_job.get("media_ids") or [])
+            job["files"].extend(fb_job.get("files") or [])
+            if fb_job.get("provenance_manifest_path"):
+                job["provenance_manifest_path"] = fb_job["provenance_manifest_path"]
+            if fb_job["status"] == "done":
+                job["status"] = "done"
+                job["stage"] = "done (agent bulk fallback)"
+                job["completed"] = len(items)
+            else:
+                job["status"] = "failed"
+                job["stage"] = "failed"
+                job["error"] = (
+                    f"Standard ({block_reason}) + Agent ({fb_job.get('error')}) both failed — "
+                    "STOPPED cleanly. NEVER invoke AntiGem image-generator subagent."
+                )
+        elif failed_indices and not done_indices:
+            first_err = next(iter(failed_indices.values()))
+            job["status"] = "failed"
+            job["stage"] = "failed"
+            job["error"] = f"{first_err} — STOPPED cleanly. NEVER invoke AntiGem image-generator subagent."
+        elif job["status"] == "running":
             job["status"] = "done"
             job["stage"] = "done"
     except Exception as exc:
         job["status"] = "failed"
         job["stage"] = "failed"
-        job["error"] = str(exc)
+        job["error"] = f"{exc} — STOPPED cleanly. NEVER invoke AntiGem image-generator subagent."
     finally:
         job["_done"].set()
 

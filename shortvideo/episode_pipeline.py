@@ -191,6 +191,7 @@ def prep_episode(
     api_key: str | None = None,
 ) -> dict:
     """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
+    from .enforcement_gates import find_forbidden_character_names, update_episode_stage
     from .audio_analysis import align_phrases_to_audio, detect_speech_segments, split_script_into_phrases
     from .script_fact_check import audit_script_loop
     from .google_flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
@@ -209,6 +210,21 @@ def prep_episode(
     clean_script = str(script_text or "").strip()
     if not clean_script:
         raise ValueError("script_text cannot be empty.")
+
+    bad_names = find_forbidden_character_names(
+        clean_script,
+        header_text=f"{line1_text or ''} {line2_text or ''}",
+    )
+    if bad_names and not allow_unapproved:
+        return {
+            "status": "NEEDS_SCRIPT_FIX",
+            "episode_dir": str(ep_dir),
+            "forbidden_character_names": bad_names,
+            "error": (
+                f"[NO_CHARACTER_NAMES] Invented character name(s) detected: {bad_names}. "
+                "Use strict second-person 'Aap' POV instead of arbitrary names (e.g., Aarav, Rahul)."
+            ),
+        }
 
     script_file = ep_dir / "script.txt"
     script_file.write_text(clean_script + "\n", encoding="utf-8")
@@ -255,6 +271,19 @@ def prep_episode(
             "research_dossier_path": str(dossier_file) if dossier_file.exists() else None,
             "fact_check": fact_res,
         }
+
+    if dossier_file.exists() or int(fact_res.get("sources_checked_count", 0)) > 0:
+        update_episode_stage(
+            ep_dir,
+            "RESEARCH_50_PLUS",
+            evidence={"sources_checked_count": int(fact_res.get("sources_checked_count", 0))},
+        )
+    if fact_res.get("approved_for_voice"):
+        update_episode_stage(
+            ep_dir,
+            "SCRIPT_APPROVED_FINAL",
+            evidence={"fact_audit_score": fact_res.get("fact_audit_score")},
+        )
 
     phrases_file = ep_dir / "phrases.json"
     vtt_file = ep_dir / "word_timings.vtt"
@@ -349,6 +378,17 @@ def prep_episode(
         encoding="utf-8",
     )
 
+    update_episode_stage(
+        ep_dir,
+        "VOICE_SYNCED",
+        evidence={"word_count": word_count, "word_timestamp_source": word_sync_source},
+    )
+    update_episode_stage(
+        ep_dir,
+        "PLAN_READY",
+        evidence={"frame_count": plan["frame_count"], "estimated_flow_parts": flow_job["estimated_flow_parts"]},
+    )
+
     state = save_episode_checkpoint(
         ep_dir,
         "plan_ready",
@@ -407,6 +447,7 @@ def finish_episode(
     output_path: Path | str | None = None,
 ) -> dict:
     """One-shot post-image autopilot: sync Flow + clean badges + strict 2D QA + scaffold + validate + audit + 2K render."""
+    from .enforcement_gates import assert_flow_provenance, update_episode_stage
     from .audio_analysis import detect_speech_segments
     from .channel_compliance_audit import audit_channel_compliance
     from .google_flow_bridge import load_plan_dict, sync_flow_media
@@ -461,7 +502,36 @@ def finish_episode(
                 "episode_dir": str(ep_dir),
                 "sync": sync_res,
             }
+        update_episode_stage(
+            ep_dir,
+            "FLOW_IMAGES_PROVENANCE_OK",
+            evidence={
+                "synced_count": sync_res.get("synced_count"),
+                "provenance_verified": sync_res.get("provenance_verified"),
+            },
+        )
+        update_episode_stage(
+            ep_dir,
+            "QA_2D_OK",
+            evidence={"visual_qa_passed": True},
+        )
         save_episode_checkpoint(ep_dir, "scenes_synced", meta={"scene_count": sync_res.get("synced_count")})
+    elif scenes_dir.exists():
+        existing_scene_files = sorted(
+            p.name for p in scenes_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in exts
+        )
+        if existing_scene_files:
+            prov_res = assert_flow_provenance(
+                scenes_dir,
+                existing_scene_files,
+                stage="finish_and_render_episode",
+            )
+            update_episode_stage(
+                ep_dir,
+                "FLOW_IMAGES_PROVENANCE_OK",
+                evidence={"scene_count": len(existing_scene_files), "verified": len(prov_res.get("verified") or [])},
+            )
 
     dossier_topic = ""
     dossier_file = ep_dir / "research_dossier.json"
@@ -560,6 +630,22 @@ def finish_episode(
         fps_override=fps,
         skip_validation=True,
     )
+    update_episode_stage(
+        ep_dir,
+        "QA_2D_OK",
+        evidence={"validation_passed": bool(val.get("valid"))},
+    )
+    update_episode_stage(
+        ep_dir,
+        "RENDER_2K_OK",
+        evidence={"output_path": render_res.get("output_path"), "render_sec": render_res.get("render_sec")},
+    )
+    if render_res.get("multiplatform_seo"):
+        update_episode_stage(
+            ep_dir,
+            "SEO_9BLOCK_OK",
+            evidence={"has_multiplatform_seo": True},
+        )
     state = save_episode_checkpoint(
         ep_dir,
         "rendered_and_packaged",

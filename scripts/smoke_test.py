@@ -1142,7 +1142,16 @@ def main():
             ]),
             encoding="utf-8",
         )
-        test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, comments_json, out_mp4)
+        import os as _os_env
+        _prev_legacy_env = _os_env.environ.get("SHORTVIDEO_ALLOW_LEGACY_NON_FLOW")
+        _os_env.environ["SHORTVIDEO_ALLOW_LEGACY_NON_FLOW"] = "1"
+        try:
+            test_mcp_stdio(cfg_path, wav_path, plan_path, flow_dir, synced_dir, retention_csv, outliers_json, comments_json, out_mp4)
+        finally:
+            if _prev_legacy_env is None:
+                _os_env.environ.pop("SHORTVIDEO_ALLOW_LEGACY_NON_FLOW", None)
+            else:
+                _os_env.environ["SHORTVIDEO_ALLOW_LEGACY_NON_FLOW"] = _prev_legacy_env
 
         # Verify strict 2D guard rejects noisy photorealistic textures and banned style prompts, and Android canonical URI helper
         import numpy as np
@@ -1196,11 +1205,16 @@ def main():
         )
         assert prep_res["status"] == "READY_FOR_FLOW" and Path(prep_res["flow_jobs_path"]).exists(), prep_res
         n_auto = prep_res["frame_count"]
+        auto_prov_entries = []
         for k_i in range(1, n_auto + 1):
             im = Image.new("RGB", (512, 512), (40 + k_i * 15, 110, 170))
             d = ImageDraw.Draw(im)
             d.ellipse((110, 110, 402, 402), fill=(245, 205, 70), outline=(0, 0, 0), width=7)
-            im.save(auto_flow / f"{k_i:03d}_scene_{k_i:03d}.png")
+            fp_auto = auto_flow / f"{k_i:03d}_scene_{k_i:03d}.png"
+            im.save(fp_auto)
+            auto_prov_entries.append({"filename": fp_auto.name, "path": str(fp_auto), "media_id": f"auto_mid_{k_i}", "job_id": "auto_job_1"})
+        from shortvideo.enforcement_gates import load_episode_state, record_flow_provenance
+        record_flow_provenance(auto_flow, auto_prov_entries, job_id="auto_job_1", mode="standard")
         fin_res = finish_episode(
             auto_ep,
             flow_dir=auto_flow,
@@ -1210,6 +1224,9 @@ def main():
             output_path=tmp / "auto_out.mp4",
         )
         assert fin_res["status"] == "RENDERED_READY", fin_res
+        ep_st = load_episode_state(auto_ep).get("stages") or {}
+        for req_st in ("VOICE_SYNCED", "PLAN_READY", "FLOW_IMAGES_PROVENANCE_OK", "QA_2D_OK", "RENDER_2K_OK"):
+            assert (ep_st.get(req_st) or {}).get("passed") is True, f"Missing stage {req_st} in {ep_st}"
         assert (auto_ep / "scenes" / ".wm_cleaned.json").exists()
         assert Path(fin_res["render"]["output_path"]).exists()
         assert fin_res["render"]["render_verification"]["verified"], fin_res["render"]["render_verification"]
@@ -2246,7 +2263,158 @@ def main():
         av_yml = (ROOT / ".github" / "workflows" / "auto-version.yml").read_text(encoding="utf-8")
         assert "'memory/**'" in av_yml and "[skip ci]" in av_yml, av_yml
 
-        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync, FFmpeg, Policy KB, Hermes Memory & Multi-WS Zernio suite checks passed")
+        # Phase 5 Hard-Enforcement Gates (strictly with legacy bypass UNSET!)
+        import unittest.mock as _mock
+        from shortvideo.enforcement_gates import (
+            EPISODE_STATE_FILENAME,
+            PROVENANCE_FILENAME,
+            find_forbidden_character_names,
+            load_flow_provenance,
+            record_flow_provenance,
+            require_episode_stage,
+            update_episode_stage,
+        )
+        from shortvideo import flow_browser_driver as _fbd
+        from shortvideo.google_flow_bridge import sync_flow_media as _sync_fm
+        from shortvideo.video_renderer import build_video as _build_vid, validate_project as _val_proj
+
+        _saved_byp = {k: _os.environ.pop(k, None) for k in ("ALLOW_LEGACY_NON_FLOW", "SHORTVIDEO_ALLOW_LEGACY_NON_FLOW")}
+        try:
+            # (a) Fake non-Flow image blocked across sync_flow_media, validate_project, build_video(skip_validation=True)
+            unproven_flow = tmp / "unproven_flow"
+            unproven_flow.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (512, 512), (20, 110, 200)).save(unproven_flow / "01_fake.png")
+            try:
+                _sync_fm(tmp / "unproven_dst", flow_dir=unproven_flow, clean_corner_badge=False)
+                raise AssertionError("Expected [NON_FLOW_IMAGE_BLOCKED] from sync_flow_media")
+            except RuntimeError as exc:
+                assert "[NON_FLOW_IMAGE_BLOCKED]" in str(exc), exc
+
+            bad_val = _val_proj(cfg_path)
+            assert bad_val["valid"] is False and any("[NON_FLOW_IMAGE_BLOCKED]" in e for e in bad_val["errors"]), bad_val
+
+            try:
+                _build_vid(cfg_path, tmp / "blocked_out.mp4", skip_validation=True)
+                raise AssertionError("Expected [NON_FLOW_IMAGE_BLOCKED] from build_video(skip_validation=True)")
+            except RuntimeError as exc:
+                assert "[NON_FLOW_IMAGE_BLOCKED]" in str(exc), exc
+
+            # (b) Valid provenance (SHA-256 + JS-extension media_id/size_bytes) survives clean_corner_badge hash chain
+            prov_flow = tmp / "prov_flow"
+            prov_flow.mkdir(parents=True, exist_ok=True)
+            im1 = Image.new("RGB", (512, 512), (30, 120, 210))
+            ImageDraw.Draw(im1).rectangle((80, 80, 420, 420), fill=(250, 210, 60), outline=(0, 0, 0), width=8)
+            p1 = prov_flow / "01_sha.png"
+            im1.save(p1)
+            im2 = Image.new("RGB", (512, 512), (40, 150, 120))
+            ImageDraw.Draw(im2).ellipse((90, 90, 420, 420), fill=(255, 100, 90), outline=(0, 0, 0), width=8)
+            p2 = prov_flow / "02_jsext.png"
+            im2.save(p2)
+            # Entry 1 via SHA-256 (Python driver); Entry 2 via JS-ext filename+media_id+job_id+size_bytes (no sha256 yet)
+            record_flow_provenance(
+                prov_flow,
+                [
+                    {"filename": p1.name, "path": str(p1), "job_id": "job_py_1", "media_id": "mid_1"},
+                ],
+                job_id="job_py_1",
+                mode="standard",
+                source_driver="flow_browser_driver",
+            )
+            mf_raw = json.loads((prov_flow / PROVENANCE_FILENAME).read_text(encoding="utf-8"))
+            mf_raw["by_filename"][p2.name] = {
+                "source": "google_flow",
+                "source_driver": "shortvideo-google-flow-ext",
+                "filename": p2.name,
+                "media_id": "mid_2",
+                "job_id": "job_js_1",
+                "mode": "standard",
+                "model": "Nano Banana 2.1",
+                "size_bytes": p2.stat().st_size,
+            }
+            (prov_flow / PROVENANCE_FILENAME).write_text(json.dumps(mf_raw, indent=2), encoding="utf-8")
+            prov_dst = tmp / "prov_dst"
+            sr_ok = _sync_fm(prov_dst, flow_dir=prov_flow, clean_corner_badge=True, strict_2d=True)
+            assert sr_ok["provenance_verified"] is True and sr_ok["provenance_bypassed_legacy_env"] is False, sr_ok
+            assert sr_ok["synced_count"] == 2, sr_ok
+            dst_manifest = load_flow_provenance(prov_dst)
+            assert len(dst_manifest["by_filename"]) == 2 and all(v.get("sha256") for v in dst_manifest["by_filename"].values()), dst_manifest
+
+            # (c) 3-phase parallel _run_standard_batch_job submits ALL 3 prompts BEFORE first collect & stamps provenance
+            call_order = []
+            dl_target = tmp / "flow_par_dl"
+            dl_target.mkdir(parents=True, exist_ok=True)
+            def _fake_submit(tab_id, project_id, prompt, **kw):
+                idx_s = len([c for c in call_order if c[0] == "submit"]) + 1
+                call_order.append(("submit", idx_s, prompt))
+                return {"seq": idx_s}
+            def _fake_collect(tab_id, seq, video=False, timeout=0.05):
+                call_order.append(("collect", seq))
+                return {"images": [{"mediaId": f"mid_{seq}", "url": f"https://example.invalid/{seq}.jpg"}]}
+            def _fake_dl(tab_id, items, download_folder="flow-media", concurrency=4):
+                out_files = []
+                for k, it in enumerate(items, 1):
+                    fp = dl_target / it["name"]
+                    Image.new("RGB", (256, 256), (k * 40, 90, 180)).save(fp)
+                    out_files.append({"filename": it["name"], "path": str(fp), "media_id": it["id"]})
+                return out_files
+            par_job = _fbd._make_job("standard", "Nano Banana 2.1", 3, {"prompts": ["p1", "p2", "p3"], "download": True, "download_folder": str(dl_target)})
+            with _mock.patch.object(_fbd, "_submit_single_standard_item", side_effect=_fake_submit), \
+                 _mock.patch.object(_fbd, "_collect_standard_result", side_effect=_fake_collect), \
+                 _mock.patch.object(_fbd, "_parallel_download_items", side_effect=_fake_dl), \
+                 _mock.patch.object(_fbd, "_STANDARD_BLOCKED_UNTIL", 0.0):
+                _fbd._run_standard_batch_job(par_job, "tab_1", "proj_1", [{"prompt": "p1"}, {"prompt": "p2"}, {"prompt": "p3"}], {"download": True, "download_folder": str(dl_target)})
+            assert par_job["status"] == "done" and par_job["completed"] == 3, par_job
+            first_collect_pos = next(i for i, c in enumerate(call_order) if c[0] == "collect")
+            submits_before_collect = [c for c in call_order[:first_collect_pos] if c[0] == "submit"]
+            assert len(submits_before_collect) == 3, f"Expected all 3 submits before first collect, got {call_order}"
+            assert (dl_target / PROVENANCE_FILENAME).exists(), "Expected flow_provenance.json from parallel batch"
+
+            # (d) Transient 'Flow did not issue a generation request' -> 1x reload -> ONE bulk Agent batch -> clean stop msg
+            reload_calls = []
+            agent_batches = []
+            def _fail_req(tab_id, project_id, prompt, **kw):
+                raise RuntimeError("Flow did not issue a generation request")
+            def _fake_reload(tab_id):
+                reload_calls.append(tab_id)
+                return True
+            def _fake_agent_fail(fb_job, tab_id, project_id, rem_items, args):
+                agent_batches.append(len(rem_items))
+                fb_job["status"] = "failed"
+                fb_job["error"] = "Agent blocked"
+            fb_test_job = _fbd._make_job("standard", "Nano Banana 2.1", 4, {"prompts": ["a", "b", "c", "d"], "auto_fallback": True})
+            with _mock.patch.object(_fbd, "_submit_single_standard_item", side_effect=_fail_req), \
+                 _mock.patch.object(_fbd, "_reload_flow_tab_once", side_effect=_fake_reload), \
+                 _mock.patch.object(_fbd, "_run_agent_batch_job", side_effect=_fake_agent_fail), \
+                 _mock.patch.object(_fbd, "_STANDARD_BLOCKED_UNTIL", 0.0):
+                _fbd._run_standard_batch_job(fb_test_job, "tab_1", "proj_1", [{"prompt": x} for x in ("a", "b", "c", "d")], {"auto_fallback": True, "download": False})
+            assert len(reload_calls) == 1, f"Expected exactly 1 reload, got {reload_calls}"
+            assert agent_batches == [4], f"Expected ONE bulk Agent fallback of 4 items (no 1-1 fragments), got {agent_batches}"
+            assert fb_test_job["status"] == "failed" and "NEVER invoke AntiGem image-generator subagent" in fb_test_job["error"], fb_test_job
+
+            # (e) Episode stage lock [STAGE_LOCK:<stage>]
+            st_dir = tmp / "stage_ep"
+            st_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                require_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL")
+                raise AssertionError("Expected [STAGE_LOCK:SCRIPT_APPROVED_FINAL]")
+            except RuntimeError as exc:
+                assert "[STAGE_LOCK:SCRIPT_APPROVED_FINAL]" in str(exc), exc
+            update_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL", evidence={"fact_audit_score": 95})
+            assert require_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL")["passed"] is True
+            assert (st_dir / EPISODE_STATE_FILENAME).exists()
+
+            # (f) Forbidden invented character-name guard
+            assert "Aarav" in find_forbidden_character_names("Ek din Aarav subah utha aur petrol dekha.")
+            assert "Rahul" in find_forbidden_character_names("Sab normal tha", header_text="Rahul Ka Petrol")
+            assert find_forbidden_character_names("Agar petrol 10 rupaye ho jaye toh aap sabse pehle gaadi nikaaloge!") == []
+        finally:
+            for k, old in _saved_byp.items():
+                if old is None:
+                    _os.environ.pop(k, None)
+                else:
+                    _os.environ[k] = old
+
+        print("[PASS] All repo security, research, QA, hashing, multi-platform SEO, YT OSS, Groq 3-digit ms word sync, FFmpeg, Policy KB, Hermes Memory, Multi-WS Zernio & Hard-Enforcement Gates checks passed")
 
 
 if __name__ == "__main__":

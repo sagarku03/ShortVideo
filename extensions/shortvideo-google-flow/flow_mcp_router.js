@@ -402,6 +402,45 @@ function snapshotWithChildren(job) {
   return s;
 }
 
+async function recordFlowProvenance(folder, files, { jobId = '', mode = 'standard', model = 'Nano Banana 2.1' } = {}) {
+  if (!chrome.antigem?.writeFile || !files?.length) return;
+  const destFolder = String(folder || 'flow-media').replace(/^~\//, '').replace(/^\/+|\/+$/g, '') || 'flow-media';
+  const manifestPath = `~/${destFolder}/flow_provenance.json`;
+  let manifest = { schema_version: 1, source: 'google_flow', updated_at: null, by_sha256: {}, by_filename: {} };
+  try {
+    const raw = await chrome.antigem.readFile({ path: manifestPath, encoding: 'utf8' });
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') manifest = { ...manifest, ...parsed };
+  } catch (_) {}
+  manifest.by_sha256 = manifest.by_sha256 || {};
+  manifest.by_filename = manifest.by_filename || {};
+  const now = new Date().toISOString();
+  for (const f of files) {
+    const fname = String(f.orderlyName || f.filename || f.path?.split('/').pop() || '').trim();
+    if (!fname) continue;
+    let sizeBytes = typeof f.size === 'number' ? f.size : null;
+    if (sizeBytes == null && f.path && chrome.antigem?.stat) {
+      try { const st = await chrome.antigem.stat({ path: f.path }); if (typeof st?.size === 'number') sizeBytes = st.size; } catch (_) {}
+    }
+    manifest.by_filename[fname] = {
+      source: 'google_flow',
+      source_driver: 'shortvideo-google-flow-ext',
+      filename: fname,
+      media_id: String(f.media_id || f.mediaId || ''),
+      job_id: String(jobId || ''),
+      mode: String(mode || 'standard'),
+      model: String(model || 'Nano Banana 2.1'),
+      sha256: '',
+      size_bytes: sizeBytes,
+      recorded_at: now,
+    };
+  }
+  manifest.updated_at = now;
+  try {
+    await chrome.antigem.writeFile({ path: manifestPath, data: JSON.stringify(manifest, null, 2) + '\n', encoding: 'utf8', append: false });
+  } catch (_) {}
+}
+
 function runStandard(args, items, media) {
   const reqs = items.map(p => standardRequest(args, p, media)); // validates before anything is sent
   const folder = args.download_folder ? String(args.download_folder).replace(/^~\//, '').replace(/^\/+|\/+$/g, '') : '';
@@ -453,6 +492,7 @@ function runStandard(args, items, media) {
       parent.media_ids.push(...(c.media_ids || []));
       const orderlyFiles = await saveOrderly(c.files || [], items[i], i);
       parent.files.push(...orderlyFiles);
+      await recordFlowProvenance(folder || 'flow-media', orderlyFiles, { jobId: parent.job_id, mode: 'standard', model: c.model || args.image_model || args.model || 'Nano Banana 2.1' });
       parent.scenes[i].media_ids = c.media_ids || [];
       parent.scenes[i].files = orderlyFiles;
     };

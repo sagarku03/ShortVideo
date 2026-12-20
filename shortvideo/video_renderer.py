@@ -1007,11 +1007,22 @@ def validate_project(config_path: Path) -> dict:
             "Use sequential in-art keyframes instead of video motion/overlays."
         )
 
-    # Pre-render Visual QA Guard: blank renders, 2x2 grids, and non-2D/photorealistic drift
+    # Pre-render Visual QA Guard: blank renders, 2x2 grids, non-2D drift & Google Flow provenance lock
     non_2d_files: list[str] = []
     if scenes_dir.exists() and cfg.get("scenes"):
+        from .enforcement_gates import verify_flow_provenance
+
+        scene_names = [sc["file"] for sc in cfg["scenes"]]
+        prov = verify_flow_provenance(scenes_dir, scene_names)
+        if not prov["valid"]:
+            sample = ", ".join(prov["missing"][:8])
+            errors.append(
+                f"[NON_FLOW_IMAGE_BLOCKED] {len(prov['missing'])} scene(s) lack valid Google Flow provenance "
+                f"in {prov['manifest_path']}: [{sample}]. Generate exclusively via Google Flow — "
+                "NEVER invoke AntiGem image-generator subagent."
+            )
         require_2d = not bool(cfg.get("allow_non_2d", False))
-        vqa = audit_visual_assets(scenes_dir, [sc["file"] for sc in cfg["scenes"]], min_dim=256, require_2d=require_2d)
+        vqa = audit_visual_assets(scenes_dir, scene_names, min_dim=256, require_2d=require_2d)
         errors.extend(vqa["errors"])
         warnings.extend(vqa["warnings"])
         non_2d_files = list(vqa.get("non_2d_files") or [])
@@ -1723,6 +1734,15 @@ def build_video(
     scenes_dir = Path(cfg["scenes_dir"])
     if not scenes_dir.is_absolute():
         scenes_dir = (cfg_dir / scenes_dir).resolve()
+
+    # Fail-closed Google Flow Provenance Gate even when skip_validation=True (never sneak non-Flow PNGs into MP4)
+    from .enforcement_gates import assert_flow_provenance
+
+    assert_flow_provenance(
+        scenes_dir,
+        [sc["file"] for sc in (cfg.get("scenes") or [])],
+        stage="render_mp4_video",
+    )
 
     audio_dur = get_duration(audio_path)
     cfg_dur = cfg.get("duration")
