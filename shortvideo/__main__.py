@@ -2,10 +2,16 @@
 
 import argparse
 import getpass
+import hmac
+import html
+import http.server
 import json
+import secrets
 import shutil
 import sys
+import threading
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .audio_analysis import (
@@ -40,6 +46,7 @@ from .zernio_service import (
     create_connection,
     create_youtube_playlist,
     delete_account,
+    discover_and_bind_accounts,
     edit_published_post,
     edit_youtube_video,
     get_account_health,
@@ -356,7 +363,7 @@ def main():
     sub.add_parser("doctor", help="Check ffmpeg, skills, GitHub repo link, and MCP server registration across agents")
 
     p_za = sub.add_parser("zernio-auth", help="Manage ShortVideo encrypted Zernio vault (~/.config/shortvideo/secrets.enc.json)")
-    p_za.add_argument("--action", choices=["status", "save", "clear", "guard-config", "verify"], default="status")
+    p_za.add_argument("--action", choices=["status", "save", "clear", "guard-config", "verify", "discover", "web-setup"], default="status")
     p_za.add_argument("--api-key", default=None)
     p_za.add_argument("--account-id", default=None)
     p_za.add_argument("--profile-id", default=None)
@@ -367,12 +374,13 @@ def main():
     p_za.add_argument("--min-gap", type=int, default=None)
     p_za.add_argument("--prompt", action="store_true", help="Read API key interactively (hidden input, not stored in bash history)")
     p_za.add_argument("--auto-discover", action="store_true", help="After saving API key, auto-verify and bind default profile/Instagram/YouTube IDs")
+    p_za.add_argument("--timeout", type=float, default=300.0, help="Localhost web-setup auto-close timeout in seconds")
 
     p_zac = sub.add_parser("zernio-accounts", help="Inspect & manage Zernio v2 profiles, OAuth connections, YT playlists/captions & queues")
     p_zac.add_argument(
         "--action",
         choices=[
-            "list-profiles", "list-accounts", "connect", "list-playlists", "create-playlist",
+            "discover-accounts", "list-profiles", "list-accounts", "connect", "list-playlists", "create-playlist",
             "set-default-playlist", "youtube-captions", "delete-account",
             "list-queues", "daily-slots-plan", "setup-daily-queue", "publishing-limits", "account-health",
         ],
@@ -926,6 +934,10 @@ def main():
     elif args.cmd == "zernio-auth":
         if args.action == "verify":
             res = verify_auth_and_usage()
+        elif args.action == "discover":
+            res = discover_and_bind_accounts()
+        elif args.action == "web-setup":
+            res = _run_local_vault_setup_server(timeout_sec=float(args.timeout))
         elif args.action == "save":
             api_key_val = args.api_key
             if args.prompt and not api_key_val:
@@ -951,26 +963,7 @@ def main():
                 })
             if args.auto_discover or args.prompt:
                 try:
-                    res["verified"] = verify_auth_and_usage()
-                    profs = (list_profiles() or {}).get("profiles") or []
-                    accts = (list_accounts(limit=50) or {}).get("accounts") or []
-                    disc_profile = args.profile_id or (profs[0].get("id") or profs[0].get("_id") if profs else None)
-                    disc_map = dict(acct_map)
-                    for ac in accts:
-                        plat = str(ac.get("platform") or "").lower()
-                        aid = ac.get("id") or ac.get("_id")
-                        if plat in ("instagram", "youtube", "facebook") and aid and plat not in disc_map:
-                            disc_map[plat] = str(aid)
-                    if disc_profile or disc_map:
-                        bind = save_secure_credentials(
-                            zernio_default_account_id=disc_map.get("instagram") or next(iter(disc_map.values()), None),
-                            zernio_default_profile_id=disc_profile,
-                            zernio_default_accounts=disc_map or None,
-                        )
-                        res["autoDiscovered"] = {
-                            "defaultProfileId": disc_profile,
-                            "defaultAccounts": bind.get("defaultAccounts"),
-                        }
+                    res["autoDiscovered"] = discover_and_bind_accounts()
                 except Exception as exc:
                     res["autoDiscoverWarning"] = str(exc)
         elif args.action == "clear":
@@ -988,7 +981,9 @@ def main():
             res["todayStats"] = get_ledger_stats_today()
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "zernio-accounts":
-        if args.action == "list-profiles":
+        if args.action == "discover-accounts":
+            res = discover_and_bind_accounts()
+        elif args.action == "list-profiles":
             res = list_profiles()
         elif args.action == "list-accounts":
             res = list_accounts(platform=args.platform, profile_id=args.profile_id)
@@ -1140,6 +1135,97 @@ def main():
             limit=args.limit,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
+
+
+def _run_local_vault_setup_server(*, timeout_sec: float = 300.0) -> dict:
+    """Start a 127.0.0.1-only one-time vault form so user never sends Zernio keys in chat or shell history."""
+    session_tok = secrets.token_urlsafe(24)
+    done_ev = threading.Event()
+    outcome: dict = {"saved": False, "timedOut": True}
+
+    class _VaultHandler(http.server.BaseHTTPRequestHandler):
+        def _send_html(self, code: int, body: str):
+            raw = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            qs = parse_qs(u.query)
+            if u.path != "/" or not hmac.compare_digest((qs.get("token") or [""])[0], session_tok):
+                return self._send_html(403, "<h2>Forbidden — invalid setup token.</h2>")
+            tok_esc = html.escape(session_tok, quote=True)
+            self._send_html(
+                200,
+                f"""<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>ShortVideo Zernio Encrypted Vault Setup</title>
+<style>body{{font-family:system-ui,sans-serif;background:#0e1116;color:#f3f4f6;margin:0;padding:24px}}
+.card{{max-width:480px;margin:0 auto;background:#171c24;border:1px solid #2b3445;border-radius:14px;padding:20px}}
+h1{{font-size:18px;margin:0 0 8px}}p{{font-size:13px;color:#9ca3af;line-height:1.5}}
+label{{display:block;font-size:13px;margin:14px 0 6px}}input{{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #374151;background:#0b0e13;color:#fff;font-size:15px}}
+button{{margin-top:16px;width:100%;padding:13px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}}
+.note{{margin-top:12px;font-size:12px;color:#60a5fa}}</style></head><body><div class='card'>
+<h1>ShortVideo Zernio Vault Setup</h1>
+<p>Key sirf aapke mobile ke encrypted vault (<code>~/.config/shortvideo/secrets.enc.json</code>, AES-256-GCM, mode <code>0600</code>) me save hogi — Git repo ya chat log me kabhi nahi jayegi.</p>
+<form method='POST' action='/save'>
+<input type='hidden' name='token' value='{tok_esc}'>
+<label>Zernio API Key</label>
+<input type='password' name='api_key' autocomplete='off' required placeholder='Zernio API key yahan paste karein'>
+<label>Webhook Secret (Optional)</label>
+<input type='password' name='webhook_secret' autocomplete='off' placeholder='Optional whsec_...'>
+<button type='submit'>Encrypt On Mobile & Auto-Connect IG + YouTube</button>
+</form><div class='note'>Submit karne ke baad yeh temporary server turant band ho jayega.</div></div></body></html>""",
+            )
+
+        def do_POST(self):
+            if urlparse(self.path).path != "/save":
+                return self._send_html(404, "<h2>Not Found</h2>")
+            ln = min(int(self.headers.get("Content-Length", "0") or 0), 16384)
+            form = parse_qs(self.rfile.read(ln).decode("utf-8", "replace"))
+            if not hmac.compare_digest((form.get("token") or [""])[0], session_tok):
+                return self._send_html(403, "<h2>Invalid CSRF token.</h2>")
+            api_key_in = (form.get("api_key") or [""])[0].strip()
+            wh_in = (form.get("webhook_secret") or [""])[0].strip() or None
+            if not api_key_in:
+                return self._send_html(400, "<h2>Zernio API key empty hai. Back jaakar paste karein.</h2>")
+            saved = save_secure_credentials(zernio_api_key=api_key_in, zernio_webhook_secret=wh_in)
+            try:
+                disc = discover_and_bind_accounts()
+            except Exception as exc:
+                disc = {"discovered": False, "warning": str(exc)}
+            outcome.clear()
+            outcome.update({"saved": True, "timedOut": False, "vault": saved, "autoDiscovered": disc})
+            accts_html = "".join(
+                f"<li><b>{html.escape(str(a.get('platform', '')).upper())}</b>: {html.escape(str(a.get('username') or a.get('id')))} (profile: {html.escape(str(a.get('profileId') or 'default'))})</li>"
+                for a in (disc.get("accounts") or [])
+            ) or "<li>Saved! Koi connected account abhi nahi mila — connect karne ke liye Zernio OAuth use karein.</li>"
+            self._send_html(
+                200,
+                f"""<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>body{{font-family:system-ui,sans-serif;background:#0e1116;color:#f3f4f6;padding:24px}}.card{{max-width:480px;margin:0 auto;background:#171c24;border:1px solid #166534;border-radius:14px;padding:20px}}h1{{color:#4ade80;font-size:18px}}ul{{padding-left:20px;font-size:14px;line-height:1.7}}</style>
+</head><body><div class='card'><h1>Encrypted & Connected!</h1>
+<p>Key mask: <code>{html.escape(str(saved.get('zernioKeyMask')))}</code><br>Vault: <code>0600 AES-256-GCM</code></p>
+<ul>{accts_html}</ul><p>Yeh page ab band kar sakte hain — server automatically stop ho gaya hai.</p></div></body></html>""",
+            )
+            done_ev.set()
+
+        def log_message(self, *args):
+            return
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _VaultHandler)
+    thr = threading.Thread(target=srv.serve_forever, daemon=True)
+    thr.start()
+    url = f"http://127.0.0.1:{srv.server_port}/?token={session_tok}"
+    print(f"LOCAL_VAULT_SETUP_URL={url}", file=sys.stderr, flush=True)
+    done_ev.wait(timeout=max(5.0, float(timeout_sec)))
+    srv.shutdown()
+    srv.server_close()
+    return outcome
 
 
 if __name__ == "__main__":

@@ -69,6 +69,7 @@ from shortvideo.zernio_service import (
     delete_or_unpublish_post,
     delete_profile,
     delete_queue,
+    discover_and_bind_accounts,
     edit_published_post,
     edit_youtube_video,
     get_account,
@@ -920,13 +921,17 @@ CORE_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["status", "save", "clear", "guard_config", "verify_auth"], "default": "status"},
+                "action": {"type": "string", "enum": ["status", "save", "clear", "guard_config", "verify_auth", "discover_accounts"], "default": "status"},
                 "zernio_api_key": {"type": "string", "description": "Zernio API key (prefer ZERNIO_API_KEY env; saved encrypted at 0600 if provided)."},
                 "default_account_id": {"type": "string", "description": "Default primary Zernio accountId (e.g. Instagram)."},
                 "default_profile_id": {"type": "string", "description": "Default Zernio profileId."},
                 "default_accounts": {
                     "type": "object",
                     "description": "Optional per-platform account map: {instagram: '...', youtube: '...', facebook: '...'}",
+                },
+                "default_profiles": {
+                    "type": "object",
+                    "description": "Optional per-platform profile map when IG & YouTube sit in separate Zernio profiles: {instagram: '...', youtube: '...'}",
                 },
                 "webhook_secret": {"type": "string", "description": "Optional webhook signing secret (whsec_...)."},
                 "ig_user_id": {"type": "string", "description": "Optional Meta IG User ID for Graph API fallback."},
@@ -953,7 +958,7 @@ CORE_TOOLS = [
                 "action": {
                     "type": "string",
                     "enum": [
-                        "list_profiles", "get_profile", "create_profile", "update_profile", "delete_profile",
+                        "discover_accounts", "list_profiles", "get_profile", "create_profile", "update_profile", "delete_profile",
                         "list_accounts", "get_account", "update_account", "delete_account", "move_account_profile",
                         "create_connection", "get_connection", "list_connection_options", "complete_connection",
                         "list_connection_invites", "create_connection_invite",
@@ -1858,12 +1863,15 @@ def handle_tool_call(name: str, args: dict) -> dict:
         act = str(args.get("action") or "status").strip().lower()
         if act == "verify_auth":
             return verify_auth_and_usage()
+        if act == "discover_accounts":
+            return discover_and_bind_accounts()
         if act == "save":
             res = save_secure_credentials(
                 zernio_api_key=args.get("zernio_api_key"),
                 zernio_default_account_id=args.get("default_account_id"),
                 zernio_default_profile_id=args.get("default_profile_id"),
                 zernio_default_accounts=args.get("default_accounts"),
+                zernio_default_profiles=args.get("default_profiles"),
                 zernio_webhook_secret=args.get("webhook_secret"),
                 ig_user_id=args.get("ig_user_id"),
                 ig_access_token=args.get("ig_access_token"),
@@ -1895,6 +1903,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "zernio_accounts_and_queues":
         act = str(args.get("action") or "list_accounts").strip()
+        if act == "discover_accounts":
+            return discover_and_bind_accounts()
         if act == "list_profiles":
             return list_profiles()
         if act == "get_profile":
@@ -2016,10 +2026,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if act == "list_stories":
             return list_instagram_stories(account_id=args.get("account_id"))
         if act == "list_queues":
-            return list_queues(profile_id=args.get("profile_id"))
+            return list_queues(profile_id=args.get("profile_id"), platform=args.get("platform", ""))
         if act == "create_queue":
             return create_queue(
                 profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
                 name=args.get("name", ""),
                 timezone=args.get("timezone", "Asia/Kolkata"),
                 slots=args.get("slots"),
@@ -2027,6 +2038,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if act == "update_queue":
             return update_queue(
                 profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
                 queue_id=args.get("queue_id", ""),
                 name=args.get("name", ""),
                 timezone=args.get("timezone", ""),
@@ -2035,19 +2047,26 @@ def handle_tool_call(name: str, args: dict) -> dict:
         if act == "delete_queue":
             return delete_queue(
                 profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
                 queue_id=args.get("queue_id", ""),
             )
         if act == "list_queue_slots":
             return list_queue_slots(
                 profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
                 queue_id=args.get("queue_id", ""),
                 count=int(args.get("count", 10)),
             )
         if act == "next_queue_slot":
-            return get_next_queue_slot(profile_id=args.get("profile_id"), queue_id=args.get("queue_id", ""))
+            return get_next_queue_slot(
+                profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
+                queue_id=args.get("queue_id", ""),
+            )
         if act in ("setup_daily_queue", "setup_daily_10_queue"):
             return setup_daily_queue(
                 profile_id=args.get("profile_id"),
+                platform=args.get("platform", ""),
                 name=args.get("name") or "sochwhatif-daily",
                 timezone=args.get("timezone") or "Asia/Kolkata",
                 slot_times=args.get("slot_times"),

@@ -1691,6 +1691,7 @@ def main():
         from shortvideo.zernio_service import (
             create_connection,
             create_youtube_playlist,
+            discover_and_bind_accounts,
             edit_published_post,
             edit_youtube_video,
             get_account_relationship,
@@ -1824,8 +1825,14 @@ def main():
                         return self._send_json(200, {"collaborators": [{"username": "soch_partner", "accepted": True}]})
                     if "/metrics/posts" in self.path or "/metrics/accounts" in self.path or "/metrics/insights" in self.path or "/metrics/catalog" in self.path or "/analytics/" in self.path:
                         return self._send_json(200, {"ok": True, "path": self.path, "metrics": {"views": 12000}})
+                    if self.path.startswith("/v2/profiles") and "/queues" not in self.path:
+                        return self._send_json(200, {"profiles": [{"id": "prof_ig_01", "name": "Instagram Profile"}, {"id": "prof_yt_01", "name": "YouTube Profile"}]})
                     if "/accounts" in self.path:
-                        return self._send_json(200, {"accounts": [{"id": "acc_ig_01", "platform": "instagram"}, {"id": "acc_yt_01", "platform": "youtube"}, {"id": "acc_fb_01", "platform": "facebook"}]})
+                        return self._send_json(200, {"accounts": [
+                            {"id": "acc_ig_01", "platform": "instagram", "profileId": "prof_ig_01", "username": "sochwhatif.ig"},
+                            {"id": "acc_yt_01", "platform": "youtube", "profileId": "prof_yt_01", "username": "SochWhatIf"},
+                            {"id": "acc_fb_01", "platform": "facebook", "profileId": "prof_ig_01", "username": "SochWhatIfFB"},
+                        ]})
                     if "/mentions" in self.path:
                         return self._send_json(200, {"mentions": [{"id": "men_1", "username": "viewer1"}]})
                     if "/comments" in self.path:
@@ -1899,8 +1906,17 @@ def main():
             try:
                 _os.environ["ZERNIO_TEST_ORIGIN"] = f"http://127.0.0.1:{zsrv.server_port}"
                 assert len(list_accounts()["accounts"]) == 3
-                q_res = setup_daily_queue(profile_id="prof_01", name="sochwhatif-test")
+                disc_res = discover_and_bind_accounts()
+                assert disc_res["profilesCount"] == 2 and disc_res["accountsCount"] == 3, disc_res
+                assert disc_res["defaultProfiles"]["instagram"] == "prof_ig_01" and disc_res["defaultProfiles"]["youtube"] == "prof_yt_01", disc_res
+                assert disc_res["defaultAccounts"]["instagram"] == "acc_ig_01" and disc_res["defaultAccounts"]["youtube"] == "acc_yt_01", disc_res
+
+                # Verify per-platform profile routing across 2 separate Zernio profiles (IG vs YouTube)
+                create_connection(platform="youtube")
+                assert any(c["path"] == "/v2/connections" and c["body"].get("profileId") == "prof_yt_01" for c in z_captured)
+                q_res = setup_daily_queue(platform="youtube", name="sochwhatif-yt")
                 assert q_res["success"] is True and q_res["slotsPerDay"] == 6 and q_res["weeklySlotsCount"] == 42, q_res
+                assert any(c["path"] == "/v2/profiles/prof_yt_01/queues" for c in z_captured)
 
                 # Verify 'reel' contentType stripped, v2 thumbnailUrl used (never instagramThumbnail), profileId omitted when platforms set, ZERO auth leaked on PUT
                 pub_single = publish_or_schedule_post(

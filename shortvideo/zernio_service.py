@@ -26,15 +26,103 @@ def _require_account_id(explicit_account_id: str | None = None, platform: str = 
     return str(resolved).strip()
 
 
-def _require_profile_id(explicit_profile_id: str | None = None) -> str:
+def _require_profile_id(explicit_profile_id: str | None = None, platform: str | None = None) -> str:
     creds = resolve_zernio_credentials()
-    resolved = explicit_profile_id or creds.get("defaultProfileId")
+    prof_map = creds.get("defaultProfiles") or {}
+    plat_key = str(platform or "").strip().lower()
+    resolved = (
+        explicit_profile_id
+        or (prof_map.get(plat_key) if plat_key else None)
+        or creds.get("defaultProfileId")
+        or next(iter(prof_map.values()), None)
+    )
     if not resolved:
         raise ValueError(
-            "Missing Zernio profileId. Pass profile_id or save default_profile_id via zernio_auth_security "
-            "(get it from zernio_accounts_and_queues list_profiles)."
+            "Missing Zernio profileId. Pass profile_id or save default_profile_id / default_profiles via zernio_auth_security "
+            "(get it from zernio_accounts_and_queues list_profiles or discover_accounts)."
         )
     return str(resolved).strip()
+
+
+def discover_and_bind_accounts(*, vault_dir: Path | str | None = None) -> dict:
+    """Verify Zernio key, discover all profiles & IG/YT/FB accounts, and bind them in the encrypted mobile vault."""
+    auth_res = verify_auth_and_usage()
+    raw_profiles = list_profiles()
+    raw_accounts = list_accounts(limit=100)
+
+    prof_items = (
+        raw_profiles
+        if isinstance(raw_profiles, list)
+        else (raw_profiles.get("profiles") or raw_profiles.get("data") or [])
+    )
+    acct_items = (
+        raw_accounts
+        if isinstance(raw_accounts, list)
+        else (raw_accounts.get("accounts") or raw_accounts.get("data") or [])
+    )
+
+    clean_profiles: list[dict] = []
+    for p in prof_items:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or p.get("_id") or "").strip()
+        if pid:
+            clean_profiles.append({"id": pid, "name": p.get("name") or ""})
+
+    acct_map: dict[str, str] = {}
+    prof_map: dict[str, str] = {}
+    clean_accounts: list[dict] = []
+    for a in acct_items:
+        if not isinstance(a, dict):
+            continue
+        aid = str(a.get("id") or a.get("_id") or "").strip()
+        plat = str(a.get("platform") or "").strip().lower()
+        p_raw = a.get("profileId") or a.get("profile")
+        if isinstance(p_raw, dict):
+            apid = str(p_raw.get("id") or p_raw.get("_id") or "").strip()
+        else:
+            apid = str(p_raw or "").strip()
+        if aid and plat:
+            if plat not in acct_map:
+                acct_map[plat] = aid
+            if apid and plat not in prof_map:
+                prof_map[plat] = apid
+            clean_accounts.append({
+                "id": aid,
+                "platform": plat,
+                "profileId": apid or None,
+                "username": a.get("username") or a.get("displayName") or a.get("name") or None,
+                "status": a.get("status") or ("active" if a.get("isActive", True) else "inactive"),
+            })
+
+    primary_acc = acct_map.get("instagram") or acct_map.get("youtube") or next(iter(acct_map.values()), None)
+    primary_prof = (
+        prof_map.get("instagram")
+        or prof_map.get("youtube")
+        or next(iter(prof_map.values()), None)
+        or (clean_profiles[0]["id"] if clean_profiles else None)
+    )
+    saved = save_secure_credentials(
+        zernio_default_account_id=primary_acc,
+        zernio_default_profile_id=primary_prof,
+        zernio_default_accounts=acct_map or None,
+        zernio_default_profiles=prof_map or None,
+        vault_dir=vault_dir,
+    )
+    return redact_secrets({
+        "discovered": True,
+        "auth": auth_res.get("auth"),
+        "usage": auth_res.get("usage"),
+        "profilesCount": len(clean_profiles),
+        "accountsCount": len(clean_accounts),
+        "profiles": clean_profiles,
+        "accounts": clean_accounts,
+        "defaultAccountId": saved.get("defaultAccountId"),
+        "defaultProfileId": saved.get("defaultProfileId"),
+        "defaultAccounts": saved.get("defaultAccounts"),
+        "defaultProfiles": saved.get("defaultProfiles"),
+        "vaultPath": saved.get("vaultPath"),
+    })
 
 
 # =========================================================================
@@ -155,7 +243,7 @@ def create_connection(
     plat = str(platform or "").strip().lower()
     if not plat:
         raise ValueError("platform is required for create_connection (e.g. 'instagram' or 'youtube').")
-    pid = _require_profile_id(profile_id)
+    pid = _require_profile_id(profile_id, platform=plat)
     body: dict[str, Any] = {"platform": plat, "profileId": pid}
     if plat == "instagram":
         if login_method:
@@ -208,7 +296,7 @@ def create_connection_invite(*, platform: str, profile_id: str | None = None, lo
     plat = str(platform or "").strip().lower()
     if not plat:
         raise ValueError("platform is required for create_connection_invite.")
-    pid = _require_profile_id(profile_id)
+    pid = _require_profile_id(profile_id, platform=plat)
     body: dict[str, Any] = {"platform": plat, "profileId": pid}
     if plat == "instagram" and login_method:
         body["loginMethod"] = login_method
@@ -340,19 +428,20 @@ def list_instagram_stories(*, account_id: str | None = None) -> dict:
     return zernio_request(version="v2", method="GET", path=f"/accounts/{quote(aid, safe='')}/stories")["data"]
 
 
-def list_queues(*, profile_id: str | None = None) -> dict:
-    pid = _require_profile_id(profile_id)
+def list_queues(*, profile_id: str | None = None, platform: str = "") -> dict:
+    pid = _require_profile_id(profile_id, platform=platform or None)
     return zernio_request(version="v2", method="GET", path=f"/profiles/{quote(pid, safe='')}/queues")["data"]
 
 
 def create_queue(
     *,
     profile_id: str | None = None,
+    platform: str = "",
     name: str,
     timezone: str = "Asia/Kolkata",
     slots: list[dict] | None = None,
 ) -> dict:
-    pid = _require_profile_id(profile_id)
+    pid = _require_profile_id(profile_id, platform=platform or None)
     if not name or not isinstance(slots, list) or len(slots) == 0:
         raise ValueError("name and non-empty slots ([{ dayOfWeek, time }]) are required for create_queue.")
     return zernio_request(
@@ -366,12 +455,13 @@ def create_queue(
 def update_queue(
     *,
     profile_id: str | None = None,
+    platform: str = "",
     queue_id: str,
     name: str = "",
     timezone: str = "",
     slots: list[dict] | None = None,
 ) -> dict:
-    pid = _require_profile_id(profile_id)
+    pid = _require_profile_id(profile_id, platform=platform or None)
     qid = str(queue_id or "").strip()
     if not qid:
         raise ValueError("queue_id is required.")
@@ -385,16 +475,16 @@ def update_queue(
     return zernio_request(version="v2", method="PATCH", path=f"/profiles/{quote(pid, safe='')}/queues/{quote(qid, safe='')}", body=body)["data"]
 
 
-def delete_queue(*, profile_id: str | None = None, queue_id: str) -> dict:
-    pid = _require_profile_id(profile_id)
+def delete_queue(*, profile_id: str | None = None, platform: str = "", queue_id: str) -> dict:
+    pid = _require_profile_id(profile_id, platform=platform or None)
     qid = str(queue_id or "").strip()
     if not qid:
         raise ValueError("queue_id is required.")
     return zernio_request(version="v2", method="DELETE", path=f"/profiles/{quote(pid, safe='')}/queues/{quote(qid, safe='')}")["data"]
 
 
-def list_queue_slots(*, profile_id: str | None = None, queue_id: str, count: int = 10) -> dict:
-    pid = _require_profile_id(profile_id)
+def list_queue_slots(*, profile_id: str | None = None, platform: str = "", queue_id: str, count: int = 10) -> dict:
+    pid = _require_profile_id(profile_id, platform=platform or None)
     qid = str(queue_id or "").strip()
     if not qid:
         raise ValueError("queue_id is required.")
@@ -406,8 +496,8 @@ def list_queue_slots(*, profile_id: str | None = None, queue_id: str, count: int
     )["data"]
 
 
-def get_next_queue_slot(*, profile_id: str | None = None, queue_id: str) -> dict:
-    pid = _require_profile_id(profile_id)
+def get_next_queue_slot(*, profile_id: str | None = None, platform: str = "", queue_id: str) -> dict:
+    pid = _require_profile_id(profile_id, platform=platform or None)
     qid = str(queue_id or "").strip()
     if not qid:
         raise ValueError("queue_id is required.")
@@ -421,6 +511,7 @@ def get_next_queue_slot(*, profile_id: str | None = None, queue_id: str) -> dict
 def setup_daily_queue(
     *,
     profile_id: str | None = None,
+    platform: str = "",
     name: str = "sochwhatif-daily",
     timezone: str = "Asia/Kolkata",
     slot_times: list[str] | None = None,
@@ -429,7 +520,7 @@ def setup_daily_queue(
     raw_times = slot_times if (isinstance(slot_times, list) and len(slot_times) > 0) else cfg["dailySlotsIst"]
     times = [str(t).strip() for t in raw_times if str(t).strip()]
     slots = [{"dayOfWeek": dow, "time": t} for dow in range(7) for t in times]
-    created = create_queue(profile_id=profile_id, name=name, timezone=timezone, slots=slots)
+    created = create_queue(profile_id=profile_id, platform=platform, name=name, timezone=timezone, slots=slots)
     return {
         "success": True,
         "queueName": name,
@@ -885,7 +976,7 @@ def publish_or_schedule_post(
         if effective_scheduled:
             payload["scheduledFor"] = effective_scheduled
     elif queued_from_profile or queue_id:
-        payload["queuedFromProfile"] = queued_from_profile or _require_profile_id(profile_id)
+        payload["queuedFromProfile"] = queued_from_profile or _require_profile_id(profile_id, platform=platform)
         if queue_id:
             payload["queueId"] = queue_id
     elif effective_scheduled:

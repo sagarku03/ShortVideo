@@ -399,6 +399,7 @@ def write_encrypted_vault(data: dict, vault_dir: Path | str | None = None) -> Pa
     """Encrypt and save vault atomically outside any Git repo with mode 0600."""
     paths = _get_vault_paths(vault_dir)
     assert_outside_git_repo(paths["dir"])
+    assert_outside_git_repo(paths["device_key_file"].parent)
     _ensure_private_dir(paths["dir"])
     key = _derive_vault_keys(paths["salt_file"], paths["device_key_file"])[0]
     iv = secrets.token_bytes(12)
@@ -433,6 +434,7 @@ def save_secure_credentials(
     zernio_default_profile_id: str | None = None,
     zernio_webhook_secret: str | None = None,
     zernio_default_accounts: dict[str, str] | None = None,
+    zernio_default_profiles: dict[str, str] | None = None,
     ig_user_id: str | None = None,
     ig_access_token: str | None = None,
     vault_dir: Path | str | None = None,
@@ -464,6 +466,21 @@ def save_secure_credentials(
         next_data["zernioDefaultAccounts"] = merged_map
         if not next_data.get("zernioDefaultAccountId") and merged_map.get("instagram"):
             next_data["zernioDefaultAccountId"] = merged_map["instagram"]
+    if isinstance(zernio_default_profiles, dict):
+        merged_prof = dict(next_data.get("zernioDefaultProfiles") or {})
+        for plat, pid in zernio_default_profiles.items():
+            p_key = str(plat or "").strip().lower()
+            if not p_key:
+                continue
+            if pid and str(pid).strip():
+                merged_prof[p_key] = str(pid).strip()
+            else:
+                merged_prof.pop(p_key, None)
+        next_data["zernioDefaultProfiles"] = merged_prof
+        if not next_data.get("zernioDefaultProfileId"):
+            first_prof = merged_prof.get("instagram") or next(iter(merged_prof.values()), None)
+            if first_prof:
+                next_data["zernioDefaultProfileId"] = first_prof
     if ig_user_id is not None:
         next_data["igUserId"] = str(ig_user_id).strip() or None
     if ig_access_token is not None and str(ig_access_token).strip():
@@ -482,6 +499,7 @@ def save_secure_credentials(
         "defaultAccountId": next_data.get("zernioDefaultAccountId") or None,
         "defaultProfileId": next_data.get("zernioDefaultProfileId") or None,
         "defaultAccounts": dict(next_data.get("zernioDefaultAccounts") or {}),
+        "defaultProfiles": dict(next_data.get("zernioDefaultProfiles") or {}),
         "webhookSecretMask": mask_secret(next_data.get("zernioWebhookSecret")),
         "metaConfigured": bool(next_data.get("igUserId") and next_data.get("igAccessToken")),
         "metaTokenMask": mask_secret(next_data.get("igAccessToken")),
@@ -517,13 +535,21 @@ def resolve_zernio_credentials(vault_dir: Path | str | None = None) -> dict:
         register_known_secret(webhook_secret)
 
     acct_map = dict(vault.get("zernioDefaultAccounts") or {})
+    prof_map = dict(vault.get("zernioDefaultProfiles") or {})
     default_acc = (
         resolve_env_secret("ZERNIO_ACCOUNT_ID")
         or str(vault.get("zernioDefaultAccountId") or "").strip()
         or acct_map.get("instagram")
+        or next(iter(acct_map.values()), None)
         or None
     )
-    default_prof = resolve_env_secret("ZERNIO_PROFILE_ID") or str(vault.get("zernioDefaultProfileId") or "").strip() or None
+    default_prof = (
+        resolve_env_secret("ZERNIO_PROFILE_ID")
+        or str(vault.get("zernioDefaultProfileId") or "").strip()
+        or prof_map.get("instagram")
+        or next(iter(prof_map.values()), None)
+        or None
+    )
 
     return {
         "apiKey": api_key,
@@ -531,6 +557,7 @@ def resolve_zernio_credentials(vault_dir: Path | str | None = None) -> dict:
         "defaultAccountId": default_acc,
         "defaultProfileId": default_prof,
         "defaultAccounts": acct_map,
+        "defaultProfiles": prof_map,
         "webhookSecret": webhook_secret,
     }
 
@@ -598,6 +625,7 @@ def get_credential_security_status(repo_dir: Path | str | None = None, vault_dir
             "defaultAccountId": z["defaultAccountId"],
             "defaultProfileId": z["defaultProfileId"],
             "defaultAccounts": z["defaultAccounts"],
+            "defaultProfiles": z["defaultProfiles"],
             "hasWebhookSecret": bool(z["webhookSecret"]),
             "webhookSecretMask": mask_secret(z["webhookSecret"]),
         },
