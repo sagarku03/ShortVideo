@@ -1155,9 +1155,9 @@ def publish_or_schedule_post(
     })
 
 
-def publish_episode_via_zernio(
+def publish_video_via_zernio(
     *,
-    episode_dir: str | Path | None = None,
+    video_dir: str | Path | None = None,
     publish_pack_path: str | Path | None = None,
     project_path: str | Path | None = None,
     video_path: str | Path | None = None,
@@ -1180,8 +1180,8 @@ def publish_episode_via_zernio(
     instagram_options: dict | None = None,
     youtube_options: dict | None = None,
 ) -> dict:
-    """1-shot ShortVideo episode publisher: reads _publish_pack.json/project.json, uploads MP4+Cover+SRT & posts across IG/YT/FB."""
-    ep_dir = Path(episode_dir).expanduser().resolve() if episode_dir else None
+    """1-shot ShortVideo video publisher: reads _publish_pack.json/project.json, uploads MP4+Cover+SRT & posts across IG/YT/FB."""
+    ep_dir = Path(video_dir).expanduser().resolve() if video_dir else None
     proj_file = Path(project_path).expanduser().resolve() if project_path else (ep_dir / "project.json" if ep_dir else None)
 
     cfg: dict = {}
@@ -1454,7 +1454,7 @@ def publish_episode_via_zernio(
                     from .repo_memory import reflect_and_persist_memory
 
                     mem_res = reflect_and_persist_memory(
-                        episode={
+                        video={
                             "canonical_key": cfg.get("canonical_key") or "",
                             "topic": cfg.get("topic") or yt_title,
                             "title_yt": yt_title,
@@ -1465,7 +1465,7 @@ def publish_episode_via_zernio(
                             "published_at": pub_res.get("scheduledFor"),
                         },
                         push_git=True,
-                        commit_message=f"record published episode {cfg.get('canonical_key') or yt_title[:40]}",
+                        commit_message=f"record published video {cfg.get('canonical_key') or yt_title[:40]}",
                     )
                     pub_res["repo_memory_synced"] = bool(mem_res.get("ok"))
                 except Exception as mem_exc:
@@ -1473,9 +1473,9 @@ def publish_episode_via_zernio(
         except Exception as exc:
             pub_res["published_history_warning"] = str(exc)
 
-    pub_res["episode_video"] = str(resolved_video)
-    pub_res["episode_cover"] = str(resolved_cover) if resolved_cover else None
-    pub_res["episode_publish_pack"] = str(pack_cand) if pack_cand else None
+    pub_res["video_file"] = str(resolved_video)
+    pub_res["video_cover"] = str(resolved_cover) if resolved_cover else None
+    pub_res["video_publish_pack"] = str(pack_cand) if pack_cand else None
     return pub_res
 
 

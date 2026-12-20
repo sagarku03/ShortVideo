@@ -34,7 +34,7 @@ _LEDGER_REL_FILES = {
     "memory/CREATOR_PROFILE.md",
     "memory/CHANNEL_MEMORY.md",
     "memory/CONTENT_STRATEGY.md",
-    "memory/episodes_journal.jsonl",
+    "memory/videos_journal.jsonl",
     "memory/lessons_ledger.jsonl",
 }
 

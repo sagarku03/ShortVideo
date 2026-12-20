@@ -1590,7 +1590,7 @@ def deep_research_topic(
     now_utc = datetime.now(timezone.utc)
     today_iso = now_utc.strftime("%Y-%m-%d")
 
-    # Fast dossier cache reuse across discover_topics -> research_topic -> fact_check -> prep_episode
+    # Fast dossier cache reuse across discover_topics -> research_topic -> fact_check -> prep_video
     dossier_cache_key = hashlib.sha256(
         f"{today_iso}|{geo.upper()}|{topic.strip().lower()}|{min_sources}".encode("utf-8")
     ).hexdigest()[:24]

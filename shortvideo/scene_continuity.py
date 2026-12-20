@@ -265,7 +265,7 @@ def check_visual_continuity(
                     f"Jarring visual jump '{prev['file']}' -> '{cur['file']}' (luma_jump={l_jump:.1f}, hist_dist={c_dist:.2f})."
                 )
 
-    # Also detect recycled/duplicate non-consecutive panels across the entire episode
+    # Also detect recycled/duplicate non-consecutive panels across the entire video
     global_near_dupes = []
     for i in range(len(records)):
         for j in range(i + 2, len(records)):
@@ -276,7 +276,7 @@ def check_visual_continuity(
             if dh_g <= 2 or (ph_g <= 4 and wh_g <= 4):
                 global_near_dupes.append((a_rec["file"], b_rec["file"], min(dh_g, ph_g)))
                 warnings.append(
-                    f"Recycled/duplicate panel across episode '{a_rec['file']}' & '{b_rec['file']}' "
+                    f"Recycled/duplicate panel across video '{a_rec['file']}' & '{b_rec['file']}' "
                     f"(dHash={dh_g}, pHash={ph_g}, wHash={wh_g})."
                 )
 

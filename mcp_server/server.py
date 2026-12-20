@@ -35,7 +35,7 @@ from shortvideo.hook_retention_scoring import (
 )
 from shortvideo.published_history import check_topic_duplicate, list_published_videos, mark_video_published
 from shortvideo.ad_suitability_check import check_ad_suitability
-from shortvideo.episode_pipeline import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
+from shortvideo.video_pipeline import finish_video, inspect_video_state, prep_video, save_video_checkpoint
 from shortvideo.video_renderer import build_video, ffmpeg_preflight_info, validate_project
 from shortvideo.web_research import deep_research_topic
 from shortvideo.scroll_stop_audit import check_scroll_stop
@@ -62,7 +62,7 @@ from shortvideo.policy_kb import read_policy_kb, upsert_policy_entry, verify_pol
 from shortvideo.repo_memory import (
     append_or_update_lesson,
     load_repo_memory,
-    record_episode_journal,
+    record_video_journal,
     reflect_and_persist_memory,
     search_memory_history,
     sync_memory_with_git,
@@ -117,7 +117,7 @@ from shortvideo.zernio_service import (
     move_account_profile,
     pin_post,
     prepare_media,
-    publish_episode_via_zernio,
+    publish_video_via_zernio,
     publish_or_schedule_post,
     respond_collaboration_invite,
     retry_post,
@@ -592,19 +592,19 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_manage_episode_progress",
+        "name": "shortvideo_manage_video_progress",
         "description": (
-            "Inspect or save checkpoint/resume progress inside an episode project folder so interrupted workflows "
+            "Inspect or save checkpoint/resume progress inside an video project folder so interrupted workflows "
             "resume cleanly from the next unfinished stage."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "episode_dir": {"type": "string", "description": "Absolute path to the episode folder."},
+                "video_dir": {"type": "string", "description": "Absolute path to the video folder."},
                 "mark_stage": {"type": "string", "description": "Optional completed stage name to record in checkpoint."},
                 "artifacts": {"type": "object", "description": "Optional artifact paths dict to persist."},
             },
-            "required": ["episode_dir"],
+            "required": ["video_dir"],
             "additionalProperties": False,
         },
     },
@@ -737,7 +737,7 @@ CORE_TOOLS = [
             "type": "object",
             "properties": {
                 "status": {"type": "string", "enum": ["all", "published", "rendered", "archived"], "description": "Filter status (default 'all')."},
-                "include_scripts": {"type": "boolean", "description": "Include full saved script_text for every episode (default true)."},
+                "include_scripts": {"type": "boolean", "description": "Include full saved script_text for every video (default true)."},
             },
             "additionalProperties": False,
         },
@@ -760,7 +760,7 @@ CORE_TOOLS = [
         },
     },
     {
-        "name": "shortvideo_prepare_episode_pipeline",
+        "name": "shortvideo_prepare_video_pipeline",
         "description": (
             "Fast 1-call pre-Flow pipeline: runs duplicate gate, live fact-check, Cartesia Sonic-3.6 Hindi Rohan voiceover "
             "(or existing audio_path), 360-degree continuity plan, and strict-2D Google Flow Nano Banana 2.1 pre-chunked batch payloads."
@@ -768,7 +768,7 @@ CORE_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "episode_dir": {"type": "string", "description": "Episode working folder path."},
+                "video_dir": {"type": "string", "description": "Video working folder path."},
                 "topic": {"type": "string", "description": "Topic title/question."},
                 "script_text": {"type": "string", "description": "Full spoken Hindi/Hinglish narration script."},
                 "line1_text": {"type": "string", "description": "Optional Top Header Line 1."},
@@ -790,12 +790,12 @@ CORE_TOOLS = [
                 "force_duplicate": {"type": "boolean", "description": "Bypass duplicate topic lock (default false)."},
                 "api_key": {"type": "string", "description": "Optional Cartesia API key override."},
             },
-            "required": ["episode_dir", "topic", "script_text"],
+            "required": ["video_dir", "topic", "script_text"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "shortvideo_finish_and_render_episode",
+        "name": "shortvideo_finish_and_render_video",
         "description": (
             "Fast 1-call post-Flow pipeline: syncs ~/flow-media in parallel, cleans dual corner watermarks, enforces "
             "NON_2D_STYLE strict-2D QA, scaffolds project.json, validates, audits, auto-saves topic+script to GitHub ([skip ci]), "
@@ -804,7 +804,7 @@ CORE_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "episode_dir": {"type": "string", "description": "Episode working folder path."},
+                "video_dir": {"type": "string", "description": "Video working folder path."},
                 "line1_text": {"type": "string", "description": "Optional Top Header Line 1 override."},
                 "line2_text": {"type": "string", "description": "Optional Top Header Line 2 override."},
                 "topic": {"type": "string", "description": "Optional topic override."},
@@ -819,7 +819,7 @@ CORE_TOOLS = [
                 "target_frame_sec": {"type": "number", "description": "Fallback frame duration if no plan exists."},
                 "output_path": {"type": "string", "description": "Optional explicit MP4 path."},
             },
-            "required": ["episode_dir"],
+            "required": ["video_dir"],
             "additionalProperties": False,
         },
     },
@@ -833,7 +833,7 @@ CORE_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "config_path": {"type": "string", "description": "Optional path to episode project.json."},
+                "config_path": {"type": "string", "description": "Optional path to video project.json."},
                 "topic": {"type": "string", "description": "Topic text (required if config_path not provided)."},
                 "title": {"type": "string", "description": "Optional base title."},
                 "script_text": {"type": "string", "description": "Optional full narration script."},
@@ -1040,7 +1040,7 @@ CORE_TOOLS = [
         "name": "zernio_publish_or_schedule",
         "description": (
             "Safety-guarded Zernio API v2 publisher & post manager for ShortVideo: auto-upload local MP4/PNG/SRT via presign, "
-            "1-shot 'publish_episode' across Instagram+YouTube+Facebook (v2 thumbnailUrl, playlists, synthetic-media flag, "
+            "1-shot 'publish_video' across Instagram+YouTube+Facebook (v2 thumbnailUrl, playlists, synthetic-media flag, "
             "localizations, auto-updating published_videos.json), live YouTube video & published post edits, hide/pin, "
             "logs, async job status, and daily safety guard (6/day, >=60m gap, 14-day duplicate protection)."
         ),
@@ -1050,7 +1050,7 @@ CORE_TOOLS = [
                 "action": {
                     "type": "string",
                     "enum": [
-                        "publish_or_schedule", "publish_episode", "validate_post", "list_posts", "get_post",
+                        "publish_or_schedule", "publish_video", "validate_post", "list_posts", "get_post",
                         "update_post", "edit_published_post", "edit_youtube_video", "hide_post", "pin_post",
                         "get_post_logs", "get_job", "update_recycling", "stop_recycling", "review_post",
                         "get_poll", "toggle_comments", "retry_post", "unpublish_or_delete",
@@ -1058,10 +1058,10 @@ CORE_TOOLS = [
                     ],
                     "default": "publish_or_schedule",
                 },
-                "episode_dir": {"type": "string", "description": "ShortVideo episode folder (for publish_episode)"},
-                "publish_pack_path": {"type": "string", "description": "Path to *_publish_pack.json (for publish_episode)"},
-                "project_path": {"type": "string", "description": "Path to project.json (for publish_episode)"},
-                "platforms": {"type": "array", "items": {"type": "string"}, "description": "Targets for publish_episode, e.g. ['instagram', 'youtube', 'facebook']"},
+                "video_dir": {"type": "string", "description": "ShortVideo video folder (for publish_video)"},
+                "publish_pack_path": {"type": "string", "description": "Path to *_publish_pack.json (for publish_video)"},
+                "project_path": {"type": "string", "description": "Path to project.json (for publish_video)"},
+                "platforms": {"type": "array", "items": {"type": "string"}, "description": "Targets for publish_video, e.g. ['instagram', 'youtube', 'facebook']"},
                 "account_ids": {"type": "object", "description": "Per-platform accountId overrides: {instagram, youtube, facebook}"},
                 "account_id": {"type": "string"},
                 "profile_id": {"type": "string"},
@@ -1310,15 +1310,15 @@ CORE_TOOLS = [
         "name": "shortvideo_sync_memory",
         "description": (
             "Hermes-inspired GitHub-backed persistent channel memory inside memory/ (CREATOR_PROFILE.md, CHANNEL_MEMORY.md, "
-            "CONTENT_STRATEGY.md, episodes_journal.jsonl, lessons_ledger.jsonl). Supports load, search, note, lesson, "
-            "episode, reflect, git_status, pull, and push ('chore(memory): ... [skip ci]' — zero VERSION bump)."
+            "CONTENT_STRATEGY.md, videos_journal.jsonl, lessons_ledger.jsonl). Supports load, search, note, lesson, "
+            "video, reflect, git_status, pull, and push ('chore(memory): ... [skip ci]' — zero VERSION bump)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["load", "search", "note", "lesson", "episode", "reflect", "git_status", "pull", "push"],
+                    "enum": ["load", "search", "note", "lesson", "video", "reflect", "git_status", "pull", "push"],
                     "default": "load",
                 },
                 "query": {"type": "string"},
@@ -1331,13 +1331,13 @@ CORE_TOOLS = [
                 "rule": {"type": "string"},
                 "why": {"type": "string"},
                 "fix": {"type": "string"},
-                "episode": {"type": "object"},
+                "video": {"type": "object"},
                 "lesson": {"type": "object"},
                 "memory_note": {"type": "object"},
                 "strategy_text": {"type": "string"},
                 "push_git": {"type": "boolean", "default": False},
                 "commit_message": {"type": "string"},
-                "recent_episodes": {"type": "number", "default": 10},
+                "recent_videos": {"type": "number", "default": 10},
                 "limit": {"type": "number", "default": 10},
             },
             "additionalProperties": False,
@@ -1757,11 +1757,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
             agent_sources=args.get("agent_sources"),
         )
 
-    if name == "shortvideo_manage_episode_progress":
-        ep_dir = Path(args["episode_dir"]).resolve()
+    if name == "shortvideo_manage_video_progress":
+        ep_dir = Path(args["video_dir"]).resolve()
         if args.get("mark_stage"):
-            return save_episode_checkpoint(ep_dir, args["mark_stage"], artifacts=args.get("artifacts"))
-        return inspect_episode_state(ep_dir)
+            return save_video_checkpoint(ep_dir, args["mark_stage"], artifacts=args.get("artifacts"))
+        return inspect_video_state(ep_dir)
 
     if name == "shortvideo_generate_scenes_gemini_backup":
         plan_obj = load_plan_dict(Path(args["plan_path"]).resolve())
@@ -1833,9 +1833,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             include_rendered=bool(args.get("include_rendered", True)),
         )
 
-    if name == "shortvideo_prepare_episode_pipeline":
-        return prep_episode(
-            Path(args["episode_dir"]),
+    if name == "shortvideo_prepare_video_pipeline":
+        return prep_video(
+            Path(args["video_dir"]),
             topic=args["topic"],
             script_text=args["script_text"],
             line1_text=args.get("line1_text"),
@@ -1858,9 +1858,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
             api_key=args.get("api_key"),
         )
 
-    if name == "shortvideo_finish_and_render_episode":
-        return finish_episode(
-            Path(args["episode_dir"]),
+    if name == "shortvideo_finish_and_render_video":
+        return finish_video(
+            Path(args["video_dir"]),
             line1_text=args.get("line1_text"),
             line2_text=args.get("line2_text"),
             topic=args.get("topic"),
@@ -1965,7 +1965,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
     if name == "shortvideo_sync_memory":
         act = str(args.get("action") or "load").strip().lower()
         if act == "load":
-            return load_repo_memory(recent_episodes=int(args.get("recent_episodes", 10)))
+            return load_repo_memory(recent_videos=int(args.get("recent_videos", 10)))
         if act == "search":
             return search_memory_history(args.get("query", ""), limit=int(args.get("limit", 10)))
         if act == "note":
@@ -1983,11 +1983,11 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 why=args.get("why", ""),
                 fix=args.get("fix", ""),
             )
-        if act == "episode":
-            return record_episode_journal(args.get("episode") or {})
+        if act == "video":
+            return record_video_journal(args.get("video") or {})
         if act == "reflect":
             return reflect_and_persist_memory(
-                episode=args.get("episode"),
+                video=args.get("video"),
                 lesson=args.get("lesson"),
                 memory_note=args.get("memory_note"),
                 strategy_text=args.get("strategy_text", ""),
@@ -2271,9 +2271,9 @@ def handle_tool_call(name: str, args: dict) -> dict:
 
     if name == "zernio_publish_or_schedule":
         act = str(args.get("action") or "publish_or_schedule").strip()
-        if act == "publish_episode":
-            return publish_episode_via_zernio(
-                episode_dir=args.get("episode_dir"),
+        if act == "publish_video":
+            return publish_video_via_zernio(
+                video_dir=args.get("video_dir"),
                 publish_pack_path=args.get("publish_pack_path"),
                 project_path=args.get("project_path"),
                 video_path=args.get("media_path"),

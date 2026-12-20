@@ -540,18 +540,18 @@ def _srt_to_plain_text(srt_path: Path) -> str:
     return re.sub(r"\s+", " ", " ".join(lines)).strip()
 
 
-def _extract_episode_details(
+def _extract_video_details(
     cfg: dict,
     config_path: Path | None = None,
     output_path: Path | None = None,
     script_text: str | None = None,
 ) -> dict:
-    """Gather full episode script, header lines, and video specs for persistent GitHub repo memory."""
+    """Gather full video script, header lines, and video specs for persistent GitHub repo memory."""
     ep_dir = config_path.parent if config_path else None
     ep_meta: dict = {}
-    if ep_dir and (ep_dir / "episode_meta.json").exists():
+    if ep_dir and (ep_dir / "video_meta.json").exists():
         try:
-            ep_meta = json.loads((ep_dir / "episode_meta.json").read_text(encoding="utf-8"))
+            ep_meta = json.loads((ep_dir / "video_meta.json").read_text(encoding="utf-8"))
         except Exception:
             ep_meta = {}
 
@@ -639,7 +639,7 @@ def record_rendered_video(
         except Exception:
             cfg = {}
 
-    details = _extract_episode_details(cfg, config_path=cfg_path_obj, output_path=output_path, script_text=script_text)
+    details = _extract_video_details(cfg, config_path=cfg_path_obj, output_path=output_path, script_text=script_text)
     resolved_title = (title or _extract_title_from_cfg(cfg) or (Path(output_path).stem if output_path else "") or (cfg_path_obj.parent.name if cfg_path_obj else "")).strip()
     phrases_txt = " ".join(str(p.get("text", "")) for p in (cfg.get("phrases") or [])[:4] if isinstance(p, dict)).strip()
     resolved_topic = (topic or cfg.get("topic") or details.get("topic_override") or resolved_title or phrases_txt).strip()
@@ -860,7 +860,7 @@ def mark_video_published(
     alias_list = [x for x in dict.fromkeys([base_title, base_topic] + list(aliases or [])) if x]
     urls_clean = {k: str(v).strip() for k, v in (platform_urls or {}).items() if k in VALID_PLATFORMS and v}
 
-    details = _extract_episode_details(
+    details = _extract_video_details(
         cfg,
         config_path=Path(config_path) if config_path else None,
         output_path=Path(cfg.get("output_path")) if cfg.get("output_path") else None,

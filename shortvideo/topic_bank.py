@@ -4,7 +4,7 @@ All topics follow strict @SochWhatIf owner rules:
 - Pure counterfactual 'What If' scenarios (ZERO psychology/mindset gyan/life lessons)
 - Simple Bolchal Hinglish headers in Title Case (White + Subject Color contrast ready)
 - YPP Advertiser-Friendly & Community-Guidelines safe
-- Zero overlap with existing published/rendered episodes
+- Zero overlap with existing published/rendered videos
 """
 
 from __future__ import annotations

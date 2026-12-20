@@ -1,4 +1,4 @@
-"""Checkpoint & Resume Episode State Orchestrator for End-to-End Autonomous Production."""
+"""Checkpoint & Resume Video State Orchestrator for End-to-End Autonomous Production."""
 
 import json
 import os
@@ -20,7 +20,7 @@ STAGES_ORDER = [
 def _default_state(slug: str, ep_dir: Path) -> dict:
     return {
         "slug": slug,
-        "episode_dir": str(ep_dir),
+        "video_dir": str(ep_dir),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "stages": {},
@@ -28,16 +28,16 @@ def _default_state(slug: str, ep_dir: Path) -> dict:
     }
 
 
-def save_episode_checkpoint(
-    episode_dir: Path,
+def save_video_checkpoint(
+    video_dir: Path,
     stage: str,
     artifacts: dict | None = None,
     meta: dict | None = None,
 ) -> dict:
-    """Persist checkpoint progress atomically to <episode_dir>/episode_state.json for crash-safe resume."""
-    ep_dir = Path(episode_dir).resolve()
+    """Persist checkpoint progress atomically to <video_dir>/video_state.json for crash-safe resume."""
+    ep_dir = Path(video_dir).resolve()
     ep_dir.mkdir(parents=True, exist_ok=True)
-    state_file = ep_dir / "episode_state.json"
+    state_file = ep_dir / "video_state.json"
 
     if state_file.exists():
         try:
@@ -62,16 +62,16 @@ def save_episode_checkpoint(
             "meta": meta or {},
         }
 
-    tmp_file = ep_dir / ".episode_state.tmp"
+    tmp_file = ep_dir / ".video_state.tmp"
     tmp_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp_file, state_file)
-    return inspect_episode_state(ep_dir)
+    return inspect_video_state(ep_dir)
 
 
-def inspect_episode_state(episode_dir: Path) -> dict:
-    """Inspect existing episode files on disk + episode_state.json to determine completed and next resume stage."""
-    ep_dir = Path(episode_dir).resolve()
-    state_file = ep_dir / "episode_state.json"
+def inspect_video_state(video_dir: Path) -> dict:
+    """Inspect existing video files on disk + video_state.json to determine completed and next resume stage."""
+    ep_dir = Path(video_dir).resolve()
+    state_file = ep_dir / "video_state.json"
     saved = {}
     if state_file.exists():
         try:
@@ -127,11 +127,11 @@ def inspect_episode_state(episode_dir: Path) -> dict:
         "project_scaffolded": "Run shortvideo_create_project_config -> project.json.",
         "validated_and_audited": "Run shortvideo_validate_project_config + shortvideo_audit_channel_compliance.",
         "rendered_and_packaged": "Run shortvideo_render_mp4_video -> MP4 + .srt + _cover.png + _publish_pack.json.",
-        "done": "Episode complete! Ready to upload MP4 + SRT + Cover.",
+        "done": "Video complete! Ready to upload MP4 + SRT + Cover.",
     }
 
     return {
-        "episode_dir": str(ep_dir),
+        "video_dir": str(ep_dir),
         "state_file": str(state_file),
         "progress_pct": pct,
         "completed_stages": completed,
@@ -166,8 +166,8 @@ def _derive_hinglish_header(topic: str, script_text: str = "") -> tuple[str, str
     return "Agar Aisa Hua", "Toh Kya Hoga?!"
 
 
-def prep_episode(
-    episode_dir: Path,
+def prep_video(
+    video_dir: Path,
     topic: str,
     script_text: str,
     line1_text: str | None = None,
@@ -191,7 +191,7 @@ def prep_episode(
     api_key: str | None = None,
 ) -> dict:
     """One-shot pre-visual autopilot: duplicate gate + 50+ source research + fact-check + Rohan TTS + 360 plan + strict-2D Flow jobs."""
-    from .enforcement_gates import find_forbidden_character_names, update_episode_stage
+    from .enforcement_gates import find_forbidden_character_names, update_video_stage
     from .audio_analysis import align_phrases_to_audio, detect_speech_segments, split_script_into_phrases
     from .script_fact_check import audit_script_loop
     from .google_flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
@@ -201,7 +201,7 @@ def prep_episode(
     from .voiceover_tts import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
     from .word_timing_sync import sync_phrases_with_groq
 
-    ep_dir = Path(episode_dir).resolve()
+    ep_dir = Path(video_dir).resolve()
     ep_dir.mkdir(parents=True, exist_ok=True)
     scenes_dir = ep_dir / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
@@ -218,7 +218,7 @@ def prep_episode(
     if bad_names and not allow_unapproved:
         return {
             "status": "NEEDS_SCRIPT_FIX",
-            "episode_dir": str(ep_dir),
+            "video_dir": str(ep_dir),
             "forbidden_character_names": bad_names,
             "error": (
                 f"[NO_CHARACTER_NAMES] Invented character name(s) detected: {bad_names}. "
@@ -233,7 +233,7 @@ def prep_episode(
     if dup.get("is_duplicate") and not force_duplicate:
         return {
             "status": "BLOCKED_DUPLICATE",
-            "episode_dir": str(ep_dir),
+            "video_dir": str(ep_dir),
             "duplicate_check": dup,
         }
 
@@ -267,19 +267,19 @@ def prep_episode(
     if not fact_res.get("approved_for_voice") and not allow_unapproved:
         return {
             "status": "NEEDS_SCRIPT_FIX",
-            "episode_dir": str(ep_dir),
+            "video_dir": str(ep_dir),
             "research_dossier_path": str(dossier_file) if dossier_file.exists() else None,
             "fact_check": fact_res,
         }
 
     if dossier_file.exists() or int(fact_res.get("sources_checked_count", 0)) > 0:
-        update_episode_stage(
+        update_video_stage(
             ep_dir,
             "RESEARCH_50_PLUS",
             evidence={"sources_checked_count": int(fact_res.get("sources_checked_count", 0))},
         )
     if fact_res.get("approved_for_voice"):
-        update_episode_stage(
+        update_video_stage(
             ep_dir,
             "SCRIPT_APPROVED_FINAL",
             evidence={"fact_audit_score": fact_res.get("fact_audit_score")},
@@ -361,7 +361,7 @@ def prep_episode(
     flow_file = ep_dir / "flow_jobs.json"
     flow_file.write_text(json.dumps(flow_job, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    meta_file = ep_dir / "episode_meta.json"
+    meta_file = ep_dir / "video_meta.json"
     meta_file.write_text(
         json.dumps(
             {
@@ -378,18 +378,18 @@ def prep_episode(
         encoding="utf-8",
     )
 
-    update_episode_stage(
+    update_video_stage(
         ep_dir,
         "VOICE_SYNCED",
         evidence={"word_count": word_count, "word_timestamp_source": word_sync_source},
     )
-    update_episode_stage(
+    update_video_stage(
         ep_dir,
         "PLAN_READY",
         evidence={"frame_count": plan["frame_count"], "estimated_flow_parts": flow_job["estimated_flow_parts"]},
     )
 
-    state = save_episode_checkpoint(
+    state = save_video_checkpoint(
         ep_dir,
         "plan_ready",
         artifacts={
@@ -405,7 +405,7 @@ def prep_episode(
 
     return {
         "status": "READY_FOR_FLOW",
-        "episode_dir": str(ep_dir),
+        "video_dir": str(ep_dir),
         "topic": clean_topic,
         "duration_sec": round(float(ana["duration"]), 3),
         "frame_count": plan["frame_count"],
@@ -430,8 +430,8 @@ def prep_episode(
     }
 
 
-def finish_episode(
-    episode_dir: Path,
+def finish_video(
+    video_dir: Path,
     line1_text: str | None = None,
     line2_text: str | None = None,
     topic: str | None = None,
@@ -447,7 +447,7 @@ def finish_episode(
     output_path: Path | str | None = None,
 ) -> dict:
     """One-shot post-image autopilot: sync Flow + clean badges + strict 2D QA + scaffold + validate + audit + 2K render."""
-    from .enforcement_gates import assert_flow_provenance, update_episode_stage
+    from .enforcement_gates import assert_flow_provenance, update_video_stage
     from .audio_analysis import detect_speech_segments
     from .channel_compliance_audit import audit_channel_compliance
     from .google_flow_bridge import load_plan_dict, sync_flow_media
@@ -456,12 +456,12 @@ def finish_episode(
     from .scroll_stop_audit import check_scroll_stop
     from .storyboard_planner import DEFAULT_WATERMARK, build_project_scaffold
 
-    ep_dir = Path(episode_dir).resolve()
+    ep_dir = Path(video_dir).resolve()
     scenes_dir = ep_dir / "scenes"
     plan_file = ep_dir / "continuity_plan.json"
     phrases_file = ep_dir / "phrases.json"
     proj_file = ep_dir / "project.json"
-    meta_file = ep_dir / "episode_meta.json"
+    meta_file = ep_dir / "video_meta.json"
 
     meta = {}
     if meta_file.exists():
@@ -499,10 +499,10 @@ def finish_episode(
         if not sync_res["visual_qa"]["passed"]:
             return {
                 "status": "FAILED_VISUAL_QA",
-                "episode_dir": str(ep_dir),
+                "video_dir": str(ep_dir),
                 "sync": sync_res,
             }
-        update_episode_stage(
+        update_video_stage(
             ep_dir,
             "FLOW_IMAGES_PROVENANCE_OK",
             evidence={
@@ -510,12 +510,12 @@ def finish_episode(
                 "provenance_verified": sync_res.get("provenance_verified"),
             },
         )
-        update_episode_stage(
+        update_video_stage(
             ep_dir,
             "QA_2D_OK",
             evidence={"visual_qa_passed": True},
         )
-        save_episode_checkpoint(ep_dir, "scenes_synced", meta={"scene_count": sync_res.get("synced_count")})
+        save_video_checkpoint(ep_dir, "scenes_synced", meta={"scene_count": sync_res.get("synced_count")})
     elif scenes_dir.exists():
         existing_scene_files = sorted(
             p.name for p in scenes_dir.iterdir()
@@ -525,9 +525,9 @@ def finish_episode(
             prov_res = assert_flow_provenance(
                 scenes_dir,
                 existing_scene_files,
-                stage="finish_and_render_episode",
+                stage="finish_and_render_video",
             )
-            update_episode_stage(
+            update_video_stage(
                 ep_dir,
                 "FLOW_IMAGES_PROVENANCE_OK",
                 evidence={"scene_count": len(existing_scene_files), "verified": len(prov_res.get("verified") or [])},
@@ -593,7 +593,7 @@ def finish_episode(
     if not val["valid"]:
         return {
             "status": "FAILED_VALIDATION",
-            "episode_dir": str(ep_dir),
+            "video_dir": str(ep_dir),
             "project_json": str(proj_file),
             "sync": sync_res,
             "validation": val,
@@ -617,7 +617,7 @@ def finish_episode(
         ads = f_ads.result()
         audit = f_audit.result()
         vis_cont = f_vis.result()
-    save_episode_checkpoint(
+    save_video_checkpoint(
         ep_dir,
         "validated_and_audited",
         artifacts={"project_json": str(proj_file)},
@@ -630,23 +630,23 @@ def finish_episode(
         fps_override=fps,
         skip_validation=True,
     )
-    update_episode_stage(
+    update_video_stage(
         ep_dir,
         "QA_2D_OK",
         evidence={"validation_passed": bool(val.get("valid"))},
     )
-    update_episode_stage(
+    update_video_stage(
         ep_dir,
         "RENDER_2K_OK",
         evidence={"output_path": render_res.get("output_path"), "render_sec": render_res.get("render_sec")},
     )
     if render_res.get("multiplatform_seo"):
-        update_episode_stage(
+        update_video_stage(
             ep_dir,
             "SEO_9BLOCK_OK",
             evidence={"has_multiplatform_seo": True},
         )
-    state = save_episode_checkpoint(
+    state = save_video_checkpoint(
         ep_dir,
         "rendered_and_packaged",
         artifacts={
@@ -669,7 +669,7 @@ def finish_episode(
 
     return {
         "status": "RENDERED_READY",
-        "episode_dir": str(ep_dir),
+        "video_dir": str(ep_dir),
         "project_json": str(proj_file),
         "sync": sync_res,
         "validation": val,

@@ -5,7 +5,7 @@ Turns prose rules in RULES.md into executable code locks that stop AI agents fro
    ``flow_provenance.json`` written by Google Flow (Python driver or bundled WebView extension).
    Owner-only legacy test bypass: ``ALLOW_LEGACY_NON_FLOW=1`` or ``SHORTVIDEO_ALLOW_LEGACY_NON_FLOW=1``
    environment variable (NEVER exposed as an MCP tool argument).
-2. Episode State-Machine Lock (``episode_state.json``): Enforces ordered stage completion before
+2. Video State-Machine Lock (``video_state.json``): Enforces ordered stage completion before
    downstream tools advance.
 3. No-Character-Name Guard: Blocks arbitrary protagonist names (e.g. Aarav, Rahul) inside spoken
    scripts and top headers so stories strictly follow second-person ``"Aap"`` POV.
@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any
 
 PROVENANCE_FILENAME = "flow_provenance.json"
-EPISODE_STATE_FILENAME = "episode_state.json"
+VIDEO_STATE_FILENAME = "video_state.json"
 
-EPISODE_STAGES: tuple[str, ...] = (
+VIDEO_STAGES: tuple[str, ...] = (
     "RESEARCH_50_PLUS",
     "SCRIPT_APPROVED_FINAL",
     "VOICE_SYNCED",
@@ -249,27 +249,27 @@ def assert_flow_provenance(
     return res
 
 
-def load_episode_state(episode_dir: Path | str) -> dict[str, Any]:
-    ep = Path(episode_dir).expanduser().resolve()
-    data = _load_json_dict(ep / EPISODE_STATE_FILENAME)
+def load_video_state(video_dir: Path | str) -> dict[str, Any]:
+    ep = Path(video_dir).expanduser().resolve()
+    data = _load_json_dict(ep / VIDEO_STATE_FILENAME)
     if not data:
-        return {"schema_version": 1, "episode_dir": str(ep), "updated_at": None, "stages": {}}
+        return {"schema_version": 1, "video_dir": str(ep), "updated_at": None, "stages": {}}
     data.setdefault("stages", {})
     return data
 
 
-def update_episode_stage(
-    episode_dir: Path | str,
+def update_video_stage(
+    video_dir: Path | str,
     stage: str,
     *,
     evidence: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Mark one canonical episode state-machine stage passed with timestamp & evidence."""
-    if stage not in EPISODE_STAGES:
-        raise ValueError(f"Unknown episode stage '{stage}'. Valid: {EPISODE_STAGES}")
-    ep = Path(episode_dir).expanduser().resolve()
-    state = load_episode_state(ep)
-    state["episode_dir"] = str(ep)
+    """Mark one canonical video state-machine stage passed with timestamp & evidence."""
+    if stage not in VIDEO_STAGES:
+        raise ValueError(f"Unknown video stage '{stage}'. Valid: {VIDEO_STAGES}")
+    ep = Path(video_dir).expanduser().resolve()
+    state = load_video_state(ep)
+    state["video_dir"] = str(ep)
     state["updated_at"] = _now_iso()
     stages = dict(state.get("stages") or {})
     stages[stage] = {
@@ -279,27 +279,27 @@ def update_episode_stage(
     }
     state["stages"] = stages
     state["latest_stage"] = stage
-    _atomic_write_json(ep / EPISODE_STATE_FILENAME, state)
+    _atomic_write_json(ep / VIDEO_STATE_FILENAME, state)
     return state
 
 
-def require_episode_stage(
-    episode_dir: Path | str,
+def require_video_stage(
+    video_dir: Path | str,
     required_stage: str,
     *,
     allow_legacy_env: bool = True,
 ) -> dict[str, Any]:
-    """Fail-closed gate requiring an earlier episode stage to be verified in ``episode_state.json``."""
-    if required_stage not in EPISODE_STAGES:
-        raise ValueError(f"Unknown episode stage '{required_stage}'.")
+    """Fail-closed gate requiring an earlier video stage to be verified in ``video_state.json``."""
+    if required_stage not in VIDEO_STAGES:
+        raise ValueError(f"Unknown video stage '{required_stage}'.")
     if allow_legacy_env and is_legacy_non_flow_allowed():
         return {"passed": True, "bypassed_legacy_env": True, "stage": required_stage}
-    state = load_episode_state(episode_dir)
+    state = load_video_state(video_dir)
     rec = (state.get("stages") or {}).get(required_stage)
     if not (isinstance(rec, dict) and rec.get("passed")):
         raise RuntimeError(
             f"[STAGE_LOCK:{required_stage}] Cannot proceed — stage '{required_stage}' has not passed in "
-            f"{Path(episode_dir) / EPISODE_STATE_FILENAME}. Complete prior pipeline stages in order."
+            f"{Path(video_dir) / VIDEO_STATE_FILENAME}. Complete prior pipeline stages in order."
         )
     return {"passed": True, "bypassed_legacy_env": False, "stage": required_stage, "record": rec}
 

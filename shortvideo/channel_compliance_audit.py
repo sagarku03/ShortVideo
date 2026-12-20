@@ -326,11 +326,11 @@ def audit_channel_compliance(
                 f"Swap-the-Title Risk: header '{title}' closely mirrors recent title(s): {high_sim_titles[:3]}."
             )
 
-    # 1b. Cross-device Swap-the-Title check against GitHub-backed memory/episodes_journal.jsonl
+    # 1b. Cross-device Swap-the-Title check against GitHub-backed memory/videos_journal.jsonl
     try:
         from .repo_memory import load_repo_memory
 
-        journal_eps = load_repo_memory(recent_episodes=10).get("recent_episodes") or []
+        journal_eps = load_repo_memory(recent_videos=10).get("recent_videos") or []
         journal_matches = []
         for ep in journal_eps:
             ep_t = str(ep.get("title_yt") or ep.get("topic") or "").strip()
@@ -339,7 +339,7 @@ def audit_channel_compliance(
         if journal_matches:
             score -= 10
             warnings.append(
-                f"Memory Journal Similarity Risk: header '{title}' closely overlaps past GitHub episode(s): {journal_matches[:2]}."
+                f"Memory Journal Similarity Risk: header '{title}' closely overlaps past GitHub video(s): {journal_matches[:2]}."
             )
     except Exception:
         pass
@@ -393,7 +393,7 @@ def audit_channel_compliance(
         score -= 5
         recommendations.append("Enable voice_fx ('clarity', 'broadcast', or 'warm_story') to elevate TTS vocal warmth.")
 
-    # 5. Next-episode recommended varied preset + YPP Appeal & Licensing checklist
+    # 5. Next-video recommended varied preset + YPP Appeal & Licensing checklist
     suggested = choose_varied_presets(
         seed_text=f"{title}:{len(siblings) + 1}:next",
         projects_dir=scan_dir,
@@ -404,7 +404,7 @@ def audit_channel_compliance(
             f"caption='{suggested['caption_style']}', bgm='{suggested['bgm_mood']}', narrative='{suggested['narrative_mode']}'."
         )
     recommendations.extend([
-        "Keep raw script drafts, Flow prompt JSONs, continuity_plan.json, and project.json archived per episode for 5-min YPP Appeal evidence.",
+        "Keep raw script drafts, Flow prompt JSONs, continuity_plan.json, and project.json archived per video for 5-min YPP Appeal evidence.",
         "If using Cartesia AI voices commercially on monetized YouTube, maintain an active paid Pro ($5/mo+) or higher tier.",
         "Stylized 2D cartoon comics generally do not require YouTube's 'Altered/synthetic' label unless depicting realistic people/events, but always disclose realistic scenes.",
     ])

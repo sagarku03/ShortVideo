@@ -71,7 +71,7 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "shortvideo_score_narration_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!"}}},
         {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "shortvideo_find_whatif_topics", "arguments": {"mode": "auto", "include_live_trends": False, "outliers_path": str(outliers_json), "count": 15}}},
         {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "shortvideo_fact_check_narration_script", "arguments": {"script_text": "Agar aaj aapke shehar mein gravity 10 second band ho jaye, toh aap sabse pehle hawa mein udege! Pehle 3 second mein har gaadi 50 meter oopar chhoot jayegi. Lekin asli tabahi tab shuru hoti hai jab samundar ki har boond zameen chhod deti hai. Isliye bina hawa ke poora aasmaan baadalon se bhar jayega. Toh phir socho, uss 11th second mein aap kahan girenge!", "topic": "Gravity stops for 10 seconds", "include_web_research": False}}},
-        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_manage_episode_progress", "arguments": {"episode_dir": str(cfg_path.parent)}}},
+        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "shortvideo_manage_video_progress", "arguments": {"video_dir": str(cfg_path.parent)}}},
         {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "shortvideo_check_youtube_ad_safety", "arguments": {"config_path": str(cfg_path)}}},
         {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "shortvideo_check_scene_color_consistency", "arguments": {"config_path": str(cfg_path), "harmonize": True, "out_dir": str(cfg_path.parent / "harmonized_scenes")}}},
         {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "shortvideo_check_first_frame_contrast", "arguments": {"config_path": str(cfg_path)}}},
@@ -99,18 +99,18 @@ def test_mcp_stdio(
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic_web",
-        "shortvideo_prepare_episode_pipeline",
+        "shortvideo_prepare_video_pipeline",
         "flow_generate_media_smart",
         "flow_get_job_status",
         "flow_get_agent_mode_status",
         "flow_rename_project_media",
-        "shortvideo_finish_and_render_episode",
+        "shortvideo_finish_and_render_video",
         "shortvideo_find_whatif_topics",
         "shortvideo_mark_video_published",
         "shortvideo_list_published_videos",
         "shortvideo_check_topic_already_published",
         "shortvideo_fact_check_narration_script",
-        "shortvideo_manage_episode_progress",
+        "shortvideo_manage_video_progress",
         "shortvideo_generate_scenes_gemini_backup",
         "shortvideo_check_youtube_ad_safety",
         "shortvideo_check_scene_color_consistency",
@@ -1178,8 +1178,8 @@ def main():
 
         assert _to_android_canonical_path(Path("/sdcard/Download/ShortVideos/test.mp4")) == "/storage/emulated/0/Download/ShortVideos/test.mp4"
 
-        # Verify 1-call prep_episode -> .wm_cleaned cache -> finish_episode fast autopilot preserves full output quality
-        from shortvideo.episode_pipeline import finish_episode, prep_episode
+        # Verify 1-call prep_video -> .wm_cleaned cache -> finish_video fast autopilot preserves full output quality
+        from shortvideo.video_pipeline import finish_video, prep_video
 
         auto_ep = tmp / "auto_fast_ep"
         auto_flow = tmp / "auto_flow_dl"
@@ -1191,7 +1191,7 @@ def main():
             "Isliye log purane kagazi note aur radio dhoondhne lagenge, aur chhoti galiyan phir se shaam ko baaton se bhar jayengi. "
             "Ek hafta bina screen rehne ke baad, kya aap phir wahi notification wali duniya chahoge?"
         )
-        prep_res = prep_episode(
+        prep_res = prep_video(
             auto_ep,
             topic="Agar Duniya Ka Har Smartphone 7 Din Band Ho Jaye",
             script_text=auto_script,
@@ -1213,9 +1213,9 @@ def main():
             fp_auto = auto_flow / f"{k_i:03d}_scene_{k_i:03d}.png"
             im.save(fp_auto)
             auto_prov_entries.append({"filename": fp_auto.name, "path": str(fp_auto), "media_id": f"auto_mid_{k_i}", "job_id": "auto_job_1"})
-        from shortvideo.enforcement_gates import load_episode_state, record_flow_provenance
+        from shortvideo.enforcement_gates import load_video_state, record_flow_provenance
         record_flow_provenance(auto_flow, auto_prov_entries, job_id="auto_job_1", mode="standard")
-        fin_res = finish_episode(
+        fin_res = finish_video(
             auto_ep,
             flow_dir=auto_flow,
             expected_count=n_auto,
@@ -1224,7 +1224,7 @@ def main():
             output_path=tmp / "auto_out.mp4",
         )
         assert fin_res["status"] == "RENDERED_READY", fin_res
-        ep_st = load_episode_state(auto_ep).get("stages") or {}
+        ep_st = load_video_state(auto_ep).get("stages") or {}
         for req_st in ("VOICE_SYNCED", "PLAN_READY", "FLOW_IMAGES_PROVENANCE_OK", "QA_2D_OK", "RENDER_2K_OK"):
             assert (ep_st.get(req_st) or {}).get("passed") is True, f"Missing stage {req_st} in {ep_st}"
         assert (auto_ep / "scenes" / ".wm_cleaned.json").exists()
@@ -1698,7 +1698,7 @@ def main():
         assert coach_seo["recommended_title"] != "Board Exam Aur Coaching Band Ho?", coach_seo
         assert coach_seo["facebook_reels"]["title"] != coach_seo["recommended_title"], coach_seo
 
-        # Zernio v2/v1 Publishing System Suite (AES-256-GCM separate vault, redaction, SSRF, webhooks, safety guard, presign upload & 1-shot multi-platform episode publish)
+        # Zernio v2/v1 Publishing System Suite (AES-256-GCM separate vault, redaction, SSRF, webhooks, safety guard, presign upload & 1-shot multi-platform video publish)
         import base64 as _b64
         import hashlib as _hl
         import hmac as _hmac
@@ -1734,7 +1734,7 @@ def main():
             list_accounts,
             list_post_collaborators,
             pin_post,
-            publish_episode_via_zernio,
+            publish_video_via_zernio,
             publish_or_schedule_post,
             search_instagram_audio,
             set_default_destination,
@@ -1815,7 +1815,7 @@ def main():
             sens = evaluate_publish_safety(content="suicide guide")
             assert sens["allowed"] is False and sens["code"] == "sensitive_content_blocked"
 
-            # 5) End-to-End Local HTTP Mock Server for Zernio v2/v1 + 1-shot publish_episode
+            # 5) End-to-End Local HTTP Mock Server for Zernio v2/v1 + 1-shot publish_video
             z_captured: list[dict] = []
             put_auth_seen: list[str] = []
 
@@ -1981,7 +1981,7 @@ def main():
                 z_ep = tmp / "z_ep_dir"
                 z_ep.mkdir()
                 z_mp4 = z_ep / "test_what_if.mp4"
-                z_mp4.write_bytes(b"FAKE_MP4_EPISODE_BYTES_1234567890")
+                z_mp4.write_bytes(b"FAKE_MP4_VIDEO_BYTES_1234567890")
                 z_cov = z_ep / "test_what_if_cover.png"
                 z_cov.write_bytes(b"FAKE_PNG_COVER_1234567890")
                 z_srt = z_ep / "test_what_if.srt"
@@ -1993,12 +1993,12 @@ def main():
                     "srt_path": str(z_srt),
                     "recommended_title": "Test YT Short Title?",
                     "youtube_shorts": {"title": "Test YT Short Title?", "description": "YT Desc", "tags": ["what if"], "pinned_comment": "Opt 1 vs Opt 2?"},
-                    "instagram_reels": {"caption": "Unique IG Episode Hook! #WhatIfHindi"},
+                    "instagram_reels": {"caption": "Unique IG Video Hook! #WhatIfHindi"},
                     "facebook_reels": {"title": "Test FB Title?", "description": "FB Desc"},
                 }), encoding="utf-8")
 
-                ep_pub = publish_episode_via_zernio(
-                    episode_dir=z_ep,
+                ep_pub = publish_video_via_zernio(
+                    video_dir=z_ep,
                     platforms=["instagram", "youtube", "facebook"],
                     publish_now=True,
                     auto_space_schedule=True,
@@ -2021,7 +2021,7 @@ def main():
                 z_ep2 = tmp / "z_ep_dir_default"
                 z_ep2.mkdir()
                 z_mp4_2 = z_ep2 / "test_what_if_default.mp4"
-                z_mp4_2.write_bytes(b"FAKE_MP4_EPISODE_DEFAULT_BYTES_0987654321")
+                z_mp4_2.write_bytes(b"FAKE_MP4_VIDEO_DEFAULT_BYTES_0987654321")
                 z_cov_2 = z_ep2 / "test_what_if_default_cover.png"
                 z_cov_2.write_bytes(b"FAKE_PNG_COVER_DEFAULT_0987654321")
                 (z_ep2 / "test_what_if_default_publish_pack.json").write_text(json.dumps({
@@ -2030,8 +2030,8 @@ def main():
                     "recommended_title": "Unique Default YT Title?",
                     "youtube_shorts": {"title": "Unique Default YT Title?", "description": "Unique YT Default Desc", "tags": ["what if"]},
                 }), encoding="utf-8")
-                ep_pub_def = publish_episode_via_zernio(
-                    episode_dir=z_ep2,
+                ep_pub_def = publish_video_via_zernio(
+                    video_dir=z_ep2,
                     platforms=["youtube"],
                     publish_now=True,
                     auto_space_schedule=True,
@@ -2137,8 +2137,8 @@ def main():
                     "facebook_reels": {"title": "Unique Multi-WS FB Title?", "description": "Multi WS FB Desc"},
                 }), encoding="utf-8")
                 z_posts_before = len([c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"])
-                multi_pub = publish_episode_via_zernio(
-                    episode_dir=z_ep3,
+                multi_pub = publish_video_via_zernio(
+                    video_dir=z_ep3,
                     platforms=["instagram", "youtube", "facebook"],
                     publish_now=True,
                     auto_space_schedule=False,
@@ -2193,7 +2193,7 @@ def main():
         from shortvideo.repo_memory import (
             append_or_update_lesson,
             load_repo_memory,
-            record_episode_journal,
+            record_video_journal,
             reflect_and_persist_memory,
             search_memory_history,
             sync_memory_with_git,
@@ -2238,7 +2238,7 @@ def main():
         l1 = append_or_update_lesson(rule_id="test-rule", domain="seo", rule="Keep noun", why="Clarity", fix="Trim filler", memory_dir=mem_tmp)
         l2 = append_or_update_lesson(rule_id="test-rule", domain="seo", rule="Keep noun always", why="Clarity", fix="Trim filler", memory_dir=mem_tmp)
         assert l1["updated_existing"] is False and l2["updated_existing"] is True and l2["lesson"]["hits"] == 2
-        record_episode_journal({"canonical_key": "ep_test_1", "topic": "Gravity Band", "title_yt": "Gravity Band?"}, memory_dir=mem_tmp)
+        record_video_journal({"canonical_key": "ep_test_1", "topic": "Gravity Band", "title_yt": "Gravity Band?"}, memory_dir=mem_tmp)
         assert search_memory_history("Gravity", memory_dir=mem_tmp)["count"] >= 1
         assert reflect_and_persist_memory(strategy_text="# Test Strategy", memory_dir=mem_tmp)["ok"] is True
 
@@ -2266,13 +2266,13 @@ def main():
         # Phase 5 Hard-Enforcement Gates (strictly with legacy bypass UNSET!)
         import unittest.mock as _mock
         from shortvideo.enforcement_gates import (
-            EPISODE_STATE_FILENAME,
+            VIDEO_STATE_FILENAME,
             PROVENANCE_FILENAME,
             find_forbidden_character_names,
             load_flow_provenance,
             record_flow_provenance,
-            require_episode_stage,
-            update_episode_stage,
+            require_video_stage,
+            update_video_stage,
         )
         from shortvideo import flow_browser_driver as _fbd
         from shortvideo.google_flow_bridge import sync_flow_media as _sync_fm
@@ -2391,17 +2391,17 @@ def main():
             assert agent_batches == [4], f"Expected ONE bulk Agent fallback of 4 items (no 1-1 fragments), got {agent_batches}"
             assert fb_test_job["status"] == "failed" and "NEVER invoke AntiGem image-generator subagent" in fb_test_job["error"], fb_test_job
 
-            # (e) Episode stage lock [STAGE_LOCK:<stage>]
+            # (e) Video stage lock [STAGE_LOCK:<stage>]
             st_dir = tmp / "stage_ep"
             st_dir.mkdir(parents=True, exist_ok=True)
             try:
-                require_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL")
+                require_video_stage(st_dir, "SCRIPT_APPROVED_FINAL")
                 raise AssertionError("Expected [STAGE_LOCK:SCRIPT_APPROVED_FINAL]")
             except RuntimeError as exc:
                 assert "[STAGE_LOCK:SCRIPT_APPROVED_FINAL]" in str(exc), exc
-            update_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL", evidence={"fact_audit_score": 95})
-            assert require_episode_stage(st_dir, "SCRIPT_APPROVED_FINAL")["passed"] is True
-            assert (st_dir / EPISODE_STATE_FILENAME).exists()
+            update_video_stage(st_dir, "SCRIPT_APPROVED_FINAL", evidence={"fact_audit_score": 95})
+            assert require_video_stage(st_dir, "SCRIPT_APPROVED_FINAL")["passed"] is True
+            assert (st_dir / VIDEO_STATE_FILENAME).exists()
 
             # (f) Forbidden invented character-name guard
             assert "Aarav" in find_forbidden_character_names("Ek din Aarav subah utha aur petrol dekha.")

@@ -54,9 +54,9 @@ def get_playbook() -> dict:
     try:
         from .repo_memory import load_repo_memory
 
-        rm = load_repo_memory(recent_episodes=5)
+        rm = load_repo_memory(recent_videos=5)
         memory_summary = {
-            "episodes_total": rm["episodes_total"],
+            "videos_total": rm["videos_total"],
             "active_lessons_count": len(rm["active_lessons"]),
             "creator_profile_chars": rm["creator_profile"]["chars"],
             "channel_memory_chars": rm["channel_memory"]["chars"],

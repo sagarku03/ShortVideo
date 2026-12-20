@@ -1,7 +1,7 @@
 """Hermes-inspired GitHub-backed persistent memory & closed-loop self-learning for ShortVideo.
 
 Stores bounded curated memory (CREATOR_PROFILE.md / CHANNEL_MEMORY.md), living strategy
-(CONTENT_STRATEGY.md), episodic logs (episodes_journal.jsonl), and reusable lessons
+(CONTENT_STRATEGY.md), per-video logs (videos_journal.jsonl), and reusable lessons
 (lessons_ledger.jsonl) inside ``memory/`` so every new chat remembers past work across mobile resets.
 All memory commits use ``chore(memory): ... [skip ci]`` and ``memory/**`` is ignored by auto-version.yml.
 """
@@ -106,14 +106,14 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
     _atomic_write(path, payload)
 
 
-def load_repo_memory(memory_dir: Path | str | None = None, recent_episodes: int = 10) -> dict:
-    """Load bounded Hermes-style repository memory snapshot + recent episodic journal & lessons."""
+def load_repo_memory(memory_dir: Path | str | None = None, recent_videos: int = 10) -> dict:
+    """Load bounded Hermes-style repository memory snapshot + recent per-video journal & lessons."""
     mdir = _resolve_mem_dir(memory_dir)
     profile_entries = _read_entries(mdir / _TARGET_FILES["profile"])
     channel_entries = _read_entries(mdir / _TARGET_FILES["channel"])
     strategy_path = mdir / _TARGET_FILES["strategy"]
     strategy_text = strategy_path.read_text(encoding="utf-8", errors="ignore").strip() if strategy_path.exists() else ""
-    episodes = _read_jsonl(mdir / "episodes_journal.jsonl")
+    videos = _read_jsonl(mdir / "videos_journal.jsonl")
     lessons = _read_jsonl(mdir / "lessons_ledger.jsonl")
 
     return {
@@ -129,8 +129,8 @@ def load_repo_memory(memory_dir: Path | str | None = None, recent_episodes: int 
             "entries": channel_entries,
         },
         "content_strategy": strategy_text,
-        "episodes_total": len(episodes),
-        "recent_episodes": episodes[-max(1, int(recent_episodes)):],
+        "videos_total": len(videos),
+        "recent_videos": videos[-max(1, int(recent_videos)):],
         "lessons_total": len(lessons),
         "active_lessons": [x for x in lessons if x.get("status", "active") == "active"],
     }
@@ -276,16 +276,16 @@ def append_or_update_lesson(
     return {"saved": True, "updated_existing": updated, "lesson": target_row, "total_lessons": len(rows)}
 
 
-def record_episode_journal(entry: dict, memory_dir: Path | str | None = None) -> dict:
-    """Append or update an episode performance & learning entry (deduped by canonical_key)."""
+def record_video_journal(entry: dict, memory_dir: Path | str | None = None) -> dict:
+    """Append or update an video performance & learning entry (deduped by canonical_key)."""
     if not isinstance(entry, dict) or not str(entry.get("canonical_key") or entry.get("topic") or "").strip():
-        raise ValueError("Episode journal entry requires 'canonical_key' or 'topic'.")
+        raise ValueError("Video journal entry requires 'canonical_key' or 'topic'.")
     ck = str(entry.get("canonical_key") or "").strip()
     if not ck:
         ck = re.sub(r"[^a-z0-9]+", "_", str(entry["topic"]).lower()).strip("_")[:48]
 
     mdir = _resolve_mem_dir(memory_dir)
-    path = mdir / "episodes_journal.jsonl"
+    path = mdir / "videos_journal.jsonl"
     rows = _read_jsonl(path)
     clean_entry = _scrub_obj(dict(entry))
     clean_entry["canonical_key"] = ck
@@ -304,13 +304,13 @@ def record_episode_journal(entry: dict, memory_dir: Path | str | None = None) ->
         rows.append(clean_entry)
 
     _write_jsonl(path, rows)
-    return {"saved": True, "updated_existing": updated, "episode": clean_entry, "total_episodes": len(rows)}
+    return {"saved": True, "updated_existing": updated, "video": clean_entry, "total_videos": len(rows)}
 
 
 def search_memory_history(query: str, limit: int = 10, memory_dir: Path | str | None = None) -> dict:
-    """Keyword recall across CREATOR_PROFILE, CHANNEL_MEMORY, CONTENT_STRATEGY, episodes & lessons."""
+    """Keyword recall across CREATOR_PROFILE, CHANNEL_MEMORY, CONTENT_STRATEGY, videos & lessons."""
     q_tokens = [t for t in re.findall(r"[a-z0-9]+", str(query or "").lower()) if len(t) >= 2]
-    snap = load_repo_memory(memory_dir=memory_dir, recent_episodes=500)
+    snap = load_repo_memory(memory_dir=memory_dir, recent_videos=500)
     hits: list[dict] = []
 
     def _score_text(txt: str) -> int:
@@ -332,11 +332,11 @@ def search_memory_history(query: str, limit: int = 10, memory_dir: Path | str | 
         if sc > 0:
             hits.append({"source": "lessons_ledger.jsonl", "score": sc, "text": row})
 
-    for ep in snap["recent_episodes"]:
+    for ep in snap["recent_videos"]:
         blob = json.dumps(ep, ensure_ascii=False)
         sc = _score_text(blob)
         if sc > 0:
-            hits.append({"source": "episodes_journal.jsonl", "score": sc, "text": ep})
+            hits.append({"source": "videos_journal.jsonl", "score": sc, "text": ep})
 
     hits.sort(key=lambda x: -x["score"])
     return {"query": query, "count": len(hits[:limit]), "hits": hits[:limit]}
@@ -395,7 +395,7 @@ def sync_memory_with_git(
             _run_git(rdir, ["reset", "HEAD", "--", *add_paths])
             raise RuntimeError("[MEMORY_SECRET_GUARD] Blocked commit: detected credential pattern in staged memory diff!")
 
-        raw_msg = str(message or "update channel memory & episode learnings").strip()
+        raw_msg = str(message or "update channel memory & video learnings").strip()
         if not raw_msg.startswith("chore(memory):"):
             raw_msg = f"chore(memory): {raw_msg}"
         if "[skip ci]" not in raw_msg:
@@ -423,7 +423,7 @@ def sync_memory_with_git(
 
 def reflect_and_persist_memory(
     *,
-    episode: dict | None = None,
+    video: dict | None = None,
     lesson: dict | None = None,
     memory_note: dict | None = None,
     strategy_text: str = "",
@@ -434,9 +434,9 @@ def reflect_and_persist_memory(
 ) -> dict:
     """Single closed-loop post-publish/post-analytics reflection hook (optionally auto-pushes [skip ci])."""
     out: dict[str, Any] = {"ok": True, "actions": []}
-    if isinstance(episode, dict) and episode:
-        out["episode"] = record_episode_journal(episode, memory_dir=memory_dir)
-        out["actions"].append("episode_recorded")
+    if isinstance(video, dict) and video:
+        out["video"] = record_video_journal(video, memory_dir=memory_dir)
+        out["actions"].append("video_recorded")
     if isinstance(lesson, dict) and lesson:
         out["lesson"] = append_or_update_lesson(
             rule_id=lesson.get("rule_id", ""),
@@ -463,7 +463,7 @@ def reflect_and_persist_memory(
     if push_git:
         out["git_sync"] = sync_memory_with_git(
             action="push",
-            message=commit_message or "reflect episode & analytics learnings",
+            message=commit_message or "reflect video & analytics learnings",
             repo_dir=repo_dir,
         )
         out["ok"] = bool(out["git_sync"].get("ok"))

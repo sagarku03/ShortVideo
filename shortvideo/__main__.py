@@ -28,7 +28,7 @@ from .google_flow_bridge import generate_scenes_gemini_api, inspect_bundled_flow
 from .hook_retention_scoring import HOOK_FORMULAS, analyze_retention, calculate_social_metrics, lint_packaging, rank_outliers, score_hooks, score_script
 from .published_history import check_topic_duplicate, list_published_videos, mark_video_published, sync_ledger_to_github
 from .ad_suitability_check import check_ad_suitability
-from .episode_pipeline import finish_episode, inspect_episode_state, prep_episode, save_episode_checkpoint
+from .video_pipeline import finish_video, inspect_video_state, prep_video, save_video_checkpoint
 from .video_renderer import build_video, validate_project
 from .web_research import deep_research_topic
 from .scroll_stop_audit import check_scroll_stop
@@ -60,7 +60,7 @@ from .zernio_service import (
     list_profiles,
     list_queues,
     pin_post,
-    publish_episode_via_zernio,
+    publish_video_via_zernio,
     publish_or_schedule_post,
     set_default_destination,
     setup_daily_queue,
@@ -208,7 +208,7 @@ def main():
     p_pkg.add_argument("--caption-fb", default=None)
 
     p_seo = sub.add_parser("generate-seo-pack", help="Generate & lint multi-platform YouTube Shorts + IG Reels + FB Reels SEO bundle")
-    p_seo.add_argument("--config", default=None, help="Optional episode project.json")
+    p_seo.add_argument("--config", default=None, help="Optional video project.json")
     p_seo.add_argument("--topic", default=None)
     p_seo.add_argument("--title", default=None)
     p_seo.add_argument("--script", default=None, help="Optional script text or file path")
@@ -267,8 +267,8 @@ def main():
     p_vf.add_argument("--style", default="storyteller", choices=["storyteller", "urgent", "mysterious", "dramatic", "documentary"])
     p_vf.add_argument("--model-id", default="sonic-3.6")
 
-    p_ep = sub.add_parser("episode-progress", help="Inspect or update checkpoint/resume state inside an episode directory")
-    p_ep.add_argument("--dir", required=True, help="Episode directory path")
+    p_ep = sub.add_parser("video-progress", help="Inspect or update checkpoint/resume state inside an video directory")
+    p_ep.add_argument("--dir", required=True, help="Video directory path")
     p_ep.add_argument("--mark-stage", default=None, help="Optional stage name to checkpoint as done")
 
     p_gs = sub.add_parser("generate-scenes-gemini", help="Headless Gemini API scene generator fallback from continuity_plan.json")
@@ -327,7 +327,7 @@ def main():
     p_sm = sub.add_parser("sync-memory", help="Sync merged persistent published ledger to GitHub ([skip ci], no version bump)")
     p_sm.add_argument("--no-push", action="store_true")
 
-    p_pe = sub.add_parser("prepare-episode", help="One-shot duplicate guard + fact-check + Rohan TTS + plan + strict-2D Flow batch jobs")
+    p_pe = sub.add_parser("prepare-video", help="One-shot duplicate guard + fact-check + Rohan TTS + plan + strict-2D Flow batch jobs")
     p_pe.add_argument("--dir", required=True)
     p_pe.add_argument("--topic", required=True)
     p_pe.add_argument("--script", required=True, help="Script text or file path")
@@ -340,7 +340,7 @@ def main():
     p_pe.add_argument("--phrases", default=None)
     p_pe.add_argument("--no-web", action="store_true")
 
-    p_fe = sub.add_parser("finish-episode", help="One-shot Flow sync + dual badge clean + 2D QA + project config + validate + 2K render")
+    p_fe = sub.add_parser("finish-video", help="One-shot Flow sync + dual badge clean + 2D QA + project config + validate + 2K render")
     p_fe.add_argument("--dir", required=True)
     p_fe.add_argument("--line1", default=None)
     p_fe.add_argument("--line2", default=None)
@@ -398,9 +398,9 @@ def main():
     p_zac.add_argument("--language", default="", help="Caption language code e.g. hi or en")
     p_zac.add_argument("--refresh", action="store_true")
 
-    p_zp = sub.add_parser("zernio-publish", help="1-shot Zernio v2 publish/schedule/edit/hide/pin from episode dir, _publish_pack.json, or media path")
+    p_zp = sub.add_parser("zernio-publish", help="1-shot Zernio v2 publish/schedule/edit/hide/pin from video dir, _publish_pack.json, or media path")
     p_zp.add_argument("--action", choices=["publish", "edit-post", "edit-youtube", "hide-post", "pin-post"], default="publish")
-    p_zp.add_argument("--dir", default=None, help="Episode directory containing project.json / MP4 / _publish_pack.json")
+    p_zp.add_argument("--dir", default=None, help="Video directory containing project.json / MP4 / _publish_pack.json")
     p_zp.add_argument("--pack", default=None, help="Path to *_publish_pack.json")
     p_zp.add_argument("--config", default=None, help="Path to project.json")
     p_zp.add_argument("--post-id", default=None, help="Zernio postId (for edit-post / hide-post / pin-post)")
@@ -778,11 +778,11 @@ def main():
     elif args.cmd == "voice-format":
         raw_script = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
         print(json.dumps(format_storytelling_script(raw_script, style=args.style, model_id=args.model_id), indent=2, ensure_ascii=False))
-    elif args.cmd == "episode-progress":
+    elif args.cmd == "video-progress":
         if args.mark_stage:
-            res = save_episode_checkpoint(Path(args.dir), args.mark_stage)
+            res = save_video_checkpoint(Path(args.dir), args.mark_stage)
         else:
-            res = inspect_episode_state(Path(args.dir))
+            res = inspect_video_state(Path(args.dir))
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.cmd == "generate-scenes-gemini":
         plan_obj = load_plan_dict(Path(args.plan))
@@ -849,9 +849,9 @@ def main():
         print(json.dumps(check_topic_duplicate(args.topic, title=args.title), indent=2, ensure_ascii=False))
     elif args.cmd == "sync-memory":
         print(json.dumps(sync_ledger_to_github(push=not args.no_push), indent=2, ensure_ascii=False))
-    elif args.cmd == "prepare-episode":
+    elif args.cmd == "prepare-video":
         raw_sc = Path(args.script).read_text(encoding="utf-8") if Path(args.script).exists() else args.script
-        res = prep_episode(
+        res = prep_video(
             Path(args.dir),
             topic=args.topic,
             script_text=raw_sc,
@@ -865,8 +865,8 @@ def main():
             include_web_research=not args.no_web,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
-    elif args.cmd == "finish-episode":
-        res = finish_episode(
+    elif args.cmd == "finish-video":
+        res = finish_video(
             Path(args.dir),
             line1_text=args.line1,
             line2_text=args.line2,
@@ -1063,8 +1063,8 @@ def main():
                 pin=not args.unpin,
             )
         elif args.dir or args.pack or args.config:
-            res = publish_episode_via_zernio(
-                episode_dir=args.dir,
+            res = publish_video_via_zernio(
+                video_dir=args.dir,
                 publish_pack_path=args.pack,
                 project_path=args.config,
                 video_path=args.media,

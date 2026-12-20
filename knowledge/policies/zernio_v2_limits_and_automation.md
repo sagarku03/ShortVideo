@@ -8,6 +8,6 @@
   - YouTube: Managed via Data API daily upload quota bucket (100 calls/day default).
 - **Multi-Workspace Per-Platform Routing in ShortVideo:**
   - Vault file `~/.config/shortvideo/secrets.enc.json` (`0600`, AES-256-GCM + scrypt) holds primary `zernioApiKey` (e.g. IG + YT) plus optional `zernioPlatformApiKeys` (e.g. `{"facebook": "..."}`).
-  - `publish_episode_via_zernio` automatically splits platform calls by API-key fingerprint and caches uploads per key scope so keys never collide.
+  - `publish_video_via_zernio` automatically splits platform calls by API-key fingerprint and caches uploads per key scope so keys never collide.
   - Note: Always follow Zernio Terms of Service when creating workspaces/accounts.
 - **Webhooks:** Standard Webhooks v2 (`webhook-id`, `webhook-timestamp`, `webhook-signature` HMAC-SHA256); respond `2xx` within 5 seconds.

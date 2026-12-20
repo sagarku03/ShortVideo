@@ -2,7 +2,7 @@
 
 - **Inauthentic Content (formerly Repetitious Content):** https://support.google.com/youtube/answer/1311392
   - AI tools (TTS narration, AI visuals) are **allowed**. Demonetization targets mass-produced, cookie-cutter, template-loop "AI slop" with minimal original story or visual variety.
-  - `@SochWhatIf` safeguard: 21+ unique scenes, 5 Director Visual Modes, varied BGM/layout/narrative presets across consecutive episodes, and 50+ source fact-checked scripts.
+  - `@SochWhatIf` safeguard: 21+ unique scenes, 5 Director Visual Modes, varied BGM/layout/narrative presets across consecutive videos, and 50+ source fact-checked scripts.
 - **Altered or Synthetic Content Disclosure:** https://support.google.com/youtube/answer/14328491
   - Mandatory **ONLY** when content could reasonably be mistaken for real life (real public figures, voice clones of real people, realistic fake catastrophes/places).
   - **Exempt:** Pure stylized 2D cartoons/comics and generic non-impersonating narration voices.
