@@ -1,8 +1,39 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-20T01:54:47+00:00",
+  "updated_at": "2026-12-20T06:51:12+00:00",
   "videos": [
+    {
+      "canonical_key": "india_subah_sabhi_dukaanon_chai_coffee",
+      "topic": "Agar Bharat Mein Kal Subah Se Sabhi Dukaanon Par Chai Aur Coffee Band Ho Jaye Toh?",
+      "title": "Chai & Coffee Kal Se Band? ☕",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "chai",
+        "coffee",
+        "disappear",
+        "dukaanon",
+        "india",
+        "sabhi",
+        "subah"
+      ],
+      "aliases": [
+        "Chai & Coffee Kal Se Band? ☕",
+        "Agar Bharat Mein Kal Subah Se Sabhi Dukaanon Par Chai Aur Coffee Band Ho Jaye Toh?"
+      ],
+      "header_line1": "Chai & Coffee",
+      "header_line2": "Kal Se Band? ☕",
+      "script_text": "Agar kal aapki Rs 10 chai aur coffee band ho? Aapko lagega bas ek subah ki aadat hi chhooti hai. Par pehle hi ghante office aur station par sannata hoga! Har roz wali tapri ka shutter ek saath neeche girega. Asli jhatka 12 se 24 ghante baad dimaag mein lagega! Caffeine rukte hi aapko tez sir dard aur thakan hogi. Har classroom aur meeting mein log neend se joojhte dikhenge! Lekin saatve din bada asar Assam aur South India dikhega. Bharat har saal 122 crore kilo chai khud pi jaata hai! Isse 10 lakh se zyada workers ki kamai ruk jayegi. Toh kya chunoge — kadak chai ya bina headache subah?",
+      "word_count": 111,
+      "duration_sec": 34.62,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "chai_coffee_kal_se_band.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/chai_coffee_kal_se_band.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/chai_coffee_band",
+      "rendered_at": "2026-12-20T06:51:12+00:00"
+    },
     {
       "canonical_key": "india_oil_rs_10_litre_milne",
       "topic": "Agar Bharat Mein Petrol Aur Diesel Kal Se Rs 10 Litre Milne Lage Toh Kya Hoga?",
@@ -39,7 +70,7 @@
       "fps": 60,
       "output_filename": "rs_10_litre_petrol_aaj_mile_toh.mp4",
       "output_path": "/sdcard/Download/ShortVideos/rs_10_litre_petrol_aaj_mile_toh.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/petrol_10_rupees_litre",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/petrol_10_rupees_litre",
       "rendered_at": "2026-12-20T01:45:47+00:00",
       "published_at": "2026-12-20T01:54:47+00:00",
       "platform_urls": {
@@ -76,7 +107,7 @@
       "fps": 60,
       "output_filename": "board_exam_coaching_band.mp4",
       "output_path": "/sdcard/Download/ShortVideos/board_exam_coaching_band.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/board_exam_coaching_band",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/board_exam_coaching_band",
       "rendered_at": "2026-12-15T07:30:44+00:00"
     },
     {
@@ -104,7 +135,7 @@
       "fps": 60,
       "output_filename": "ek_global_timezone_chale_toh.mp4",
       "output_path": "/sdcard/Download/ShortVideos/ek_global_timezone_chale_toh.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/ek_global_timezone",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/ek_global_timezone",
       "rendered_at": "2026-12-14T14:42:38+00:00"
     },
     {
@@ -133,7 +164,7 @@
       "fps": 60,
       "output_filename": "bharat_azaad_na_hota_toh.mp4",
       "output_path": "/sdcard/Download/ShortVideos/bharat_azaad_na_hota_toh.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/bharat_azaad_na_hota",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/bharat_azaad_na_hota",
       "rendered_at": "2026-12-14T10:35:47+00:00"
     },
     {
@@ -158,7 +189,7 @@
         "Agar Kal Se Duniya Mein Sabko Har Bhasha Samajh Aane Lage?"
       ],
       "output_path": "/sdcard/Download/ShortVideos/agar_har_bhasha_ek_saath_aaye.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/sabko_har_bhasha_samajh_aaye",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/sabko_har_bhasha_samajh_aaye",
       "rendered_at": "2026-12-14T01:08:28+00:00",
       "script_text": "Agar kal subah aapko duniya ki 7170 bhashayein aayein toh pehle kya band hoga? Pehle lagega ab travel aasan — par 24 ghante mein ek bada market band hoga! Ethnologue ke mutabik akela Bharat 458 bhashaon aur boliyon ka ghar hai. Aur aaj internet ki lagbhag 50 percent websites sirf English mein chalti hain. Par asli badlav toh ab aage dekhiye! Sab bhasha aate hi 80 billion dollar ki translation industry zero ho jayegi! English coaching, dubbing studios aur translator ki lakho naukriyan ek jhatke mein rukengi. Doosri taraf gaon ka har chhatra seedha duniya ki top science padh payega! Par asli twist suniye — ab koi secret code ya chhupi baat nahi bachegi. Ghar ke taane ho ya border ki baatein, har shabd sabko seedha samajh aayega! Toh kya aapko aisi khuli duniya chahiye ya purani 7170 bhashaon wali?",
       "word_count": 140,
@@ -240,7 +271,7 @@
         "bharat_loan_emi_maaf"
       ],
       "output_path": "/sdcard/Download/ShortVideos/agar_sabka_loan_aur_emi_maaf_ho.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/bharat_loan_emi_maaf",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/bharat_loan_emi_maaf",
       "rendered_at": "2026-12-13T01:39:31+00:00",
       "script_text": "Agar kal subah Bharat mein sabka loan maaf ho toh pehle kya band hoga? Pehle lagega ghar, bike aur card ka karz khatam — ab sab ameer! Par 48 ghante mein hi aapke apne bank khate mein tala lag jayega! RBI ke mutabik Bharat mein 231 lakh crore ke bank loans chal rahe hain. Yeh desh ke poore saal ke budget se 4 guna zyada paisa hai! Par asli twist suniye — bank apni jeb se paisa nahi deta. Aapke jama 100 rupaye mein se 82 rupaye aage loan mein batte hain! Isliye EMI rukte hi banks ke paas aane wala paisa zero ho jayega. Aapki apni FD aur savings nikalne par bhi rok lag jayegi! ATMs khali aur online payments band honge kyunki har bank kangaal hoga! Lekin sabse bada khatra abhi baaki hai! Bina bank udhaar factories samaan nahi khareed payengi aur salary ruk jayegi! RBI studies kehti hain aisi maafi ke baad koi naya loan nahi deta. Toh kya aap phir bhi sabka loan maaf karwana chahoge?",
       "word_count": 170,
@@ -264,7 +295,7 @@
         "Agar Mobile Kabhi Bana Hi Na Hota Toh?"
       ],
       "output_path": "/sdcard/Download/ShortVideos/agar_mobile_kabhi_bana_hi_na_hota.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/mobile_kabhi_na_hota",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/mobile_kabhi_na_hota",
       "rendered_at": "2026-12-12T15:19:34+00:00",
       "script_text": "Agar aaj aapki jeb ka mobile kabhi bana hi na hota toh? Pehle lagega sirf Reels band hoti par 5.8 billion logon ki duniya tham jaati. Bina mobile ke aap sirf ghar ya dukaan ke landline par call kar paate. Har nukkad par PCO booth ke bahar sikke lekar lambi line lagti. NPCI ke mutabik India mein mahine ke 24 billion UPI payments hote hain. Mobile na hota toh QR code, food delivery aur cab apps kabhi bante nahi. Rasta dhoondhne ko kagaz ka map aur photo ko alag camera rakhna padta. Internet chalane ko har baar cyber cafe ya computer desk par baithna padta. GSMA ke mutabik mobile duniya ki economy mein 7.6 trillion dollar jodta hai. Bina mobile ke gaon tak digital banking aur sasta internet pahunch nahi pata. Duniya taaron aur chhutte paison ke bharose dheemi raftar par atki rehti. Aur tab aap sochte ki agar jeb mein ek chhota mobile phone hota toh?",
       "word_count": 157,
@@ -291,7 +322,7 @@
         "Agar AI Insaan Ka Sab Kaam Kare Toh?"
       ],
       "output_path": "/sdcard/Download/ShortVideos/agar_ai_insaan_ka_sab_kaam_kare.mp4",
-      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/ai_sab_kaam_kare",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/episodes/ai_sab_kaam_kare",
       "rendered_at": "2026-12-12T07:26:58+00:00",
       "script_text": "Kal subah aapki naukri 100 percent AI cheen le toh kya hoga? Pehle lagega ab 365 din free chutti hai par asli jhatka pehle hafte aayega. IMF ke mutabik abhi duniya ki 40 percent jobs AI ke asar mein hain. Agar robots 100 percent kaam karein toh factories bina ruke saman banayengi. Par logon ko salary nahi milegi toh us saman ko kharidega kaun? Dukaanein bhari hongi par grahakon ki jeb bilkul khali hogi. Kharidar gayab hote hi saari badi companies ek saath thapp pad jayengi. Upar se karodon AI servers chalane mein duniya ki 4 percent bijli kharch hogi. Bazaar bachane ko sarkaarein AI par bhari robot tax lagayengi. Usi tax se har insaan ko ghar baithe fix pocket money milegi. Par barabar paise aate hi ghar aur zameen ke daam aasman chhooyenge. Aur aakhir mein hum sirf screen dekhenge jab aapka har kaam AI karega.",
       "word_count": 147,
