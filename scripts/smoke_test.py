@@ -1355,6 +1355,13 @@ def main():
         variants = generate_title_variants("Agar Duniya Mein 7 Din Bijli Band Ho Jaye?", "7 Din Bina Bijli?", header_text="Agar Duniya 7 Din Bina Bijli?")
         assert len(variants) == 5 and len({v["angle"] for v in variants}) == 5, variants
 
+        petrol_variants = generate_title_variants(
+            "Agar Bharat Mein Petrol Aur Diesel Kal Se Rs 10 Litre Milne Lage Toh Kya Hoga?",
+            "Rs 10 Petrol Mile Toh?",
+            header_text="Rs 10 Litre Petrol Aaj",
+        )
+        assert all("petrol" in v["title"].lower() for v in petrol_variants), petrol_variants
+
         seo_pack = build_multiplatform_seo_pack(
             json.loads((auto_ep / "project.json").read_text(encoding="utf-8")),
             ex_mp4,
@@ -1990,6 +1997,30 @@ def main():
                 assert [p["platform"] for p in ep_post["body"]["platforms"]] == ["instagram", "youtube", "facebook"], ep_post["body"]
                 yt_po = next(p["platformOptions"] for p in ep_post["body"]["platforms"] if p["platform"] == "youtube")
                 assert yt_po["categoryId"] == "27" and yt_po["playlistId"] == "PL_01" and yt_po["containsSyntheticMedia"] is True and "localizations" in yt_po, yt_po
+
+                z_ep2 = tmp / "z_ep_dir_default"
+                z_ep2.mkdir()
+                z_mp4_2 = z_ep2 / "test_what_if_default.mp4"
+                z_mp4_2.write_bytes(b"FAKE_MP4_EPISODE_DEFAULT_BYTES_0987654321")
+                z_cov_2 = z_ep2 / "test_what_if_default_cover.png"
+                z_cov_2.write_bytes(b"FAKE_PNG_COVER_DEFAULT_0987654321")
+                (z_ep2 / "test_what_if_default_publish_pack.json").write_text(json.dumps({
+                    "video_path": str(z_mp4_2),
+                    "cover_path": str(z_cov_2),
+                    "recommended_title": "Unique Default YT Title?",
+                    "youtube_shorts": {"title": "Unique Default YT Title?", "description": "Unique YT Default Desc", "tags": ["what if"]},
+                }), encoding="utf-8")
+                ep_pub_def = publish_episode_via_zernio(
+                    episode_dir=z_ep2,
+                    platforms=["youtube"],
+                    publish_now=True,
+                    auto_space_schedule=True,
+                    mark_published_in_ledger=False,
+                )
+                assert ep_pub_def["success"] is True, ep_pub_def
+                ep_def_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
+                yt_def_po = next(p["platformOptions"] for p in ep_def_post["body"]["platforms"] if p["platform"] == "youtube")
+                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi", yt_def_po
 
                 # Verify Live YouTube video edit, published post edit, hide, pin, logs, async job
                 assert edit_youtube_video(

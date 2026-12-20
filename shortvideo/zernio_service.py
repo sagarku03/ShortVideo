@@ -1186,13 +1186,30 @@ def publish_episode_via_zernio(
         "title": yt_title,
         "visibility": "public",
         "madeForKids": False,
-        "categoryId": "28",
+        "categoryId": "24",
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
         **({"tags": yt_tags[:14]} if yt_tags else {}),
         **({"firstComment": pinned_comment} if pinned_comment else {}),
         **dict(youtube_options or {}),
     }
+
+    # YouTube enforces a hard 2 MB cap on custom thumbnails; auto-optimize oversized PNG covers to crisp JPEG.
+    upload_cover = resolved_cover
+    if resolved_cover and "youtube" in target_plats:
+        try:
+            cov_p = Path(resolved_cover)
+            if cov_p.exists() and cov_p.stat().st_size > 1_900_000:
+                import tempfile
+                from PIL import Image
+
+                tmp_jpg = Path(tempfile.gettempdir()) / f"{cov_p.stem}_yt_thumb.jpg"
+                with Image.open(cov_p) as im:
+                    im.convert("RGB").save(tmp_jpg, format="JPEG", quality=90, optimize=True)
+                if tmp_jpg.exists() and tmp_jpg.stat().st_size <= 2_000_000:
+                    upload_cover = str(tmp_jpg)
+        except Exception:
+            pass
 
     primary_plat = target_plats[0]
     primary_acc = acct_map.get(primary_plat) or (creds.get("defaultAccountId") if primary_plat == "instagram" else None)
@@ -1254,7 +1271,7 @@ def publish_episode_via_zernio(
         title=primary_title,
         tags=yt_tags[:14] if "youtube" in target_plats else [],
         media_path=resolved_video,
-        cover_path=resolved_cover,
+        cover_path=upload_cover,
         subtitles=subtitles_payload,
         publish_now=publish_now,
         scheduled_for=scheduled_for,
@@ -1556,6 +1573,11 @@ def get_zernio_analytics(
 ) -> dict:
     """Read Zernio v2 analytics: posts, accounts, live IG/YouTube insights, retention, demographics & catalogs."""
     if action == "post_metrics":
+        effective_granularity = (
+            "total"
+            if (granularity == "day" and not (post_id or platform_post_id))
+            else (granularity if granularity in ("total", "day") else "")
+        )
         return zernio_request(
             version="v2",
             method="GET",
@@ -1563,12 +1585,12 @@ def get_zernio_analytics(
             query={
                 "accountId": account_id,
                 "profileId": profile_id,
-                "platform": platform or ("instagram" if not (account_id or post_id or platform_post_id) else ""),
+                "platform": platform if (platform and profile_id and not account_id) else "",
                 "postId": post_id,
                 "platformPostId": platform_post_id,
                 "fromDate": from_date,
                 "toDate": to_date,
-                "granularity": granularity if granularity in ("total", "day") else "",
+                "granularity": effective_granularity,
                 "groupBy": group_by,
                 "metrics": metrics,
                 "sort": sort,
@@ -1639,6 +1661,11 @@ def get_zernio_analytics(
     if action in ("ig_insights", "yt_channel_insights"):
         default_pl = "youtube" if action == "yt_channel_insights" else "instagram"
         aid = _require_account_id(account_id or None, platform=default_pl)
+        ins_granularity = (
+            "total"
+            if (action == "ig_insights" and granularity == "day" and not (post_id or platform_post_id or group_by))
+            else (granularity if granularity in ("total", "day") else "total")
+        )
         return zernio_request(
             version="v2",
             method="GET",
@@ -1648,7 +1675,7 @@ def get_zernio_analytics(
                 "platformPostId": platform_post_id or post_id,
                 "fromDate": from_date,
                 "toDate": to_date,
-                "granularity": granularity if granularity in ("total", "day") else "total",
+                "granularity": ins_granularity,
                 "groupBy": group_by,
                 "breakdown": breakdown,
                 "metrics": metrics,

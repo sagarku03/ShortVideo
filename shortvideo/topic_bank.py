@@ -150,6 +150,46 @@ CURATED_WHATIF_BANK: list[dict] = [
         "World 2: 2036 Bustling Startup Garage Filled With 20-Year-Old Builders (crisp amber)",
         tam=85, angle="Explodes traditional clerical degrees and shifts youth into micro-products.", bank_bucket="india_trending",
     ),
+    _item(
+        "Agar Kal Se Bharat Ke Sabhi Highway Toll Plazas Hamesha Ke Liye Khatam Ho Jayein Toh?",
+        "economy", "Bharat Mein Toll Tax Band?", "Agar Highway Par Toll", "Hamesha Band Ho Jaye? 🛣️",
+        "Agar kal subah Bharat ke saare highway toll booths khul jayein aur tax zero ho jaye, toh sabzi aur transport kitna sasta hoga?",
+        "World 1: Wide Indian Expressway With Open Zero-Fee Toll Gates (bright sunny gold)",
+        "World 2: Cracked Unmaintained Highway Surface & Crowded Cargo Trucks (tense amber)",
+        tam=90, angle="Instant truck turnaround & lower groceries vs missing road repair funding.", bank_bucket="india_trending",
+    ),
+    _item(
+        "Agar Kal Se Bharat Ki Har Passenger Train 300 km/h Bullet Speed Se Chalne Lage Toh?",
+        "technology", "Har Train 300 km/h Ho Jaye?", "Agar Bharat Ki Har Train", "300 km/h Speed Chale? 🚄",
+        "Agar kal subah Delhi se Mumbai ya Patna jaane wali har normal train 300 km/h par chale, toh airlines aur cities ka kya hoga?",
+        "World 1: Sleek Saffron-White High-Speed Express Entering Bright Indian Station (gold light)",
+        "World 2: Quiet Half-Empty Airport Terminals & Surging Tier-2 Suburbs (cool cyan)",
+        tam=93, angle="Domestic short-haul flights collapse while small cities boom as metro suburbs.", bank_bucket="india_trending",
+    ),
+    _item(
+        "Agar Bharat Ke Har Gaon Mein Kal Se Bilkul Free High-Speed Fiber Wi-Fi Mil Jaye Toh?",
+        "technology", "Har Gaon Mein Free Fiber Wi-Fi?", "Agar Har Gaon Mein Free", "High-Speed Wi-Fi Ho? 📡",
+        "Agar kal subah Bharat ke har chhote gaon mein 1 Gbps free Wi-Fi lag jaye, toh agle 1 saal mein shehron ki bheed kahan jayegi?",
+        "World 1: Young Creators & Farmers Working On Laptops Under Village Banyan Tree (warm sun)",
+        "World 2: Overstrained National Submarine Data Centers & Falling Urban PG Rents (cool blue)",
+        tam=91, angle="Reverse migration from crowded metros + remote e-commerce & ed-tech explosion.", bank_bucket="india_trending",
+    ),
+    _item(
+        "Agar Bharat Mein Kal Subah Se Sabhi Dukaanon Par Chai Aur Coffee Band Ho Jaye Toh?",
+        "society_paradox", "Bharat Mein Chai Band Ho Jaye?", "Agar Kal Se Bharat Mein", "Chai Bilkul Band Ho? ☕",
+        "Agar kal subah poore Bharat mein chai ki patti aur nukkad tapri band ho jaye, toh pehle 24 ghante mein office aur mood kaisa hoga?",
+        "World 1: Empty Roadside Chai Tapri With Sleepy Morning Commuters (muted morning blue)",
+        "World 2: Surging Herbal Kadha Carts & Unemployed Dairy/Tea Garden Belts (warm amber)",
+        tam=92, angle="Cultural shock + Assam/Darjeeling farm economy collapse in 48 hours.", bank_bucket="india_trending",
+    ),
+    _item(
+        "Agar Bharat Ke Har Ghar Ko Kal Se 24 Ghante 100% Free Bijli Milne Lage Toh Kya Hoga?",
+        "economy", "Har Ghar Ko 24h Free Bijli?", "Agar Bharat Mein Bijli", "24 Ghante Free Ho Jaye? 🔌",
+        "Agar kal se poore Bharat mein meter hat jayein aur AC-cooler chalana bilkul free ho jaye, toh pehle hafte mein grid ka kya hoga?",
+        "World 1: Illuminated Indian Apartments With Every AC & Fan Running Non-Stop (neon warm)",
+        "World 2: Overheated Transformers Tripping Into Citywide Summer Blackout (crimson alert)",
+        tam=93, angle="Peak-load overshoot crashes national frequency within days without price signals.", bank_bucket="india_trending",
+    ),
 
     # =========================================================================
     # 2. GLOBAL VIRAL TRENDS / WORLD HIGH-TAM PEGS

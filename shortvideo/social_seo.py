@@ -441,9 +441,24 @@ def generate_title_variants(
     ]
     hi_words = hi_lead.split()
     if hdr_content and len(hdr_content) >= 3 and len(hi_words) >= 3:
-        # Leave at least 1 header keyword out so complementary title angles avoid exact duplicate warnings
+        # Leave at least 1 header keyword out so complementary title angles avoid exact duplicate warnings,
+        # while NEVER chopping off the trailing core noun when the lead opens with a currency/number (e.g. "Rs 10 Litre Petrol").
         keep_n = max(2, min(len(hi_words) - 1, len(hdr_content) - 1))
-        trimmed_words = list(hi_words[:keep_n])
+        if re.match(r"^(?:rs\.?|₹|\d+)", hi_words[0], re.I) and len(hi_words) >= 3:
+            qty_prefix = hi_words[:2] if len(hi_words) >= 4 and re.match(r"^(?:rs\.?|₹)$", hi_words[0], re.I) else [hi_words[0]]
+            qty_fillers = {
+                "aaj", "kal", "ab", "abhi", "mile", "ho", "toh", "hoga", "hogi", "honge",
+                "litre", "liter", "kilo", "kg", "din", "saal", "mahine", "sec", "second", "min",
+                "mein", "par", "pe", "se", "ka", "ke", "ki", "ko", "aur", "ya", "rupaye", "rupees",
+            }
+            rest_words = hi_words[len(qty_prefix):]
+            hero_noun = next(
+                (w for w in reversed(rest_words) if w.lower().strip(":,-?!") not in qty_fillers),
+                hi_words[-1],
+            )
+            trimmed_words = qty_prefix + ([hero_noun] if hero_noun not in qty_prefix else [])
+        else:
+            trimmed_words = list(hi_words[:keep_n])
         trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an"}
         while len(trimmed_words) > 2 and trimmed_words[-1].lower().strip(":,-") in trailing_fillers:
             trimmed_words.pop()
