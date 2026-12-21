@@ -909,7 +909,11 @@ def publish_or_schedule_post(
     if is_trial and not ig_in.get("trialGraduation") and not ig_in.get("trialParams"):
         ig_in["trialGraduation"] = "SS_PERFORMANCE"
     pre_ig_opts = _build_instagram_platform_options(ig_in) if (not platformless_draft and platform == "instagram") else {}
+    if not platformless_draft and platform == "instagram" and "isAiGenerated" not in pre_ig_opts:
+        pre_ig_opts["isAiGenerated"] = True
     pre_yt_opts = _build_youtube_platform_options(youtube_options) if (not platformless_draft and platform == "youtube") else {}
+    if not platformless_draft and platform == "youtube" and "containsSyntheticMedia" not in pre_yt_opts:
+        pre_yt_opts["containsSyntheticMedia"] = True
 
     for lf in local_files:
         lp = Path(lf)
@@ -1034,11 +1038,15 @@ def publish_or_schedule_post(
                 ed = dict(extra)
                 epl = str(ed.get("platform") or "").lower()
                 epo = dict(ed.get("platformOptions") or {})
-                if epl == "instagram" and epo:
+                if epl == "instagram":
+                    if "isAiGenerated" not in epo:
+                        epo["isAiGenerated"] = True
                     ed["platformOptions"] = _build_instagram_platform_options(epo)
                 elif epl == "youtube":
                     if resolved_cover_url and "thumbnailUrl" not in epo:
                         epo["thumbnailUrl"] = resolved_cover_url
+                    if "containsSyntheticMedia" not in epo:
+                        epo["containsSyntheticMedia"] = True
                     ed["platformOptions"] = _build_youtube_platform_options(epo)
                 destinations.append(ed)
 
@@ -1174,7 +1182,7 @@ def publish_video_via_zernio(
     bypass_safety_guard: bool = False,
     is_draft: bool = False,
     is_trial: bool = False,
-    upload_subtitles: bool = True,
+    upload_subtitles: bool = False,
     mark_published_in_ledger: bool = True,
     sync_git: bool = False,
     validate_only: bool = False,
@@ -1286,33 +1294,19 @@ def publish_video_via_zernio(
 
     merged_ig_opts = {
         "shareToFeed": True,
+        "isAiGenerated": True,
         **({"firstComment": pinned_comment} if pinned_comment else {}),
         **dict(instagram_options or {}),
     }
-    auto_synth_meta = None
-    if "youtube" in target_plats and "containsSyntheticMedia" not in (youtube_options or {}):
-        try:
-            from .ad_suitability_check import check_ad_suitability
-
-            ad_chk = check_ad_suitability(
-                script_text=" ".join(
-                    str(p.get("text", "") if isinstance(p, dict) else p) for p in (cfg.get("phrases") or [])
-                ) or yt_desc,
-                title=yt_title,
-                header_text=str(cfg.get("topic") or ""),
-            )
-            auto_synth_meta = bool((ad_chk.get("ai_disclosure_check") or {}).get("altered_or_synthetic_label_recommended"))
-        except Exception:
-            auto_synth_meta = None
 
     merged_yt_opts = {
         "title": yt_title,
         "visibility": "public",
         "madeForKids": False,
+        "containsSyntheticMedia": True,
         "categoryId": "24",
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
-        **({"containsSyntheticMedia": auto_synth_meta} if auto_synth_meta is not None else {}),
         **({"tags": yt_tags[:14]} if yt_tags else {}),
         **({"firstComment": pinned_comment} if pinned_comment else {}),
         **dict(youtube_options or {}),

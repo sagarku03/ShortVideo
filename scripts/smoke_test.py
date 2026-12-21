@@ -2063,8 +2063,11 @@ def main():
                 assert ep_pub["scheduledFor"] is not None, "Expected burst spacing to auto-shift 2nd same-day post to nextSafeSlotIso"
                 ep_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
                 assert [p["platform"] for p in ep_post["body"]["platforms"]] == ["instagram", "youtube", "facebook"], ep_post["body"]
+                ig_po = next(p["platformOptions"] for p in ep_post["body"]["platforms"] if p["platform"] == "instagram")
                 yt_po = next(p["platformOptions"] for p in ep_post["body"]["platforms"] if p["platform"] == "youtube")
+                assert ig_po["isAiGenerated"] is True, ig_po
                 assert yt_po["categoryId"] == "27" and yt_po["playlistId"] == "PL_01" and yt_po["containsSyntheticMedia"] is True and "localizations" in yt_po, yt_po
+                assert "subtitles" not in (ep_post["body"]["mediaItems"][0] or {}), ep_post["body"]["mediaItems"]
 
                 z_ep2 = tmp / "z_ep_dir_default"
                 z_ep2.mkdir()
@@ -2088,7 +2091,8 @@ def main():
                 assert ep_pub_def["success"] is True, ep_pub_def
                 ep_def_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
                 yt_def_po = next(p["platformOptions"] for p in ep_def_post["body"]["platforms"] if p["platform"] == "youtube")
-                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi", yt_def_po
+                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi" and yt_def_po["containsSyntheticMedia"] is True, yt_def_po
+                assert "subtitles" not in (ep_def_post["body"]["mediaItems"][0] or {}), ep_def_post["body"]["mediaItems"]
 
                 # Verify Live YouTube video edit, published post edit, hide, pin, logs, async job
                 assert edit_youtube_video(
