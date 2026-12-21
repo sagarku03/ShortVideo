@@ -204,10 +204,22 @@ def prep_video(
     from .script_fact_check import audit_script_loop
     from .google_flow_bridge import DEFAULT_FLOW_IMAGE_MODEL, prepare_flow_job
     from .published_history import check_topic_duplicate
+    from .repo_memory import load_repo_memory
     from .web_research import deep_research_topic
     from .storyboard_planner import build_continuity_plan
     from .voiceover_tts import DEFAULT_ROHAN_VOICE_ID, generate_cartesia_voiceover
     from .word_timing_sync import sync_phrases_with_groq
+
+    repo_mem_ctx: dict = {}
+    try:
+        rm = load_repo_memory(recent_videos=5)
+        repo_mem_ctx = {
+            "channel_memory_notes": rm["channel_memory"]["entries"],
+            "active_lessons_count": len(rm["active_lessons"]),
+            "videos_total": rm["videos_total"],
+        }
+    except Exception:
+        pass
 
     ep_dir = Path(video_dir).resolve()
     ep_dir.mkdir(parents=True, exist_ok=True)
@@ -433,6 +445,7 @@ def prep_video(
         "sources_checked_count": fact_res.get("sources_checked_count", 0),
         "research_dossier_path": str(dossier_file) if dossier_file.exists() else None,
         "retention_verdict": fact_res["retention_verdict"],
+        "repo_memory_context": repo_mem_ctx,
         "tts": {k: tts_info.get(k) for k in ("provider", "model_id", "phrase_count", "duration") if k in tts_info},
         "state": state,
     }

@@ -60,6 +60,24 @@ def get_playbook() -> dict:
             "active_lessons_count": len(rm["active_lessons"]),
             "creator_profile_chars": rm["creator_profile"]["chars"],
             "channel_memory_chars": rm["channel_memory"]["chars"],
+            "channel_memory_notes": rm["channel_memory"]["entries"],
+            "active_lessons": [
+                {
+                    "rule_id": item.get("rule_id"),
+                    "domain": item.get("domain"),
+                    "rule": item.get("rule"),
+                    "fix": item.get("fix", ""),
+                }
+                for item in rm["active_lessons"]
+            ],
+            "recent_videos": [
+                {
+                    "canonical_key": item.get("canonical_key"),
+                    "title_yt": item.get("title_yt"),
+                    "learnings": item.get("learnings", ""),
+                }
+                for item in rm["recent_videos"]
+            ],
             "tool": "shortvideo_sync_memory",
         }
     except Exception:

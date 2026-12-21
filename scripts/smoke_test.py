@@ -1461,6 +1461,12 @@ def main():
             memory_path=mem_ret_tmp,
         )
         assert rec_ret_mem["recurring_dropoffs"]["hook_leak"] == 1 and rec_ret_mem["recurring_dropoffs"]["late_slide"] == 1, rec_ret_mem
+        assert mem_ret_tmp.exists(), mem_ret_tmp
+        from shortvideo.analytics_memory import REPO_ANALYTICS_PATH as _REPO_AN_PATH, REPO_SWIPE_PATH as _REPO_SW_PATH
+        assert _REPO_AN_PATH.name == "analytics_learning.json" and _REPO_SW_PATH.name == "swipe_bank.json"
+        from shortvideo.storyboard_planner import get_playbook as _gp_mem
+        pb_mem = _gp_mem()
+        assert pb_mem["repo_memory_summary"]["active_lessons"] and pb_mem["repo_memory_summary"]["channel_memory_notes"], pb_mem["repo_memory_summary"]
 
         str_seo = build_multiplatform_seo_pack(
             {"title_lines": ["Agar Duniya Mein", [{"text": "Bijli Band Ho Jaye?"}]], "phrases": [{"start": 0.0, "end": 2.0, "text": "Agar bijli band ho jaye?"}]},

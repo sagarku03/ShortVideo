@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -1432,12 +1433,16 @@ def publish_video_via_zernio(
             from .published_history import mark_video_published
 
             urls_found: dict[str, str] = {}
+            ids_found: dict[str, str] = {}
             for p_entry in pub_res.get("platforms") or []:
                 if isinstance(p_entry, dict):
                     pl_n = str(p_entry.get("platform") or "").lower()
                     u_val = p_entry.get("platformPostUrl") or p_entry.get("url")
+                    id_val = p_entry.get("platformPostId")
                     if pl_n in ("instagram", "youtube", "facebook") and u_val:
                         urls_found[pl_n] = str(u_val)
+                    if pl_n in ("instagram", "youtube", "facebook") and id_val:
+                        ids_found[pl_n] = str(id_val)
             ledger_upd = mark_video_published(
                 topic=cfg.get("topic"),
                 title=yt_title or pack.get("recommended_title"),
@@ -1462,6 +1467,7 @@ def publish_video_via_zernio(
                             "duration_sec": cfg.get("duration"),
                             "platforms": target_plats,
                             "platform_urls": urls_found,
+                            "platform_ids": ids_found,
                             "published_at": pub_res.get("scheduledFor"),
                         },
                         push_git=True,
@@ -1539,6 +1545,7 @@ def edit_youtube_video(
     srt_path: str | Path | None = None,
     srt_language: str = "hi",
     wait: bool = True,
+    sync_git: bool = False,
 ) -> dict:
     """Edit any YouTube video on the connected channel (even outside Zernio), incl. metadata & SRT captions."""
     aid = _require_account_id(account_id, platform="youtube")
@@ -1569,8 +1576,38 @@ def edit_youtube_video(
         account_id=aid,
     )
     if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
-        return wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform="youtube", account_id=aid)
-    return res["data"]
+        edit_out = wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform="youtube", account_id=aid)
+    else:
+        edit_out = res["data"]
+
+    # Record live YouTube metadata upgrades back into Hermes GitHub journal when running against real repo (not mock tmp vaults)
+    if not os.environ.get("SHORTVIDEO_VAULT_DIR") and isinstance(edit_out, dict):
+        try:
+            from .repo_memory import load_repo_memory, record_video_journal, sync_memory_with_git
+
+            snap = load_repo_memory(recent_videos=200)
+            matched = next(
+                (
+                    v for v in snap["recent_videos"]
+                    if (v.get("platform_ids") or {}).get("youtube") == vid
+                    or vid in str((v.get("platform_urls") or {}).get("youtube") or "")
+                ),
+                None,
+            )
+            if matched:
+                patch: dict[str, Any] = {"canonical_key": matched["canonical_key"]}
+                if opts.get("title"):
+                    patch["title_yt"] = str(opts["title"]).strip()[:100]
+                if content:
+                    patch["learnings"] = (
+                        f"{str(matched.get('learnings') or '').strip()} | Live YT SEO updated ({vid}).".strip(" |")
+                    )
+                record_video_journal(patch)
+                if sync_git:
+                    sync_memory_with_git(action="push", message=f"update live YT edit {vid}")
+        except Exception:
+            pass
+    return edit_out
 
 
 def hide_post(*, post_id: str) -> dict:

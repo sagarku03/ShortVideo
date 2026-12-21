@@ -7,12 +7,41 @@ from pathlib import Path
 
 DEFAULT_MEMORY_PATH = Path.home() / ".config" / "shortvideo" / "channel_memory.json"
 DEFAULT_SWIPE_PATH = Path.home() / ".config" / "shortvideo" / "swipe_bank.json"
+REPO_MEMORY_DIR = Path(__file__).resolve().parent.parent / "memory"
+REPO_ANALYTICS_PATH = REPO_MEMORY_DIR / "analytics_learning.json"
+REPO_SWIPE_PATH = REPO_MEMORY_DIR / "swipe_bank.json"
+
+
+def _load_json_with_repo_fallback(primary: Path, repo_mirror: Path) -> dict | None:
+    for cand in (primary, repo_mirror):
+        if cand.exists():
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+    return None
+
+
+def _sync_repo_mirror(data: dict, repo_mirror: Path) -> None:
+    try:
+        repo_mirror.parent.mkdir(parents=True, exist_ok=True)
+        tmp = repo_mirror.with_suffix(repo_mirror.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(repo_mirror)
+    except Exception:
+        pass
 
 
 def load_outlier_swipe_bank(swipe_path: Path | None = None) -> dict:
-    """Load persisted high-multiple competitor outlier swipe file."""
+    """Load persisted high-multiple competitor outlier swipe file (local with GitHub memory mirror fallback)."""
     p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
-    if p.exists():
+    if swipe_path is None:
+        loaded = _load_json_with_repo_fallback(p, REPO_SWIPE_PATH)
+        if loaded is not None:
+            return loaded
+    elif p.exists():
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -50,6 +79,8 @@ def save_outlier_swipe_bank(
     p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(bank, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if swipe_path is None:
+        _sync_repo_mirror(bank, REPO_SWIPE_PATH)
     return bank
 
 
@@ -95,9 +126,13 @@ def record_post_metrics(metrics_report: dict, memory_path: Path | None = None) -
 
 
 def load_channel_memory(memory_path: Path | None = None) -> dict:
-    """Load persisted retention & outlier learnings (boosted formulas, niche winners, warning patterns)."""
+    """Load persisted retention & outlier learnings (local cache with GitHub memory mirror fallback)."""
     p = Path(memory_path) if memory_path else DEFAULT_MEMORY_PATH
-    if p.exists():
+    if memory_path is None:
+        loaded = _load_json_with_repo_fallback(p, REPO_ANALYTICS_PATH)
+        if loaded is not None:
+            return loaded
+    elif p.exists():
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -120,6 +155,8 @@ def _save_channel_memory(data: dict, memory_path: Path | None = None) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     data["updated_at"] = datetime.now(timezone.utc).isoformat()
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if memory_path is None:
+        _sync_repo_mirror(data, REPO_ANALYTICS_PATH)
     return p
 
 
@@ -167,4 +204,17 @@ def record_retention_learning(retention_report: dict, memory_path: Path | None =
         mem["avg_retention_pct"] = round(float(end_pct) if prev is None else (float(prev) * 0.7 + float(end_pct) * 0.3), 1)
 
     _save_channel_memory(mem, memory_path)
+    if memory_path is None and int(drops.get("hook_leak") or 0) >= 2:
+        try:
+            from .repo_memory import append_or_update_lesson
+
+            append_or_update_lesson(
+                rule_id="recurring-hook-leak-guard",
+                domain="retention_analytics",
+                rule="Keep 0-1.3s Scene 1 on an expressive human face + punchy <=2.5s spoken trigger when recurring hook drops appear.",
+                why=f"Retention analytics logged {drops['hook_leak']} recurring early hook drop-off runs.",
+                fix="Verified Scene 1 hook_closeup_reaction lock in storyboard_planner.py.",
+            )
+        except Exception:
+            pass
     return mem
