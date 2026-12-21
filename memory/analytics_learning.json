@@ -1,15 +1,12 @@
 {
-  "updated_at": "2026-12-21T01:08:41.778528+00:00",
-  "retention_runs": 119,
-  "outlier_runs": 236,
+  "updated_at": "2026-12-21T01:25:05.416866+00:00",
+  "retention_runs": 0,
+  "outlier_runs": 1,
   "boosted_formulas": {
-    "The Statistic": 237,
     "The What-If Question": 1,
-    "Two Forces Collide": 1
+    "The Statistic": 1
   },
   "boosted_keywords": {
-    "freedom": 592.2,
-    "1849": 592.2,
     "bijli": 2.35,
     "battery": 2.35,
     "band": 2.35,
@@ -29,11 +26,8 @@
     "maaf": 0.7,
     "reality": 0.7
   },
-  "recurring_dropoffs": {
-    "mid_cliffs": 595,
-    "late_slide": 66
-  },
-  "avg_retention_pct": 52.1,
+  "recurring_dropoffs": {},
+  "avg_retention_pct": null,
   "published_videos_count": 13,
   "last_published_key": "india_saari_river_jaise_ganga_yamuna"
 }

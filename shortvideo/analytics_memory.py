@@ -1,6 +1,7 @@
 """Closed-loop analytics memory: persists retention & outlier learnings to auto-tune future topics & hooks."""
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,20 @@ DEFAULT_SWIPE_PATH = Path.home() / ".config" / "shortvideo" / "swipe_bank.json"
 REPO_MEMORY_DIR = Path(__file__).resolve().parent.parent / "memory"
 REPO_ANALYTICS_PATH = REPO_MEMORY_DIR / "analytics_learning.json"
 REPO_SWIPE_PATH = REPO_MEMORY_DIR / "swipe_bank.json"
+
+
+def _default_memory_path() -> Path:
+    cfg_dir = os.environ.get("SHORTVIDEO_CONFIG_DIR")
+    return (Path(cfg_dir) / "channel_memory.json") if cfg_dir else DEFAULT_MEMORY_PATH
+
+
+def _default_swipe_path() -> Path:
+    cfg_dir = os.environ.get("SHORTVIDEO_CONFIG_DIR")
+    return (Path(cfg_dir) / "swipe_bank.json") if cfg_dir else DEFAULT_SWIPE_PATH
+
+
+def _allow_repo_mirror() -> bool:
+    return not os.environ.get("SHORTVIDEO_CONFIG_DIR") and os.environ.get("SHORTVIDEO_DISABLE_REPO_MIRROR") != "1"
 
 
 def _load_json_with_repo_fallback(primary: Path, repo_mirror: Path) -> dict | None:
@@ -36,10 +51,12 @@ def _sync_repo_mirror(data: dict, repo_mirror: Path) -> None:
 
 def load_outlier_swipe_bank(swipe_path: Path | None = None) -> dict:
     """Load persisted high-multiple competitor outlier swipe file (local with GitHub memory mirror fallback)."""
-    p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
+    p = Path(swipe_path) if swipe_path else _default_swipe_path()
     if swipe_path is None:
-        loaded = _load_json_with_repo_fallback(p, REPO_SWIPE_PATH)
-        if loaded is not None:
+        loaded = _load_json_with_repo_fallback(p, REPO_SWIPE_PATH) if _allow_repo_mirror() else (
+            json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        )
+        if isinstance(loaded, dict):
             return loaded
     elif p.exists():
         try:
@@ -76,10 +93,10 @@ def save_outlier_swipe_bank(
         }
     items = sorted(existing.values(), key=lambda x: (-float(x.get("multiple", 0.0)), -int(x.get("views", 0))))[:100]
     bank = {"updated_at": datetime.now(timezone.utc).isoformat(), "count": len(items), "items": items}
-    p = Path(swipe_path) if swipe_path else DEFAULT_SWIPE_PATH
+    p = Path(swipe_path) if swipe_path else _default_swipe_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(bank, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if swipe_path is None:
+    if swipe_path is None and _allow_repo_mirror():
         _sync_repo_mirror(bank, REPO_SWIPE_PATH)
     return bank
 
@@ -127,10 +144,12 @@ def record_post_metrics(metrics_report: dict, memory_path: Path | None = None) -
 
 def load_channel_memory(memory_path: Path | None = None) -> dict:
     """Load persisted retention & outlier learnings (local cache with GitHub memory mirror fallback)."""
-    p = Path(memory_path) if memory_path else DEFAULT_MEMORY_PATH
+    p = Path(memory_path) if memory_path else _default_memory_path()
     if memory_path is None:
-        loaded = _load_json_with_repo_fallback(p, REPO_ANALYTICS_PATH)
-        if loaded is not None:
+        loaded = _load_json_with_repo_fallback(p, REPO_ANALYTICS_PATH) if _allow_repo_mirror() else (
+            json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        )
+        if isinstance(loaded, dict):
             return loaded
     elif p.exists():
         try:
@@ -151,11 +170,11 @@ def load_channel_memory(memory_path: Path | None = None) -> dict:
 
 
 def _save_channel_memory(data: dict, memory_path: Path | None = None) -> Path:
-    p = Path(memory_path) if memory_path else DEFAULT_MEMORY_PATH
+    p = Path(memory_path) if memory_path else _default_memory_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     data["updated_at"] = datetime.now(timezone.utc).isoformat()
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if memory_path is None:
+    if memory_path is None and _allow_repo_mirror():
         _sync_repo_mirror(data, REPO_ANALYTICS_PATH)
     return p
 
@@ -204,7 +223,7 @@ def record_retention_learning(retention_report: dict, memory_path: Path | None =
         mem["avg_retention_pct"] = round(float(end_pct) if prev is None else (float(prev) * 0.7 + float(end_pct) * 0.3), 1)
 
     _save_channel_memory(mem, memory_path)
-    if memory_path is None and int(drops.get("hook_leak") or 0) >= 2:
+    if memory_path is None and _allow_repo_mirror() and int(drops.get("hook_leak") or 0) >= 2:
         try:
             from .repo_memory import append_or_update_lesson
 

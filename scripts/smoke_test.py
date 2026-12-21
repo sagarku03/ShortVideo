@@ -84,9 +84,13 @@ def test_mcp_stdio(
         {"jsonrpc": "2.0", "id": 27, "method": "tools/call", "params": {"name": "shortvideo_update_repository", "arguments": {"confirm": False}}},
     ]
     payload = "\n".join(json.dumps(r) for r in reqs) + "\n"
+    import os as _mcp_os
+    mcp_env = dict(_mcp_os.environ)
+    mcp_env["SHORTVIDEO_CONFIG_DIR"] = str(retention_csv.parent / "sv_cfg_mcp")
     proc = subprocess.run(
         [sys.executable, "-m", "mcp_server"],
         cwd=str(ROOT),
+        env=mcp_env,
         input=payload,
         capture_output=True,
         text=True,
