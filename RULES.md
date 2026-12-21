@@ -21,6 +21,7 @@
 - **Smooth Panel-Only Micro-Motion (`subtle_drift` Default):** Every Short uses smooth, wobble-free panel-only Ken-Burns drift (`1.05x` overscaled crop inside the `3:4` panel frame) paired with a crisp `0–2s` opening hook pulse and `0.16s` pre-twist BGM acoustic vacuum dips — while Top Header, Captions, and Watermark remain **100% rock-steady stationary**. Strictly NO cheesy shakes, white flashes, or distortion overlays.
 - **1 Cut = 1 Unique Scene:** Strictly ZERO reused, looped, or ping-ponged scene images anywhere in a video.
 - **Readable Film-Director Pacing:** `1.2s–2.5s` per scene (`1.65s` target, `>=0.90s` comprehension floor, `-33ms` trigger-word onset sync, `<=35%` hero-prop cap, 360° camera rotation across 2–3 World Bibles).
+- **Scene 1 Human Face Scroll-Stop Rule (`0–1.3s` Guard):** Always open `scene_001.png` with an eye-level medium-close shot featuring an **expressive human reaction face + high emotion** directly confronting the immediate trigger — never lifeless object-only wide frames or tiny distant crowds.
 - **Watermark Cleanup:** Automatically erase ALL corner AI sparkle marks (`Google Flow` + `Nano Banana` dual corner badges via `shortvideo_import_flow_scene_images(clean_corner_badge=True)` / `shortvideo clean-watermarks`).
 
 ## 4. Layout, Typography, Colors & Google Emojis

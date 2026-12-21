@@ -1671,6 +1671,7 @@ def main():
         ]
         assert any("smooth youthful skin" in kf["prompt_guidance"] for kf in plan_pace["keyframes"]), plan_pace["keyframes"][0]["prompt_guidance"]
         assert any("recognizable landmark" in kf["prompt_guidance"] for kf in plan_pace["keyframes"]), plan_pace["keyframes"][0]["prompt_guidance"]
+        assert plan_pace["keyframes"][0]["shot_type"] == "hook_closeup_reaction" and "SCENE-1 SCROLL-STOP HOOK" in plan_pace["keyframes"][0]["prompt_guidance"], plan_pace["keyframes"][0]
 
         abrupt_wav = tmp / "abrupt_end.wav"
         subprocess.run(
@@ -1699,6 +1700,27 @@ def main():
         assert "50 Hazaar Cr" in scale_v["title"], scale_v
         assert coach_seo["recommended_title"] != "Board Exam Aur Coaching Band Ho?", coach_seo
         assert coach_seo["facebook_reels"]["title"] != coach_seo["recommended_title"], coach_seo
+
+        chai_seo = build_multiplatform_seo_pack(
+            {
+                "topic": "Agar Bharat Mein Kal Subah Se Sabhi Dukaanon Par Chai Aur Coffee Band Ho Jaye Toh?",
+                "title_lines": [[{"text": "Chai & Coffee", "color": "WHITE"}], [{"text": "Kal Se Band?", "color": "YELLOW"}]],
+                "phrases": [
+                    {"start": 0.0, "end": 2.4, "text": "Agar kal aapki Rs 10 chai aur coffee band ho?"},
+                    {"start": 2.4, "end": 4.6, "text": "Aapko lagega bas ek subah ki aadat hi chhooti hai."},
+                    {"start": 4.6, "end": 7.6, "text": "Par pehle hi ghante office aur station par sannata hoga!"},
+                    {"start": 10.8, "end": 14.0, "text": "Asli jhatka 12 se 24 ghante baad dimaag mein lagega!"},
+                    {"start": 24.1, "end": 27.8, "text": "Bharat har saal 122 crore kilo chai khud pi jaata hai!"},
+                    {"start": 27.8, "end": 30.9, "text": "Isse 10 lakh se zyada workers ki kamai ruk jayegi."},
+                    {"start": 30.9, "end": 33.7, "text": "Toh kya chunoge — kadak chai ya bina headache subah?"},
+                ],
+            },
+            ex_mp4,
+        )
+        assert "122 crore" in chai_seo["youtube_shorts"]["description"], chai_seo["youtube_shorts"]["description"]
+        assert "Search Topics:" not in chai_seo["youtube_shorts"]["description"], chai_seo["youtube_shorts"]["description"]
+        assert "Yeh poora" not in chai_seo["instagram_reels"]["caption"], chai_seo["instagram_reels"]["caption"]
+        assert "#Subah" not in chai_seo["hashtags"] and "subah" not in chai_seo["tags"] and "saath" not in chai_seo["tags"], chai_seo
 
         # Zernio v2/v1 Publishing System Suite (AES-256-GCM separate vault, redaction, SSRF, webhooks, safety guard, presign upload & 1-shot multi-platform video publish)
         import base64 as _b64
@@ -2081,6 +2103,9 @@ def main():
 
                 # Verify v2 Inbox comments, YouTube moderation + banAuthor, delete_comment, like_post, IG mentions & DM search
                 assert "comments" in handle_zernio_inbox(action="list_comments")
+                z_cmt_before = len(z_captured)
+                assert "comments" in handle_zernio_inbox(action="list_comments", post_id="18093396197704491", account_id="acc_ig_01", platform="instagram")
+                assert "platform=" not in z_captured[z_cmt_before]["path"], z_captured[z_cmt_before]
                 assert handle_zernio_inbox(action="moderate_comment", comment_id="cmt_1", account_id="acc_yt_01", moderation_status="heldForReview", ban_author=True)["patched"]["moderationStatus"] == "heldForReview"
                 assert handle_zernio_inbox(action="delete_comment", comment_id="cmt_1", account_id="acc_yt_01")["deleted"] is True
                 assert handle_zernio_inbox(action="like_post", account_id="acc_ig_01", post_id="p_1")["ok"] is True

@@ -406,6 +406,12 @@ def sync_memory_with_git(
             return {"ok": False, "action": "push", "error": (commit_res.stderr or commit_res.stdout).strip()}
 
         push_res = _run_git(rdir, ["push", remote, branch])
+        if push_res.returncode != 0:
+            ls_res = _run_git(rdir, ["ls-remote", "--heads", remote, branch])
+            if ls_res.returncode == 0 and ls_res.stdout.strip():
+                rebase_res = _run_git(rdir, ["pull", "--rebase", "--autostash", remote, branch])
+                if rebase_res.returncode == 0:
+                    push_res = _run_git(rdir, ["push", remote, branch])
         sha_res = _run_git(rdir, ["rev-parse", "--short", "HEAD"])
         return {
             "ok": push_res.returncode == 0,

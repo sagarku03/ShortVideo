@@ -6,7 +6,9 @@ import hashlib
 import http.client
 import json
 import os
+import shutil
 import ssl
+import subprocess
 import tempfile
 import time
 import uuid
@@ -457,17 +459,63 @@ def upload_local_media(
 
     safe_put_url = assert_safe_external_https_url(upload_url)
     # SECURITY: NEVER send Authorization Bearer token to external object-storage URL!
-    put_status, _, _ = _send_http_request(
-        safe_put_url,
-        method="PUT",
-        headers={
-            "Content-Type": mime,
-            "Content-Length": str(st.st_size),
-        },
-        file_stream_path=src,
-        timeout_sec=300.0,
-    )
+    put_status = 0
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            put_status, _, _ = _send_http_request(
+                safe_put_url,
+                method="PUT",
+                headers={
+                    "Content-Type": mime,
+                    "Content-Length": str(st.st_size),
+                },
+                file_stream_path=src,
+                timeout_sec=300.0,
+            )
+            if 200 <= put_status < 300:
+                last_exc = None
+                break
+            if put_status < 500:
+                break
+        except (OSError, http.client.HTTPException, TimeoutError) as exc:
+            last_exc = exc
+        if attempt == 0:
+            time.sleep(2.0)
+
+    if not (200 <= put_status < 300):
+        curl_bin = shutil.which("curl")
+        if curl_bin:
+            curl_res = subprocess.run(
+                [
+                    curl_bin, "-sS", "--http1.1",
+                    "--connect-timeout", "25",
+                    "--keepalive-time", "20",
+                    "--retry", "3",
+                    "--retry-delay", "5",
+                    "--retry-all-errors",
+                    "--max-time", "600",
+                    "-o", os.devnull,
+                    "-w", "%{http_code}",
+                    "-H", f"Content-Type: {mime}",
+                    "-T", str(src),
+                    safe_put_url,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            code_str = (curl_res.stdout or "").strip()
+            if curl_res.returncode == 0 and code_str.isdigit():
+                put_status = int(code_str)
+                last_exc = None
+
     if put_status < 200 or put_status >= 300:
+        if last_exc is not None:
+            raise ZernioApiError(
+                f"Direct media PUT failed after retry + curl fallback: {last_exc}",
+                status=502,
+                code="media_put_failed",
+            ) from last_exc
         raise ZernioApiError(
             f"Direct media PUT failed with HTTP {put_status}",
             status=put_status or 502,

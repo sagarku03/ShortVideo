@@ -334,7 +334,7 @@ PLAYBOOK = {
         "Cognitive Load Cap (MAX 2 Stats): Use at most 1-2 jaw-dropping real numbers to anchor stakes; tell the rest through 1 unbroken Hour-1 -> Day-1 -> Day-7 visual chain.",
         "Simple Everyday Bolchal Hindi (7-Year-Old Test): Zero school textbook jargon or heavy bookish words. Talk like a friend explaining at a chai stall — swap complex terms ('telomeres', 'compound interest', 'macroeconomics', 'kanooni') with crystal-clear daily words ('body ki ghadi', 'paise par paisa', 'paisa aur kaam', 'sarkari rok').",
         "Working Memory Syntax (<=14 words/sentence, ideal 6-12 words): Keep spoken clauses crisp; avoid stacked commas and 'And... And...' factual lists.",
-        "Stage 1 (0-3s — Trigger + Instant Personal Hit): Show what hits 'Aap' directly in Minute 1 with non-repeating Top Header vs Spoken Hook (0 greetings, 0 invented character names).",
+        "Stage 1 (0-3s — Trigger + Expressive Face + Instant Personal Hit): Frame 1 MUST show a medium-close expressive human face reacting to Minute-1 stakes (<=17% IG skipRate) with non-repeating Top Header vs Spoken Hook (0 greetings, 0 invented character names).",
         "Stage 2 (3-9s — Obvious Myth Flip): Acknowledge what viewers expect first, then shatter it with the immediate daily-life domino inside 9 seconds.",
         "Stage 3 (9-36s — Unbroken Domino + Relatable Indian Mirror): Link every consequence directly ('Isliye -> Tabhi -> Par') + include >=1 hyper-relatable home/chai/padosi/phone scene for organic Likes & DM Shares.",
         "Stage 4 (36-46s — No-CTA Split-Path Debate Loop): Close with a 2-option ego choice ('A chahiye ya B?') looping cleanly back to Frame 1 — drives Comments & Follows without saying 'Like/Subscribe karo'.",
@@ -806,7 +806,21 @@ def build_continuity_plan(
         is_world_entry = pos == 0 or prev_world != world_label
         is_final_act = (n_worlds == 1 and frac >= act3_frac) or (n_worlds >= 2 and w_idx == n_worlds - 1)
 
-        if is_world_entry:
+        if pos == 0:
+            # 0-1.3s scroll-stop guard: always anchor Scene 1 on an expressive human reaction face + immediate trigger
+            ladder = {
+                "shot": "hook_closeup_reaction",
+                "shot_size": "medium",
+                "camera_position": "Eye-level medium-close facing the protagonist's expressive face & foreground trigger",
+                "in_art_cue": "none",
+                "camera": (
+                    "SCENE-1 SCROLL-STOP HOOK (0-1.3s): Frame human protagonist in medium-close eye-level with vivid "
+                    "high-arousal expression (shock, disbelief, urgency, or excitement) directly confronting the scenario trigger "
+                    "— NEVER start with tiny distant crowds or lifeless object-only frames."
+                ),
+            }
+            ladder_idx = ladder_base + 1
+        elif is_world_entry:
             ladder = SHOT_PROGRESSION_LADDER[(ladder_base + pos) % len(SHOT_PROGRESSION_LADDER)]
             if keyframes and ladder["shot"] == keyframes[-1]["shot_type"]:
                 ladder = SHOT_PROGRESSION_LADDER[(ladder_base + pos + 1) % len(SHOT_PROGRESSION_LADDER)]
@@ -914,7 +928,14 @@ def build_continuity_plan(
             "carryover_motif": carryover,
             "prompt_guidance": (
                 f"{STRICT_2D_PREFIX}, edge-to-edge borderless portrait composition filling the entire 3:4 frame with zero outer frame. "
-                f"CAMERA & DIRECTOR DIRECTION: {ladder['shot']} ({ladder['camera_position']}), {intent_name} storytelling beat. "
+                + (
+                    "SCENE-1 SCROLL-STOP HOOK (0-1.3s): Frame human protagonist in medium-close eye-level with vivid high-arousal emotion "
+                    "(shock, disbelief, urgency, or excitement) directly confronting the scenario trigger — NEVER start with tiny distant crowds "
+                    "or lifeless object-only frames. "
+                    if pos == 0
+                    else ""
+                )
+                + f"CAMERA & DIRECTOR DIRECTION: {ladder['shot']} ({ladder['camera_position']}), {intent_name} storytelling beat. "
                 f"SCENE ACTION & LAYERING: {visual_subject} inside {world_label}; keep clean open upper-lower breathing space for safe readability. "
                 f"{prop_directive} {ref_lock_note} {strict_excl} "
                 f"{CONTINUITY_PROMPT_SUFFIX} Clean uncluttered comic art with zero speech bubbles, zero floating text, and zero borders ({STRICT_2D_NEGATIVE})."

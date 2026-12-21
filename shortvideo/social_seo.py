@@ -87,6 +87,13 @@ _STOPWORDS_SEO = {
     "phir", "abhi", "magar", "lekin", "kyun", "kahan", "kaise", "kaun", "mil",
     "mili", "milegi", "milega", "sakta", "sakti", "sakte", "padega", "padegi",
     "dega", "degi", "denge", "raha", "rahi", "desh",
+    "saath", "subah", "shaam", "raat", "samay", "waqt", "dukaan", "dukaanon",
+    "asli", "bada", "badi", "bade", "chhota", "zyada", "sabse", "poore",
+    "yehi", "wahi", "isse", "usse", "isliye", "kyunki", "jabki",
+}
+_GENERIC_HASHTAG_TOKENS = {
+    "subah", "shaam", "raat", "din", "saal", "ghante", "hafte", "mahine",
+    "saath", "kal", "aaj", "dukaanon", "dukaan", "cheez", "log", "logon", "kaam",
 }
 _SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "us", "un", "uv", "ph"}
 
@@ -150,7 +157,7 @@ def expand_seo_seed_keywords(
     if script_text:
         for w in re.findall(r"[A-Za-z0-9\u0900-\u097F]{2,}", script_text):
             lw = w.lower()
-            if lw in _STOPWORDS_SEO or lw.isdigit():
+            if lw in _STOPWORDS_SEO or lw in _GENERIC_HASHTAG_TOKENS or lw.isdigit():
                 continue
             if len(lw) < 4 and lw not in _SHORT_DOMAIN_TOKENS:
                 continue
@@ -162,8 +169,14 @@ def expand_seo_seed_keywords(
 
     clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", topic or "").strip(" ?!.,:-")
     clean_header = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", header_text or "").strip(" ?!.,:-")
-    hinglish_entities = [e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower()) if e not in _STOPWORDS_SEO and len(e) >= 3]
-    en_entities = [e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower()) if e not in _STOPWORDS_SEO and len(e) >= 3]
+    hinglish_entities = [
+        e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower())
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and len(e) >= 3
+    ]
+    en_entities = [
+        e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower())
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and len(e) >= 3
+    ]
 
     lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
     lead_hi = " ".join(hinglish_entities[:2]) if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else lead_en)
@@ -174,6 +187,8 @@ def expand_seo_seed_keywords(
         seeds.append(clean_topic.lower())
     if clean_header and len(clean_header) <= 50:
         seeds.append(clean_header.lower())
+    if lead_hi:
+        seeds.append(f"{lead_hi} kya hoga" if not _looks_mostly_english(clean_topic) else f"what if {lead_en}")
     seeds.extend([
         f"{lead_hi} what if hindi",
         f"{lead_en} alternate scenario" if _looks_mostly_english(clean_topic) else f"{lead_en} what if",
@@ -183,7 +198,8 @@ def expand_seo_seed_keywords(
         "soch what if",
     ])
     for e in entities[:6]:
-        seeds.append(e)
+        if e not in _GENERIC_HASHTAG_TOKENS:
+            seeds.append(e)
     return list(dict.fromkeys(s.strip() for s in seeds if s and s.strip()))[:12]
 
 
@@ -490,8 +506,24 @@ def generate_title_variants(
         else f"{short_lead}: Sabse Pehle Kya Badlega?{em}"
     )
 
+    curiosity_title = q_base
+    if (
+        curiosity_title
+        and not _looks_mostly_english(curiosity_title)
+        and not re.search(r"\b(?:kya\s+hoga|ho\s+jaye\s+toh)\b", curiosity_title, re.I)
+    ):
+        trimmed_q = curiosity_title.rstrip(" ?!.,:-")
+        if re.search(r"\btoh$", trimmed_q, re.I):
+            expanded_q = f"{trimmed_q} Kya Hoga?{em}"
+        elif re.search(r"\b(?:band|bandh|free|maaf|sookh|gayab|khatam|mile|chale)\b", trimmed_q, re.I):
+            expanded_q = f"{trimmed_q} Toh Kya Hoga?{em}"
+        else:
+            expanded_q = ""
+        if expanded_q and len(expanded_q) <= 54:
+            curiosity_title = expanded_q
+
     raw_candidates = [
-        ("Curiosity Question", q_base),
+        ("Curiosity Question", curiosity_title),
         ("Misconception Flip", f"{short_lead}: Asli Sach Kya Hota?{em}"),
         ("Countdown / Scale", scale_line),
         ("Contrarian Shock", f"Asli Khatra Kuch Aur Tha: {short_lead}"),
@@ -520,6 +552,32 @@ def generate_title_variants(
     return variants
 
 
+def _select_top_domino_points(candidates: list[str], limit: int = 3) -> list[str]:
+    """Rank narrative domino beats by numeric stats & timeline specificity while preserving chronological order."""
+    clean = [
+        c.strip() for c in candidates
+        if c and len(c.split()) >= 5
+        and not re.match(r"^(?:par\s+yahin|socho|ab\s+batao|toh\s+batao|lekin\s+asli)\b", c.strip(), re.I)
+    ]
+    if not clean:
+        return [c.strip() for c in candidates if c and c.strip()][:limit]
+
+    scored: list[tuple[int, int, str]] = []
+    for idx, sent in enumerate(clean):
+        pts = 0
+        if re.search(r"\b\d+(?:[.,]\d+)?\s*(?:%|percent|crore|lakh|hazaar|karod|billion|million|ghante|din|saal)?\b", sent, re.I):
+            pts += 5
+        if re.search(r"\b(?:pehle|hour|ghante|din|teesre|saatve|24|48|7)\b", sent, re.I):
+            pts += 3
+        if re.search(r"\b(?:bharat|india|delhi|assam|rbi|bank|bijli|paani|petrol|kheti|workers|metro|hospital|chai|ganga|yamuna)\b", sent, re.I):
+            pts += 2
+        scored.append((pts, -idx, sent))
+
+    top = sorted(scored, key=lambda item: (-item[0], -item[1]))[:limit]
+    order_map = {id(sent): i for i, sent in enumerate(clean)}
+    return [item[2] for item in sorted(top, key=lambda item: order_map[id(item[2])])]
+
+
 def build_youtube_ai_citation_pack(
     topic: str,
     title: str,
@@ -528,7 +586,7 @@ def build_youtube_ai_citation_pack(
     seed_keywords: list[str],
     watermark: str = "@SochWhatIf",
 ) -> dict:
-    """Build YouTube Shorts SEO description (NO chapters for Shorts), tags, hashtags embedded in description, and pinned debate."""
+    """Build YouTube Shorts SEO description (NO chapters, NO comma keyword stuffing), topic tags, and pinned debate."""
     sents = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", script_text.strip()) if s.strip()]
     lead_q = title.strip()
     if "?" not in lead_q:
@@ -536,12 +594,8 @@ def build_youtube_ai_citation_pack(
     lead_q = lead_q[:95]
 
     summary_line = sents[0] if sents else topic
-    key_points = [
-        kp for kp in sents[1:]
-        if kp
-        and len(kp.split()) >= 6
-        and not re.match(r"^(?:par\s+yahin|socho|ab\s+batao|toh\s+batao|lekin\s+asli)\b", kp, re.I)
-    ][:3] or sents[1:4] or [summary_line]
+    mid_pool = sents[1:-1] if len(sents) > 3 else sents[1:]
+    key_points = _select_top_domino_points(mid_pool, limit=3) or [summary_line]
 
     topic_tags: list[str] = []
     ordered_kw = [
@@ -550,6 +604,8 @@ def build_youtube_ai_citation_pack(
     ] + list(seed_keywords)
     for kw in ordered_kw:
         tok = re.sub(r"[^a-zA-Z0-9]", "", kw.title())
+        if tok.lower() in _GENERIC_HASHTAG_TOKENS:
+            continue
         if 4 <= len(tok) <= 24 and f"#{tok}".lower() not in FILLER_HASHTAGS:
             tag = f"#{tok}"
             if tag.lower() not in {x.lower() for x in topic_tags}:
@@ -558,13 +614,17 @@ def build_youtube_ai_citation_pack(
             break
     yt_hashtags = list(dict.fromkeys(["#WhatIfHindi", "#SochWhatIf", "#Shorts", *topic_tags]))[:5]
 
+    natural_q = next(
+        (kw for kw in seed_keywords if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw),
+        seed_keywords[0] if seed_keywords else lead_q.rstrip("?!"),
+    )
     desc_parts = [
         f"{summary_line}",
         "",
-        "Is What-If scenario mein kya-kya badalta:",
+        f"Is What-If scenario mein {natural_q} ke Hour 1 se Day 7 tak kya-kya badalta:",
         *[f"- {kp}" for kp in key_points],
         "",
-        f"More What-If breakdowns: {watermark}",
+        f"More What-If breakdowns: {watermark} | Speculative Science, Economy & World What-Ifs",
         " ".join(yt_hashtags),
     ]
     yt_desc = "\n".join(desc_parts).strip()[:5000]
@@ -711,12 +771,13 @@ def build_multiplatform_seo_pack(
     ig_hashtags = ig_tags_raw[:5]
 
     ig_hook_line1 = _build_ig_first_line_hook(first_line, header_title, topic_str)
-    story_points = [
-        s for s in sents_all[1:-1]
-        if len(s.split()) >= 6 and not re.match(r"^(?:par\s+yahin|socho|haan,)\b", s, re.I)
-    ]
-    story_line_a = story_points[0] if len(story_points) > 0 else ""
-    story_line_b = story_points[2] if len(story_points) > 2 else (story_points[1] if len(story_points) > 1 else "")
+    story_points = _select_top_domino_points(
+        [
+            s for s in sents_all[1:-1]
+            if len(s.split()) >= 6 and not re.match(r"^(?:par\s+yahin|socho|haan,)\b", s, re.I)
+        ],
+        limit=2,
+    )
     closing_sent = sents_all[-1] if sents_all else ""
     clean_q = _clean_debate_question(closing_sent)
     debate_line = (
@@ -724,17 +785,21 @@ def build_multiplatform_seo_pack(
         if clean_q and "?" in clean_q
         else "Aapke hisaab se sabse pehle kya badlega? Comment mein batao!"
     )
-    natural_search_kw = next((kw for kw in seed_keywords if len(kw.split()) >= 2), seed_keywords[0] if seed_keywords else topic_str)
-    body_mid = " ".join(x for x in (story_line_a, story_line_b) if x).strip()
+    natural_search_kw = next(
+        (kw for kw in seed_keywords if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw),
+        seed_keywords[0] if seed_keywords else topic_str,
+    )
+    body_mid = " ".join(story_points).strip()
     if body_mid:
-        body_mid = f"{body_mid} Yeh poora {natural_search_kw} breakdown har angle se sochne par majboor kar deta hai."
+        if natural_search_kw.lower() not in body_mid.lower() and natural_search_kw.lower() not in ig_hook_line1.lower():
+            body_mid = f"{body_mid} Asli {natural_search_kw} ka yeh domino effect aapko sochne par majboor kar dega."
     else:
         body_mid = f"Is {natural_search_kw} scenario ka asli domino effect dekhkar aap bhi soch mein pad jaoge."
 
     ig_caption = (
         f"{ig_hook_line1}\n\n"
         f"{body_mid}\n\n"
-        f"{debate_line} Kisi ek dost ko send karke unki choice bhi poochho.\n\n"
+        f"{debate_line} Apne us dost ko send karo jo is par sabse pehle react karega!\n\n"
         + " ".join(ig_hashtags)
     )
     ig_human = lint_human_copy(ig_caption)

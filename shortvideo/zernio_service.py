@@ -2029,13 +2029,16 @@ def handle_zernio_inbox(
 ) -> dict:
     if action == "list_comments":
         path = "/comments" if post_id else "/comments/posts"
+        q = {"accountId": account_id, "profileId": profile_id, "postId": post_id, "limit": limit, "cursor": cursor}
+        if not post_id and platform:
+            q["platform"] = platform
         return zernio_request(
             version="v2",
             method="GET",
             path=path,
             platform=platform or None,
             account_id=account_id or None,
-            query={"accountId": account_id, "profileId": profile_id, "platform": platform, "postId": post_id, "limit": limit, "cursor": cursor},
+            query=q,
         )["data"]
     if action == "create_comment":
         aid = _require_account_id(account_id or None, platform=platform)
