@@ -1,0 +1,39 @@
+{
+  "updated_at": "2026-12-21T01:08:41.778528+00:00",
+  "retention_runs": 119,
+  "outlier_runs": 236,
+  "boosted_formulas": {
+    "The Statistic": 237,
+    "The What-If Question": 1,
+    "Two Forces Collide": 1
+  },
+  "boosted_keywords": {
+    "freedom": 592.2,
+    "1849": 592.2,
+    "bijli": 2.35,
+    "battery": 2.35,
+    "band": 2.35,
+    "jaye": 3.06,
+    "2026": 1.3,
+    "bharat": 1.3,
+    "barf": 1.3,
+    "gire": 1.3,
+    "whatifhindi": 1.3,
+    "sabko": 0.73,
+    "lakh": 0.73,
+    "free": 0.73,
+    "mile": 0.73,
+    "hoga": 0.73,
+    "sabka": 0.7,
+    "loan": 0.7,
+    "maaf": 0.7,
+    "reality": 0.7
+  },
+  "recurring_dropoffs": {
+    "mid_cliffs": 595,
+    "late_slide": 66
+  },
+  "avg_retention_pct": 52.1,
+  "published_videos_count": 13,
+  "last_published_key": "india_saari_river_jaise_ganga_yamuna"
+}

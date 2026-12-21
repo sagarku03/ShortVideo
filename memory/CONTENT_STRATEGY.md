@@ -6,4 +6,4 @@
   - YouTube India YPP: 500 subs + 3M Shorts views/90d (Fan Funding) -> 1,000 subs + 10M Shorts views/90d (45% Ad Pool).
   - Instagram India: Grow Sends/Reach toward Gifts (500+ followers), Subscriptions (10k+), Branded Content & Affiliate.
   - Facebook India: Unified invite-only Content Monetization (upload watermark-free 2K 9:16 renders).
-- **Updated:** 2026-12-20
+- **Updated:** 2026-12-21
