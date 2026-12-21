@@ -692,7 +692,7 @@ def _build_ig_first_line_hook(first_line: str, header_title: str, fallback: str)
     raw = (first_line or header_title or fallback or "").strip()
     raw = re.sub(r"\s+", " ", raw)
     if len(raw) <= 58:
-        suffix = "Par asli sach hairaan kar dega..."
+        suffix = "Par asli twist abhi baaki hai..."
         if len(raw) + 1 + len(suffix) <= 95:
             return f"{raw} {suffix}"
         return raw
@@ -792,14 +792,20 @@ def build_multiplatform_seo_pack(
     body_mid = " ".join(story_points).strip()
     if body_mid:
         if natural_search_kw.lower() not in body_mid.lower() and natural_search_kw.lower() not in ig_hook_line1.lower():
-            body_mid = f"{body_mid} Asli {natural_search_kw} ka yeh domino effect aapko sochne par majboor kar dega."
+            body_mid = f"{body_mid} Yahan {natural_search_kw} ki poori kahani ekdum palat jaati hai."
     else:
-        body_mid = f"Is {natural_search_kw} scenario ka asli domino effect dekhkar aap bhi soch mein pad jaoge."
+        body_mid = f"{natural_search_kw} badalte hi sabse pehle aapka daily routine hilega."
 
+    dm_nudges = [
+        "Apne us dost se poochho woh kya karega!",
+        "Group mein puchho — sabki apni side hogi.",
+        "Apni team comment mein likho!",
+    ]
+    nudge = dm_nudges[sum(ord(c) for c in (topic_str or "x")) % len(dm_nudges)]
     ig_caption = (
         f"{ig_hook_line1}\n\n"
         f"{body_mid}\n\n"
-        f"{debate_line} Apne us dost ko send karo jo is par sabse pehle react karega!\n\n"
+        f"{debate_line} {nudge}\n\n"
         + " ".join(ig_hashtags)
     )
     ig_human = lint_human_copy(ig_caption)

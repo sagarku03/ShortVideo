@@ -833,6 +833,22 @@ _DEBATE_CHOICE_RE = re.compile(
     r"\b(90%|zyada\s+tar\s+log)\b)",
     re.I,
 )
+_GROSS_HUMOR_RE = re.compile(
+    r"\b(?:susu|potty|tatti|fart|poop|pee|toilet\s+humor|vomit|ultee|gobar)\b",
+    re.I,
+)
+_SCALE_ANALOGY_RE = re.compile(
+    r"\b(?:cup|glass|balti|bottle|chammach|dabba|dabbe|soan\s+papdi|qutub\s+minar|"
+    r"taj\s+mahal|stadium|cricket|bumrah|kohli|train|local\s+train|bus|metro|"
+    r"manzil|floors?|saal\s+lag|guna|mohalla|biscuit|parle|roti|thali|tanki|"
+    r"bucket|olympic|kumbh|mount\s+everest|football\s+field)\b",
+    re.I,
+)
+_DRY_MACRO_JARGON_RE = re.compile(
+    r"\b(?:budget|gdp|fiscal|treasury|deficit|inflation|khazana|tax\s+badhayegi|"
+    r"macroeconomic|balance\s+sheet|central\s+bank|subsidy|tariff|revenue|export\s+bill)\b",
+    re.I,
+)
 
 
 def score_script(
@@ -841,7 +857,7 @@ def score_script(
     closing_line: str | None = None,
     mode: str = "shorts",
 ) -> dict:
-    """Audit narration script for 28-55s tight sweet spot (flexible 25-66s), 7-year-old simple Hindi, dual re-hooks, and Peak-End loop."""
+    """Audit narration script for 40-62s storytelling immersion (28-62s full band), simple Hindi, relatable scale analogies, and DM-share debate loop."""
     clean = script_text.strip()
     raw_sentences = _split_sentences_decimal_safe(clean)
     tokens = _extract_tokens(clean)
@@ -858,16 +874,16 @@ def score_script(
             "fixes": ["Provide non-empty narration script text."],
         }
 
-    # 1. Duration / pacing target (28-55s tight high-retention sweet spot = 100; flexible up to 66s = 92)
+    # 1. Duration / pacing target (28-62s band scores 100, with 40-60s peak immersion; flexible up to 70s = 92)
     if mode == "shorts":
-        if 28.0 <= est_dur <= 55.0:
+        if 28.0 <= est_dur <= 62.0:
             dur_score = 100
-        elif 55.0 < est_dur <= 66.0:
+        elif 62.0 < est_dur <= 70.0:
             dur_score = 92
-        elif 24.0 <= est_dur < 28.0 or 66.0 < est_dur <= 70.0:
+        elif 24.0 <= est_dur < 28.0 or 70.0 < est_dur <= 76.0:
             dur_score = 84
-        elif est_dur > 70.0:
-            dur_score = max(30, round(84 - (est_dur - 70.0) * 2.5))
+        elif est_dur > 76.0:
+            dur_score = max(30, round(84 - (est_dur - 76.0) * 2.5))
         else:
             dur_score = max(45, round(50 + est_dur * 1.1))
     else:
@@ -945,19 +961,32 @@ def score_script(
     loop_res = check_loop_bridge(raw_sentences[0], end_line)
     peak_end_score = loop_res["score"]
 
-    # 6. Cognitive Load (Max 2-3 Stats in Single Story) & Organic No-CTA Engagement Triggers
+    # 6. Cognitive Load (Max 2-3 Stats in Single Story) & Wholesome DM-Share Triggers
     unique_stats = list(dict.fromkeys(m.strip() for m in CONCRETE_RE.findall(clean) if m and m.strip()))
     stats_count = len(unique_stats)
     stats_overload = mode == "shorts" and est_dur <= 62.0 and stats_count >= 5
     relatable_hits = list(dict.fromkeys(m.group(0).lower() for m in _RELATABLE_MIRROR_RE.finditer(clean)))
     has_relatable_mirror = len(relatable_hits) >= 1
+    scale_analogy_hits = list(dict.fromkeys(m.group(0).lower() for m in _SCALE_ANALOGY_RE.finditer(clean)))
+    dry_macro_hits = list(dict.fromkeys(m.group(0).lower() for m in _DRY_MACRO_JARGON_RE.finditer(clean)))
+    gross_humor_hits = list(dict.fromkeys(m.group(0).lower() for m in _GROSS_HUMOR_RE.finditer(clean)))
     tail_window = " ".join(raw_sentences[-2:])
     has_debate_choice = bool(_DEBATE_CHOICE_RE.search(tail_window))
 
-    eng_score = 45 + (25 if has_relatable_mirror else 0) + (20 if has_debate_choice else 0) + (10 if you_hits >= 2 else 0)
+    eng_score = (
+        45
+        + (22 if has_relatable_mirror else 0)
+        + (18 if has_debate_choice else 0)
+        + (9 if you_hits >= 2 else 0)
+        + (8 if scale_analogy_hits else 0)
+    )
     if stats_overload:
         eng_score -= 15
-    eng_score = max(20, min(100, eng_score))
+    if len(dry_macro_hits) >= 2 and not scale_analogy_hits:
+        eng_score -= 10
+    if gross_humor_hits:
+        eng_score -= 28
+    eng_score = max(15, min(100, eng_score))
 
     dims = {
         "PACING_DURATION": dur_score,
@@ -973,12 +1002,12 @@ def score_script(
 
     swipe_risks = []
     fixes = []
-    if mode == "shorts" and est_dur > 66.0:
-        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 28-66s retention band.")
-        fixes.append("Tighten to the 28-55s high-retention sweet spot (flexible up to 66s / 80-190 words) so completion stays high.")
+    if mode == "shorts" and est_dur > 70.0:
+        swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) exceeds Shorts 28-70s retention band.")
+        fixes.append("Tighten to 40-60s immersion (28-62s band / 90-180 words) so completion stays high.")
     elif mode == "shorts" and est_dur < 25.0:
         swipe_risks.append(f"Duration ~{est_dur}s ({word_count}w) is under 25s — too rushed to explain What-If dominoes cleanly.")
-        fixes.append("Expand story dominoes into the 28-55s tight sweet spot (flexible 25-66s / 75-190 words @ 170 WPM).")
+        fixes.append("Expand story dominoes into 40-60s peak immersion (~120-165 words @ 170 WPM) with 1-2 vivid Indian scenes.")
 
     if jargon_hits:
         swipe_risks.append(f"Heavy textbook/bookish words ({jargon_hits[:5]}) break 7-year-old simple everyday Hindi clarity.")
@@ -1013,10 +1042,16 @@ def score_script(
     if stats_overload:
         swipe_risks.append(f"Cognitive overload: {stats_count} numbers/stats packed into {est_dur}s — reads like a report instead of 1 hero timeline.")
         fixes.append("Keep at most 2-3 punchy stats in a 40-50s What-If story; tell the rest through 1 unbroken cause-and-effect chain.")
+    if gross_humor_hits:
+        swipe_risks.append(f"Gross/toilet humor ({gross_humor_hits[:4]}) kills Instagram DM Sends-per-Reach.")
+        fixes.append("Remove toilet/fart words and replace with wholesome everyday Indian relatable humor so viewers share freely in DMs.")
+    if len(dry_macro_hits) >= 2 and not scale_analogy_hits:
+        swipe_risks.append(f"Dry macro/news phrasing ({dry_macro_hits[:4]}) lacks visual scale comparison.")
+        fixes.append("Translate large numbers into concrete Indian everyday scale comparisons (e.g., Qutub Minar height, chai cups, train coaches, 15 crore soan papdi dabbe).")
     if not has_relatable_mirror:
         fixes.append("Add 1 relatable everyday Indian scene (ghar, chai, office, padosi, bill, phone) to trigger organic Likes & DM Shares.")
     if not has_debate_choice:
-        fixes.append("End with a 2-choice split-path debate question ('A chahiye ya B?') so viewers comment & defend their side without needing any CTA.")
+        fixes.append("End with a relatable tribal 2-choice debate question (like 'Adrak ya Elaichi?') so viewers comment & DM friends without any CTA.")
 
     if loop_res["issues"]:
         swipe_risks.extend(loop_res["issues"])
@@ -1027,7 +1062,7 @@ def score_script(
         "word_count": word_count,
         "wpm_assumed": rate,
         "estimated_duration_sec": est_dur,
-        "ideal_shorts_window_sec": "28-55s tight sweet spot (38-46s ~115-140w peak completion, max 2-3 stats)",
+        "ideal_shorts_window_sec": "40-60s storytelling immersion (28-62s band, ~125-170w, max 2-3 stats + relatable Desi scale comparison)",
         "sentence_count": n_s,
         "avg_sentence_words": avg_sent_w,
         "long_sentences_gt_14w": long_sentences,
@@ -1047,6 +1082,9 @@ def score_script(
         "engagement_triggers": {
             "has_relatable_mirror": has_relatable_mirror,
             "relatable_anchors": relatable_hits[:6],
+            "scale_analogies": scale_analogy_hits[:6],
+            "dry_macro_phrases": dry_macro_hits[:6],
+            "gross_humor_flags": gross_humor_hits[:4],
             "has_debate_choice": has_debate_choice,
         },
         "hook_score": hook_res,

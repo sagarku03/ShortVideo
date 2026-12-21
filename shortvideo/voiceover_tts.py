@@ -364,15 +364,15 @@ def format_storytelling_script(
 
 
 def _pause_seconds_for_phrase(text: str) -> float:
-    """Choose tight Shorts-paced breathing and dramatic-reveal pause length (<= 0.18s)."""
+    """Choose natural storytelling breathing and dramatic-reveal pause length (<= 0.28s)."""
     t = text.strip()
     if t.endswith("?"):
-        return 0.18
+        return 0.26
     if t.endswith("!") or "!!" in t or t.endswith("...") or t.endswith("—"):
-        return 0.16
+        return 0.24
     if t.endswith(","):
-        return 0.10
-    return 0.14
+        return 0.12
+    return 0.18
 
 
 def _map_words_to_tokens(phrase_text: str, rel_words: list[dict], cursor: float, dur: float) -> list[dict]:
@@ -766,11 +766,11 @@ def _trim_dead_air_and_realign(
     phrases: list[dict],
     duration: float,
     word_source: str,
-    max_pause_sec: float = 0.16,
+    max_pause_sec: float = 0.28,
 ) -> tuple[list[dict], float, bool, float, str]:
-    """Compress lead dead-air and long pauses in WAV below max_pause_sec, then re-align boundaries."""
+    """Compress excessive dead-air in WAV below max_pause_sec while keeping dramatic vocal breathing room."""
     try:
-        vad_info = detect_speech_segments(out_resolved, min_silence=max(0.14, float(max_pause_sec)))
+        vad_info = detect_speech_segments(out_resolved, min_silence=max(0.20, float(max_pause_sec)))
         segs = vad_info.get("speech_segments") or []
         has_lead_air = bool(segs and float(segs[0]["start"]) > 0.05)
         has_long_gaps = bool(vad_info.get("silences"))
@@ -780,7 +780,7 @@ def _trim_dead_air_and_realign(
                 out_resolved,
                 tight_tmp,
                 max_pause=max_pause_sec,
-                min_silence=max(0.14, float(max_pause_sec)),
+                min_silence=max(0.20, float(max_pause_sec)),
             )
             os.replace(tight_tmp, out_resolved)
             new_dur = float(tight_res["new_duration"])
@@ -801,7 +801,7 @@ def synthesize_gemini_tts_wav(
     out_phrases_json: Path | None = None,
     out_vtt_path: Path | None = None,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.20,
+    max_pause_sec: float = 0.28,
     tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
@@ -937,7 +937,7 @@ def generate_cartesia_voiceover(
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.20,
+    max_pause_sec: float = 0.28,
     tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,

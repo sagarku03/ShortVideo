@@ -74,6 +74,18 @@ _AROUSAL_SHARE_WORDS = {
     "shock", "ulta", "reverse", "zero", "last", "aakhiri", "khatam", "udega", "andhera", "alert",
 }
 
+_INDIA_EVERYDAY_RELATABLE_WORDS = {
+    "chai", "petrol", "diesel", "upi", "train", "metro", "exam", "coaching", "school", "office",
+    "bijli", "paani", "traffic", "cricket", "sabzi", "doodh", "ration", "pankha", "mobile", "wifi",
+    "roti", "aata", "chawal", "auto", "rickshaw", "rent", "salary", "padosi", "kirana",
+}
+
+_OVERDONE_GENERIC_SCIFI_RE = re.compile(
+    r"\b(?:gravity\s+(?:(?:switch(?:es|ed|ing)?|turns?|turned|goes)\s+off|band|gayab|off|disappears?)|"
+    r"earth\s+stops?\s+spinning|moon\s+disappears?|sun\s+vanishes?|humans?\s+disappear)\b",
+    re.I,
+)
+
 # Domain adapters converting clean live trend subjects into Ad-Safe Hinglish What-If scenarios
 _DOMAIN_ADAPTERS = [
     {
@@ -751,10 +763,11 @@ def score_topic_candidate(
     stake_hits = min(2, len(STAKE_RE.findall(f"{topic} {' '.join(hooks)}")))
     share_score = min(94, max(30, 38 + arousal_hits * 11 + you_hits * 9 + stake_hits * 8))
 
-    # 3. Total Addressable Market (Paddy Galloway TAM)
+    # 3. Total Addressable Market (Paddy Galloway TAM) + India Everyday Relatability boost
     tam_hits = min(3, sum(1 for t in set(toks) if t in _TAM_HIGH_WORDS))
+    everyday_hits = min(2, sum(1 for t in set(toks) if t in _INDIA_EVERYDAY_RELATABLE_WORDS))
     base_tam = int(candidate.get("tam_score", 68))
-    tam_score = min(95, max(32, round(base_tam * 0.78 + tam_hits * 7)))
+    tam_score = min(96, max(32, round(base_tam * 0.78 + tam_hits * 7 + everyday_hits * 3)))
 
     # 4. Trend Velocity + Evergreen Shelf-Life
     lane = str(candidate.get("lane", "EVERGREEN"))
@@ -774,6 +787,9 @@ def score_topic_candidate(
     # 5. @SochWhatIf Niche Lock + Anti-Cannibalization + YPP Ad Safety
     safety_score = 92
     issues = []
+    if _OVERDONE_GENERIC_SCIFI_RE.search(f"{topic} {' '.join(hooks)}") and everyday_hits == 0:
+        velocity_score = max(48, velocity_score - 10)
+        issues.append("Overdone generic sci-fi trope — anchor to a fresh Indian daily-life twist or unexpected object scale.")
     if not _is_safe_whatif_entity(f"{topic} {title}"):
         safety_score = 10
         issues.append("Violates @SochWhatIf Niche Lock or YPP Sensitive Events safety.")

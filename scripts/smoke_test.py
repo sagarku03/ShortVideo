@@ -1507,6 +1507,20 @@ def main():
             ex_mp4,
         )
         assert "Option 1 ya Option 2" in debate_seo["youtube_shorts"]["pinned_comment"], debate_seo["youtube_shorts"]["pinned_comment"]
+        assert "sochne par majboor kar dega" not in debate_seo["instagram_reels"]["caption"], debate_seo["instagram_reels"]["caption"]
+        gross_res = _score_scr(
+            "Agar kal gravity band ho? Log hawa mein udenge, susu udne lagegi aur poora shehar ek saath fart karega, toh ghar ke andar rahoge ya bahar?"
+        )
+        assert gross_res["engagement_triggers"]["gross_humor_flags"] and gross_res["dimensions"]["NO_CTA_ENGAGEMENT"] < 70, gross_res
+        scale_res = _score_scr(
+            "Agar poora Bharat ek hi badi balti mein chai banaye? Pehle cup Qutub Minar se uncha banega. Cheeni se pandrah crore soan papdi ke dabbe ban jayenge. Aap isme adrak daaloge ya elaichi?"
+        )
+        assert scale_res["engagement_triggers"]["scale_analogies"] and scale_res["dimensions"]["NO_CTA_ENGAGEMENT"] >= 85, scale_res
+        from shortvideo.topic_discovery import score_topic_candidate as _score_topic_cand
+        scifi_cliche = _score_topic_cand({"topic": "What if gravity switches off for 20 seconds"})
+        chai_indian = _score_topic_cand({"topic": "Agar poora Bharat ek cup mein chai banaye toh kya hoga?"})
+        assert chai_indian["viral_score"] >= scifi_cliche["viral_score"], (chai_indian, scifi_cliche)
+        assert any("Overdone" in iss for iss in scifi_cliche["issues"]), scifi_cliche
         md_seo = debate_seo.get("copy_paste_markdown", "")
         assert md_seo.count("```text") == 9, md_seo
         assert "Chapters:" not in debate_seo["youtube_shorts"]["description"], debate_seo["youtube_shorts"]["description"]
