@@ -1,14 +1,17 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-21T02:01:40+00:00",
+  "updated_at": "2026-12-21T02:14:28+00:00",
   "videos": [
     {
       "canonical_key": "earth_saara_gps_network_48_hour",
       "topic": "Agar Duniya Ka Saara GPS Network 48 Ghante Ke Liye Band Ho Jaye Toh Kya Hoga?",
-      "title": "Bina GPS Kya Rukega? 🛰️",
-      "status": "rendered",
-      "platforms": [],
+      "title": "Saara GPS 48h Band Ho Toh Kya Hoga? 🛰️",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube"
+      ],
       "concept_tags": [
         "48",
         "disappear",
@@ -17,23 +20,31 @@
         "hour",
         "network",
         "rukega",
-        "saara"
+        "saara",
+        "48h"
       ],
       "aliases": [
         "Bina GPS Kya Rukega? 🛰️",
-        "Agar Duniya Ka Saara GPS Network 48 Ghante Ke Liye Band Ho Jaye Toh Kya Hoga?"
+        "Agar Duniya Ka Saara GPS Network 48 Ghante Ke Liye Band Ho Jaye Toh Kya Hoga?",
+        "Saara GPS 48h Band Ho Toh Kya Hoga? 🛰️"
       ],
       "header_line1": "Bina GPS",
       "header_line2": "Kya Rukega? 🛰️",
       "script_text": "Agar aapke phone ka blue dot achanak gayab ho jaye toh kya bachega? Aapko lagega sirf rasta aur delivery rukegi. Par asli jhatka toh aapke signal aur jeb par padega! Har mobile tower apni timing upar GPS ki ghadiyon se milata hai. Arthaalis ghante ke andar calls drop hongi. Mobile internet ki speed bhi aadhi gir jayegi! Ab aap chai ke baad UPI scan karenge. Par bank servers ka time bigadte hi payment atak jayega! Udhar aasmaan mein hazaron flights aur samundari jahaz rasta kho denge. Har din lagbhag ek billion dollar ka nuksaan hoga! Tab bharat ka NavIC aur backup ghadiyan system sambhalengi. Ab aap batayiye — bina GPS rasta poochhenge, ya bina net ghar baithenge?",
       "word_count": 117,
-      "duration_sec": 36.48,
+      "duration_sec": 36.22,
       "resolution": "1440x2560",
       "fps": 60,
       "output_filename": "bina_gps_kya_rukega.mp4",
       "output_path": "/sdcard/Download/ShortVideos/bina_gps_kya_rukega.mp4",
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/duniya_gps_48_ghante_band",
-      "rendered_at": "2026-12-21T02:01:40+00:00"
+      "rendered_at": "2026-12-21T02:01:40+00:00",
+      "published_at": "2026-12-21T02:14:28+00:00",
+      "platform_urls": {
+        "instagram": "https://www.instagram.com/reel/DhMYNJ-sLpv/",
+        "youtube": "https://www.youtube.com/watch?v=Pnx28mxuR4I"
+      },
+      "notes": "Auto-published via Zernio postId=6b288afe187847579cf08526"
     },
     {
       "canonical_key": "india_saari_river_jaise_ganga_yamuna",
