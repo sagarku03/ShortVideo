@@ -1,8 +1,40 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-22T01:56:40+00:00",
+  "updated_at": "2026-12-22T11:02:18+00:00",
   "videos": [
+    {
+      "canonical_key": "20_crore_year_pehle_pangea_supercontinent",
+      "topic": "Agar 20 Crore Saal Pehle Pangea Supercontinent Kabhi Toota Hi Na Hota Toh?",
+      "title": "Agar Pangea Kabhi Na Toota? 🌍",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "20",
+        "crore",
+        "pangea",
+        "pehle",
+        "supercontinent",
+        "toota",
+        "year"
+      ],
+      "aliases": [
+        "Agar Pangea Kabhi Na Toota? 🌍",
+        "Agar 20 Crore Saal Pehle Pangea Supercontinent Kabhi Toota Hi Na Hota Toh?"
+      ],
+      "header_line1": "Agar Pangea",
+      "header_line2": "Kabhi Na Toota? 🌍",
+      "script_text": "Agar 20 crore saal se duniya 1 hoti, toh aapka kya khatam hota? Bahut pehle sabhi desh ek hi badi zameen the, jise Pangea kehte hain. Socho, agar yeh kabhi na toota hota, toh kya hota? Aap bina flight, gaadi se hi Bharat se Africa ja sakte. Par ek bada nuksan hota. Bharat Asia se na takrata, toh Himalaya kabhi banta hi nahi. Aur Himalaya na hone se aapke ghar par kya hota? Thandi hawaon ko koi pahaad nahi rokta, na aaj jaisa monsoon aata. Beech wali zameen samundar se hazaron kilometer door hoti. Wahan baarish ki ek boond nahi girti. Poora beech Rajasthan se kai guna bada tapta registan hota. Garmi itni hoti ki aapki chai dhoop mein hi ubal jaati! Par sabse bada sawal — kya aap aur hum paida hote? Saari zameen ek hone se naye janwar shayad kabhi bante hi nahi. Dharti par aaj bhi dinosaur jaise janwaron ka raaj hota. Toh aap kya chunte? A, gaadi se poori duniya ghoomna — ya B, aaj ke Himalaya aur baarish?",
+      "word_count": 173,
+      "duration_sec": 63.02,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "agar_pangea_kabhi_na_toota.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/agar_pangea_kabhi_na_toota.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/pangea_supercontinent_kabhi_na_toota",
+      "rendered_at": "2026-12-22T11:02:18+00:00",
+      "rendered_at_ist": "2026-12-22T16:32:18+05:30"
+    },
     {
       "canonical_key": "deepfake_voice_video_100_asli_jaisa",
       "topic": "Agar Kal Se Deepfake Voice Aur Video 100% Asli Jaisa Ban Jaye Toh Trust Kaise Bachega?",
