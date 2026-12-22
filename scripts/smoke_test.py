@@ -2671,6 +2671,16 @@ def main():
             assert len(tl64["video"]["title_history"]) == 1 and tl64["video"]["title_history"][0]["title"] == "Old Weak Title", tl64["video"]
             assert _lrm_64(memory_dir=mem64)["analytics_snapshots_total"] >= 3
             assert _erfn_64(memory_dir=mem64)["repo_fix_recommended"] is True
+
+            # v1.1.65 Number-Unit Title Noun Retention & Typo Cleanup ('3 Sec Mein Awaz Copy Ho' -> keeps 'Awaz' + 'Copy', zero '3 Copy' or ' , ')
+            df_tvs = generate_title_variants(
+                "Agar Kal Se Deepfake Voice Aur Video 100% Asli Jaisa Ban Jaye Toh Trust Kaise Bachega?",
+                "Agar 3 Sec Mein Awaz Copy Ho? 📞",
+                header_text="Agar 3 Sec Mein Awaz Copy Ho? 📞",
+            )
+            assert all("3 copy" not in v["title"].lower() and ("awaz" in v["title"].lower() or "deepfake" in v["title"].lower() or "copy" in v["title"].lower()) for v in df_tvs), df_tvs
+            df_hl = lint_human_copy("Aap kya chunoge? Group mein puchho — sabki apni side hogi.")
+            assert " , " not in df_hl["humanized_text"] and "puchho, sabki" in df_hl["humanized_text"], df_hl
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

@@ -1504,27 +1504,55 @@ def _capture_pre_edit_seo_state(
     memory_dir: Path | str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Best-effort pre-edit snapshot of current metadata + baseline metrics before an SEO edit."""
-    from .repo_memory import allow_live_repo_memory, load_repo_memory
+    from .repo_memory import DEFAULT_REPO_ROOT, _resolve_video_identity, allow_live_repo_memory, load_repo_memory
 
     before = dict(before_metadata or {})
     metrics = dict(baseline_metrics or {})
     if not allow_live_repo_memory(memory_dir):
         return before, metrics
 
-    # Populate missing title from repo journal first
-    if "title" not in before:
+    ident = _resolve_video_identity(
+        post_id=post_id,
+        platform_post_id=video_id,
+        memory_dir=memory_dir,
+    )
+    if "title" not in before and ident.get("title"):
+        before["title"] = ident["title"]
+
+    # Populate missing title or cached latest_metrics from repo journal / published registry
+    if "title" not in before or not metrics:
         try:
             snap = load_repo_memory(memory_dir=memory_dir, recent_videos=200)
             for v in snap.get("recent_videos") or []:
                 pids = v.get("platform_ids") or {}
-                if (video_id and pids.get(platform) == video_id) or (post_id and v.get("zernio_post_id") == post_id):
-                    if v.get("title_yt") or v.get("title"):
+                purls = v.get("platform_urls") or {}
+                if (
+                    (ident.get("canonical_key") and v.get("canonical_key") == ident["canonical_key"])
+                    or (video_id and (pids.get(platform) == video_id or any(video_id in str(u) for u in purls.values() if u)))
+                    or (post_id and v.get("zernio_post_id") == post_id)
+                ):
+                    if "title" not in before and (v.get("title_yt") or v.get("title")):
                         before["title"] = v.get("title_yt") or v.get("title")
                     if not metrics and isinstance(v.get("latest_metrics"), dict):
                         metrics.update(v["latest_metrics"])
                     break
         except Exception:
             pass
+    if "title" not in before and memory_dir is None:
+        reg_path = DEFAULT_REPO_ROOT / "registry" / "published_videos.json"
+        if reg_path.exists():
+            try:
+                reg = json.loads(reg_path.read_text(encoding="utf-8"))
+                for v in reg.get("videos") or []:
+                    purls = v.get("platform_urls") or {}
+                    if (video_id and any(video_id in str(u) for u in purls.values() if u)) or (
+                        ident.get("canonical_key") and v.get("canonical_key") == ident["canonical_key"]
+                    ):
+                        if v.get("title"):
+                            before["title"] = str(v["title"])
+                        break
+            except Exception:
+                pass
 
     # If live post_id exists and still missing fields, read current post best-effort
     if post_id and ("title" not in before or "content" not in before):
@@ -1545,12 +1573,13 @@ def _capture_pre_edit_seo_state(
 
     if (video_id or post_id) and not metrics:
         try:
+            # Zernio /metrics/posts accepts AT MOST ONE of postId, platformPostId, accountId, profileId
             m_res = get_zernio_analytics(
                 action="post_metrics",
                 platform=platform,
-                account_id=account_id,
-                post_id=post_id,
-                platform_post_id=video_id,
+                account_id="",
+                post_id=post_id if post_id else "",
+                platform_post_id="" if post_id else video_id,
                 record_snapshot=False,
             )
             rows = m_res.get("posts") or m_res.get("items") or m_res.get("data") or []

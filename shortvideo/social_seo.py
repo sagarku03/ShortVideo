@@ -171,11 +171,11 @@ def expand_seo_seed_keywords(
     clean_header = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", header_text or "").strip(" ?!.,:-")
     hinglish_entities = [
         e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and len(e) >= 3
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e.isdigit())
     ]
     en_entities = [
         e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and len(e) >= 3
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e.isdigit())
     ]
 
     lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
@@ -218,6 +218,7 @@ def lint_human_copy(text: str) -> dict:
         cleaned = cleaned.replace(ch, " ")
     for old, new in _TYPO_CLEANUPS:
         cleaned = cleaned.replace(old, new)
+    cleaned = re.sub(r"[ \t]+([,.;!?])", r"\1", cleaned)
 
     for phrase, repl in _SLOP_REPLACEMENTS:
         pat = re.compile(r"\b" + re.escape(phrase) + r"\b", re.I)
@@ -463,18 +464,30 @@ def generate_title_variants(
         # while NEVER chopping off the trailing core noun when the lead opens with a currency/number (e.g. "Rs 10 Litre Petrol").
         keep_n = max(2, min(len(hi_words) - 1, len(hdr_content) - 1))
         if re.match(r"^(?:rs\.?|₹|\d+)", hi_words[0], re.I) and len(hi_words) >= 3:
-            qty_prefix = hi_words[:2] if len(hi_words) >= 4 and re.match(r"^(?:rs\.?|₹)$", hi_words[0], re.I) else [hi_words[0]]
+            qty_prefix = (
+                hi_words[:2]
+                if len(hi_words) >= 4 and (
+                    re.match(r"^(?:rs\.?|₹)$", hi_words[0], re.I)
+                    or re.match(r"^(?:sec|second|seconds|min|din|ghante|saal|mahine|kg|litre|liter|lakh|crore|hazaar)$", hi_words[1], re.I)
+                )
+                else [hi_words[0]]
+            )
             qty_fillers = {
                 "aaj", "kal", "ab", "abhi", "mile", "ho", "toh", "hoga", "hogi", "honge",
                 "litre", "liter", "kilo", "kg", "din", "saal", "mahine", "sec", "second", "min",
                 "mein", "par", "pe", "se", "ka", "ke", "ki", "ko", "aur", "ya", "rupaye", "rupees",
             }
             rest_words = hi_words[len(qty_prefix):]
-            hero_noun = next(
-                (w for w in reversed(rest_words) if w.lower().strip(":,-?!") not in qty_fillers),
-                hi_words[-1],
-            )
-            trimmed_words = qty_prefix + ([hero_noun] if hero_noun not in qty_prefix else [])
+            rest_content = [
+                w for w in rest_words
+                if w.lower().strip(":,-?!") not in qty_fillers
+            ]
+            if len(rest_content) >= 2:
+                trimmed_words = qty_prefix + rest_content[:2]
+            elif rest_content:
+                trimmed_words = qty_prefix + [rest_content[0]]
+            else:
+                trimmed_words = list(hi_words[:3])
         else:
             trimmed_words = list(hi_words[:keep_n])
             # Preserve critical What-If outcome verbs (e.g. "Band", "Gayab", "Free", "Maaf") instead of leaving dangling "Kal Se"
@@ -615,9 +628,14 @@ def build_youtube_ai_citation_pack(
     yt_hashtags = list(dict.fromkeys(["#WhatIfHindi", "#SochWhatIf", "#Shorts", *topic_tags]))[:5]
 
     natural_q = next(
-        (kw for kw in seed_keywords if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw),
+        (
+            re.sub(r"^(?:agar\s+|kya\s+hoga\s+)", "", kw, flags=re.I).strip()
+            for kw in seed_keywords
+            if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw
+        ),
         seed_keywords[0] if seed_keywords else lead_q.rstrip("?!"),
     )
+    natural_q = re.sub(r"^(?:agar\s+)", "", natural_q, flags=re.I).strip() or lead_q.rstrip("?!")
     desc_parts = [
         f"{summary_line}",
         "",
@@ -789,9 +807,14 @@ def build_multiplatform_seo_pack(
         else "Aapke hisaab se sabse pehle kya badlega? Comment mein batao!"
     )
     natural_search_kw = next(
-        (kw for kw in seed_keywords if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw),
+        (
+            re.sub(r"^(?:agar\s+)", "", kw, flags=re.I).strip()
+            for kw in seed_keywords
+            if len(kw.split()) >= 2 and len(kw.split()) <= 4 and "&" not in kw and "_" not in kw
+        ),
         seed_keywords[0] if seed_keywords else topic_str,
     )
+    natural_search_kw = re.sub(r"^(?:agar\s+)", "", natural_search_kw, flags=re.I).strip() or topic_str
     body_mid = " ".join(story_points).strip()
     if body_mid:
         if natural_search_kw.lower() not in body_mid.lower() and natural_search_kw.lower() not in ig_hook_line1.lower():
