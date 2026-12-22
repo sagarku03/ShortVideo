@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-22T17:06:50+00:00",
+  "updated_at": "2026-12-22T17:13:32+00:00",
   "videos": [
     {
       "canonical_key": "20_crore_year_pehle_pangea_supercontinent",
@@ -9,7 +9,8 @@
       "title": "Pangea Kabhi: 20 Crore Ka Asar? 🌍",
       "status": "published",
       "platforms": [
-        "youtube"
+        "youtube",
+        "instagram"
       ],
       "concept_tags": [
         "20",
@@ -38,10 +39,11 @@
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/pangea_supercontinent_kabhi_na_toota",
       "rendered_at": "2026-12-22T11:02:18+00:00",
       "rendered_at_ist": "2026-12-22T16:32:18+05:30",
-      "published_at": "2026-12-22T17:06:50+00:00",
-      "published_at_ist": "2026-12-22T22:36:50+05:30",
+      "published_at": "2026-12-22T17:13:32+00:00",
+      "published_at_ist": "2026-12-22T22:43:32+05:30",
       "platform_urls": {
-        "youtube": "https://www.youtube.com/watch?v=7H-cJU7V_8Y"
+        "youtube": "https://www.youtube.com/watch?v=7H-cJU7V_8Y",
+        "instagram": "https://www.instagram.com/reel/DhQjBZlglG0/"
       },
       "notes": "Published via Zernio post 6b2aacbe4968457411a14005 using user ElevenLabs Bunty v4 voiceover."
     },
