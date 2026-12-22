@@ -792,9 +792,11 @@ def build_multiplatform_seo_pack(
     ig_hashtags = ig_tags_raw[:5]
 
     ig_hook_line1 = _build_ig_first_line_hook(first_line, header_title, topic_str)
+    # Keep final Act-3 twist/takeaway unspoiled inside the video when script has >=5 sentences
+    ig_mid_slice = sents_all[1:-2] if len(sents_all) >= 5 else sents_all[1:-1]
     story_points = _select_top_domino_points(
         [
-            s for s in sents_all[1:-1]
+            s for s in ig_mid_slice
             if len(s.split()) >= 6 and not re.match(r"^(?:par\s+yahin|socho|haan,)\b", s, re.I)
         ],
         limit=2,
@@ -818,7 +820,7 @@ def build_multiplatform_seo_pack(
     body_mid = " ".join(story_points).strip()
     if body_mid:
         if natural_search_kw.lower() not in body_mid.lower() and natural_search_kw.lower() not in ig_hook_line1.lower():
-            body_mid = f"{body_mid} Yahan {natural_search_kw} ki poori kahani ekdum palat jaati hai."
+            body_mid = f"{body_mid} Is {natural_search_kw} scenario ka asar seedha roz ki zindagi par padta hai."
     else:
         body_mid = f"{natural_search_kw} badalte hi sabse pehle aapka daily routine hilega."
 

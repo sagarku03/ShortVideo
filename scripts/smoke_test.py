@@ -2681,6 +2681,38 @@ def main():
             assert all("3 copy" not in v["title"].lower() and ("awaz" in v["title"].lower() or "deepfake" in v["title"].lower() or "copy" in v["title"].lower()) for v in df_tvs), df_tvs
             df_hl = lint_human_copy("Aap kya chunoge? Group mein puchho — sabki apni side hogi.")
             assert " , " not in df_hl["humanized_text"] and "puchho, sabki" in df_hl["humanized_text"], df_hl
+
+            # v1.1.67 IG non-spoiler caption + post_metrics duplicate-date snapshot dedupe
+            ig_ns_pack = build_multiplatform_seo_pack(
+                {
+                    "topic": "Agar 3 Sec Mein Awaz Copy Ho?",
+                    "title_lines": [[{"text": "3 Sec Awaz"}], [{"text": "Copy Ho Toh?"}]],
+                    "phrases": [
+                        {"start": 0.0, "end": 3.0, "text": "Agar 3 second mein awaz copy ho toh?"},
+                        {"start": 3.0, "end": 6.0, "text": "Pehle minute bank ke 200 crore udd sakte hain."},
+                        {"start": 6.0, "end": 9.0, "text": "Mohalle mein phone call par shak badh jayega."},
+                        {"start": 9.0, "end": 12.0, "text": "Aakhir mein secret family password se bachaav hoga."},
+                        {"start": 12.0, "end": 15.0, "text": "Aap password rakhoge ya callback karoge?"},
+                    ],
+                },
+                ex_mp4,
+            )
+            ig_cap_chk = ig_ns_pack["instagram_reels"]["caption"]
+            assert "poori kahani ekdum palat jaati hai" not in ig_cap_chk and "secret family password se bachaav" not in ig_cap_chk, ig_cap_chk
+
+            from shortvideo.zernio_service import _persist_zernio_analytics_snapshots as _pzas_chk
+            mem67 = tmp / "mem_v1167"
+            snap_dedupe = _pzas_chk(
+                action="post_metrics",
+                data={
+                    "data": [
+                        {"date": "2026-12-21", "platform": "youtube", "platformPostId": "vid_67", "metrics": {"views": 3039}},
+                        {"date": "2026-12-22", "platform": "youtube", "platformPostId": "vid_67", "metrics": {"views": 3260}},
+                    ]
+                },
+                memory_dir=mem67,
+            )
+            assert snap_dedupe["snapshots_saved"] == 1 and (mem67 / "analytics_snapshots.jsonl").read_text(encoding="utf-8").count('"views": 3260') == 1, snap_dedupe
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

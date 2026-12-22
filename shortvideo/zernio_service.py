@@ -1954,12 +1954,32 @@ def _persist_zernio_analytics_snapshots(
     for list_key in ("posts", "items", "data"):
         val = data.get(list_key)
         if isinstance(val, list):
-            for row in val[:15]:
+            for row in val[:30]:
                 if isinstance(row, dict):
                     candidates.append(row)
             break
     if not candidates and (post_id or platform_post_id):
         candidates = [data]
+
+    # When post_metrics returns multiple daily cumulative rows for the same (platform, video),
+    # keep ONLY the latest date row so snapshots never record fake negative deltas (-221 / +221).
+    if action == "post_metrics" and len(candidates) > 1:
+        latest_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in candidates:
+            r_pl = str(row.get("platform") or platform or "instagram").strip().lower()
+            r_id = str(row.get("platformPostId") or row.get("postId") or row.get("id") or post_id or platform_post_id or "").strip()
+            k = (r_pl, r_id)
+            prev_row = latest_by_key.get(k)
+            if prev_row is None:
+                latest_by_key[k] = row
+                continue
+            cur_rank = (str(row.get("date") or ""), float((row.get("metrics") or {}).get("views") or 0))
+            prev_rank = (str(prev_row.get("date") or ""), float((prev_row.get("metrics") or {}).get("views") or 0))
+            if cur_rank >= prev_rank:
+                latest_by_key[k] = row
+        candidates = list(latest_by_key.values())[:15]
+    else:
+        candidates = candidates[:15]
 
     saved_list: list[dict[str, Any]] = []
     latest_fix_eval: dict[str, Any] | None = None
