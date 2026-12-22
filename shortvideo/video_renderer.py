@@ -1921,7 +1921,7 @@ def build_video(
         if voice_fx_filter:
             vo_filters.append(voice_fx_filter)
         if bool(cfg.get("normalize_vo_bus", True)):
-            vo_filters.append("loudnorm=I=-16:TP=-1.5:LRA=7")
+            vo_filters.append("loudnorm=I=-16:TP=-1.5:LRA=9")
         else:
             vo_filters.insert(0, "volume=1.20")
         fc_parts = [f"[1:a]{','.join(vo_filters)}[vo_raw]"]
@@ -1963,7 +1963,7 @@ def build_video(
 
         fc_parts.append(
             f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:inputs_weight=1:normalize=0:duration=first:dropout_transition=0,"
-            f"loudnorm=I=-14:TP=-1.0:LRA=7[aout]"
+            f"loudnorm=I=-14:TP=-1.0:LRA=9[aout]"
         )
 
         # Compatibility fix: amix does not accept inputs_weight in all ffmpeg builds; omit weights when uniform

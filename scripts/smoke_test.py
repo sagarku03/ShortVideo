@@ -2554,6 +2554,39 @@ def main():
             update_video_stage(vs_dir, "SCRIPT_APPROVED_FINAL")
             iv = inspect_video_state(vs_dir)
             assert iv["discovered_files"]["voice_wav"] is not None and "script_fact_checked" in iv["completed_stages"] and "voice_generated" in iv["completed_stages"], iv
+
+            # v1.1.63 Audit Fixes: Audio headroom, phonetic NavIC->Naavik, mid-act dry cliff, <=2.4s max hold, Indian lock, <08:30 IST warning
+            from shortvideo.sound_effects import build_voice_fx_filter as _bvfx_chk
+            from shortvideo.voiceover_tts import normalize_hinglish_for_tts as _norm_tts_chk
+            from shortvideo.hook_retention_scoring import score_script as _score_chk
+            from shortvideo.storyboard_planner import build_continuity_plan as _bcp_chk
+            from shortvideo.zernio_safety_guard import evaluate_publish_safety as _eps_chk
+
+            vfx_clar = _bvfx_chk("clarity")
+            assert "threshold=0.28:ratio=1.65" in vfx_clar, vfx_clar
+            assert "Naavik" in _norm_tts_chk("Kal NavIC satellite band ho jaye toh"), _norm_tts_chk("Kal NavIC satellite band ho jaye toh")
+            dry_mid_res = _score_chk(
+                "Agar kal duniya ke saare banks band ho jaye? Pehle ghante road par bheed lag jayegi. "
+                "Doosre ghante GDP aur fiscal deficit ka budget gaddha 50 percent badhega. "
+                "Teesre din central bank treasury aur subsidy par asar padega. "
+                "Par aakhir mein aap cash loge ya gold?"
+            )
+            assert dry_mid_res["engagement_triggers"]["middle_act_dry_cliff"] is True, dry_mid_res["engagement_triggers"]
+            long_span_plan = _bcp_chk(
+                [{"start": 0.0, "end": 8.0}],
+                worlds=["World 1: Indian Morning Bazaar"],
+                phrases=[{"start": 0.0, "end": 8.0, "text": "Subah doston ke saath dukaan par bina phone sab soch rahe hain."}],
+                total_duration=8.0,
+            )
+            assert all((kf["end"] - kf["start"]) <= 2.45 for kf in long_span_plan["keyframes"]), [
+                round(kf["end"] - kf["start"], 3) for kf in long_span_plan["keyframes"]
+            ]
+            assert "INDIAN SETTING & ETHNICITY LOCK" in long_span_plan["keyframes"][-1]["prompt_guidance"], long_span_plan["keyframes"][-1]
+            fb_non_phrase = _bcp_chk([{"start": 0.0, "end": 6.8}], target_frame_sec=1.65)
+            fb_durs = [round(kf["end"] - kf["start"], 3) for kf in fb_non_phrase["keyframes"]]
+            assert len(set(fb_durs)) >= 2 and all(0.89 <= d <= 2.45 for d in fb_durs), fb_durs
+            early_ist_chk = _eps_chk(content="Morning unique caption", scheduled_for="2026-12-23T07:30:00+05:30")
+            assert any(w["code"] == "yt_dead_window_before_0830_ist" for w in early_ist_chk.get("warnings", [])), early_ist_chk
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

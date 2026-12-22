@@ -1155,6 +1155,9 @@ def publish_or_schedule_post(
                 "dailyUsed": safety_report.get("dailyUsed"),
                 "dailyLimit": safety_report.get("dailyLimit"),
                 "nextSafeSlotIso": safety_report.get("nextSafeSlotIso"),
+                "targetIst": safety_report.get("targetIst"),
+                "recommendedMinYtSpacingMinutes": safety_report.get("recommendedMinYtSpacingMinutes"),
+                "warnings": safety_report.get("warnings") or [],
             }
             if safety_report
             else None

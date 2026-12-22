@@ -535,8 +535,8 @@ def _split_span_on_triggers(
         if (cut_t - prev_cut) >= req_floor and (span_end - cut_t) >= req_floor:
             anchors.append((cut_t, trig))
 
-    # Build segments from trigger anchors, subdividing any overly long hold (>2.8s in medium mode) cleanly on word edges
-    max_single_hold = max(2.80, local_step * 1.55) if local_step >= 0.90 else max(0.88, local_step * 1.45)
+    # Build segments from trigger anchors, subdividing any overly long hold (<=2.40s cap in medium mode) cleanly on word edges
+    max_single_hold = min(2.40, max(2.10, local_step * 1.45)) if local_step >= 0.90 else max(0.88, local_step * 1.45)
     raw_segments: list[dict] = []
     for ai, (seg_start, trig_meta) in enumerate(anchors):
         seg_end = anchors[ai + 1][0] if ai < len(anchors) - 1 else span_end
@@ -701,10 +701,19 @@ def _subdivide_speech_spans(
         span_dur = max(0.90, span_end - span_start)
 
         n_frames = max(1, int(round(span_dur / frame_step)))
-        step = span_dur / n_frames
-        for k in range(n_frames):
-            f_start = span_start + k * step
-            f_end = span_end if k == n_frames - 1 else span_start + (k + 1) * step
+        while n_frames < 20 and (span_dur / n_frames) > 2.40 and frame_step >= 1.1:
+            n_frames += 1
+        while n_frames > 1 and (span_dur / n_frames) < 0.90:
+            n_frames -= 1
+        # Avoid monotonous identical cuts (e.g., 1.695s on every frame) when phrase timings are absent
+        rhythm_pattern = (0.88, 1.12, 0.94, 1.06) if (frame_step >= 1.1 and n_frames >= 2) else (1.0,)
+        weights = [rhythm_pattern[(idx + k) % len(rhythm_pattern)] for k in range(n_frames)]
+        wt_sum = max(0.001, sum(weights))
+        cur_t = span_start
+        for k, wt in enumerate(weights):
+            f_start = cur_t
+            f_end = span_end if k == n_frames - 1 else min(span_end, f_start + span_dur * (wt / wt_sum))
+            cur_t = f_end
             slots.append({
                 "index": scene_num,
                 "file": f"scene_{scene_num:03d}.png",
@@ -909,6 +918,11 @@ def build_continuity_plan(
         if re.search(r"\b(?:bharat|india|finland|america|usa|japan|china|russia|delhi|mumbai|kolkata|london|paris|dubai)\b", spoken_lower):
             strict_excl_parts.append(
                 "GEOGRAPHIC VISUAL ANCHOR: depict unmistakable regional map outline, recognizable landmark, or distinct local setting cues rather than a generic street/grid."
+            )
+        has_foreign_cue = bool(re.search(r"\b(?:finland|america|usa|japan|china|russia|london|paris|dubai|europe|european|tokyo|egypt)\b", spoken_lower))
+        if not has_foreign_cue and (is_final_act or pos >= max(1, len(slots) - 4) or re.search(r"\b(?:bharat|india|delhi|mumbai|kolkata|ghar|chai|dukaan|bakery|family|padosi|office|school)\b", spoken_lower)):
+            strict_excl_parts.append(
+                "INDIAN SETTING & ETHNICITY LOCK: keep all characters authentically South Asian / Indian in everyday Indian homes, markets, bakeries, or offices — NEVER drift into Western/European faces, Caucasian crowds, or foreign street storefronts unless explicitly spoken."
             )
         strict_excl = " ".join(strict_excl_parts)
 

@@ -1,7 +1,7 @@
 // Flow workflows adapted from the Chrome flow_mcp bridge. All page work uses the shared WebView APIs.
 import { analyzeAndBreakdownScript, setLocalAssetIndex } from './flow_script_storyboard_parser.js';
 import { IMAGE_MODELS, VIDEO_MODELS } from './flow_browser_client.js';
-import { remodifyPromptForSafety } from './flow_agent_controller.js';
+import { remodifyPromptForSafety, recordFlowProvenance } from './flow_agent_controller.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const handleOf=value=>String(value||'').replace(/^[@#]/,'').trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu,'_');
 const safeName=value=>String(value||'output').replace(/[\\/:*?"<>|]/g,'_').replace(/^\.+/,'').slice(0,120)||'output';
@@ -241,9 +241,10 @@ export function createFlowWorkflows({chrome,client,execute,jobs,enqueue,normaliz
         if(folder.split('/').includes('..'))throw new Error('Download folder cannot contain ..');
         const pad=Math.max(2,String(ids.length+(args.start_index||0)).length,ids.length>=100?3:2);const prefix=safeName(args.prefix||'');
         const t0=Date.now();const files=await client.files(tab,ids.map((id,k)=>({id,name:`~/${folder}/${String(k+1+(args.start_index||0)).padStart(pad,'0')}${prefix?'_'+prefix:''}_${safeName(id).slice(0,12)}${args.type==='video'?'.mp4':args.type==='image'?'.jpg':''}`,type:args.type})),Math.max(1,Math.min(12,args.concurrency||8)));
+        await recordFlowProvenance(chrome, folder, files, { mode: 'flow_download', model: 'Nano Banana 2.1' });
         return {downloaded:files.length,requested:ids.length,folder:`~/${folder}`,seconds:+((Date.now()-t0)/1000).toFixed(1),files,errors:files.errors||[]};
       }
-      if(!args.media_id&&!args.url)throw new Error('media_id, media_ids or url is required');const tab=await client.tab();const file=args.media_id?await client.file(tab,args.media_id):{...(await chrome.antigem.download({url:args.url,path:`~/${args.folder||'flow-media'}/${safeName(args.filename||'download.mp4')}`,reuse:true})),type:args.url.includes('.mp4')?'video':'image'};return (await downloadFiles([file],{filename:args.filename,download_folder:args.folder||args.download_folder},0))[0];
+      if(!args.media_id&&!args.url)throw new Error('media_id, media_ids or url is required');const tab=await client.tab();const file=args.media_id?await client.file(tab,args.media_id):{...(await chrome.antigem.download({url:args.url,path:`~/${args.folder||'flow-media'}/${safeName(args.filename||'download.mp4')}`,reuse:true})),type:args.url.includes('.mp4')?'video':'image'};const saved=(await downloadFiles([file],{filename:args.filename,download_folder:args.folder||args.download_folder},0))[0];if(args.media_id&&saved){await recordFlowProvenance(chrome,args.folder||args.download_folder||'flow-media',[saved],{mode:'flow_download',model:'Nano Banana 2.1'});}return saved;
     }
     if(tool==='flow_run_page_javascript'){
       const script=args.script||args.expression||args.code;if(typeof script!=='string'||!script.trim())throw new Error('script is required');const tab=await client.tab();return client.exclusive(()=>client.evaluate(tab,source=>(0,eval)(source),[script]));

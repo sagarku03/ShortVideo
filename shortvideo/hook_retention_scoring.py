@@ -980,8 +980,19 @@ def score_script(
         + (9 if you_hits >= 2 else 0)
         + (8 if scale_analogy_hits else 0)
     )
+    mid_window = " ".join(raw_sentences[max(1, n_s // 4):max(2, (3 * n_s) // 4)]) if n_s >= 4 else ""
+    mid_macro_cnt = len(_DRY_MACRO_JARGON_RE.findall(mid_window)) if mid_window else 0
+    mid_stat_cnt = len(CONCRETE_RE.findall(mid_window)) if mid_window else 0
+    mid_personal_cnt = (
+        len(_RELATABLE_MIRROR_RE.findall(mid_window)) + len(_SCALE_ANALOGY_RE.findall(mid_window))
+        if mid_window
+        else 0
+    )
+    middle_act_dry_cliff = bool(mid_window and (mid_macro_cnt >= 1 or mid_stat_cnt >= 2) and mid_personal_cnt == 0)
     if stats_overload:
         eng_score -= 15
+    if middle_act_dry_cliff:
+        eng_score -= 10
     if len(dry_macro_hits) >= 2 and not scale_analogy_hits:
         eng_score -= 10
     if gross_humor_hits:
@@ -1048,6 +1059,9 @@ def score_script(
     if len(dry_macro_hits) >= 2 and not scale_analogy_hits:
         swipe_risks.append(f"Dry macro/news phrasing ({dry_macro_hits[:4]}) lacks visual scale comparison.")
         fixes.append("Translate large numbers into concrete Indian everyday scale comparisons (e.g., Qutub Minar height, chai cups, train coaches, 15 crore soan papdi dabbe).")
+    if middle_act_dry_cliff:
+        swipe_risks.append("12-25s middle-act dry macro cliff: numbers/policy jargon without a personal/ghar/everyday twist in the middle.")
+        fixes.append("Insert a personal/family/ghar-level twist around 12-25s (e.g., Mummy ka rasoi bill, office chai, ghar ke taane) before zooming out.")
     if not has_relatable_mirror:
         fixes.append("Add 1 relatable everyday Indian scene (ghar, chai, office, padosi, bill, phone) to trigger organic Likes & DM Shares.")
     if not has_debate_choice:
@@ -1084,6 +1098,7 @@ def score_script(
             "relatable_anchors": relatable_hits[:6],
             "scale_analogies": scale_analogy_hits[:6],
             "dry_macro_phrases": dry_macro_hits[:6],
+            "middle_act_dry_cliff": middle_act_dry_cliff,
             "gross_humor_flags": gross_humor_hits[:4],
             "has_debate_choice": has_debate_choice,
         },

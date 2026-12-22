@@ -41,6 +41,47 @@ export function remodifyPromptForSafety(prompt) {
   return text;
 }
 
+/** Persist verifiable Google Flow provenance entries into <folder>/flow_provenance.json. */
+export async function recordFlowProvenance(chromeApi, folder, files, { jobId = '', mode = 'agent', model = 'Nano Banana 2.1' } = {}) {
+  if (!chromeApi?.antigem?.writeFile || !files?.length) return;
+  const destFolder = String(folder || 'flow-media').replace(/^~\//, '').replace(/^\/+|\/+$/g, '') || 'flow-media';
+  const manifestPath = `~/${destFolder}/flow_provenance.json`;
+  let manifest = { schema_version: 1, source: 'google_flow', updated_at: null, by_sha256: {}, by_filename: {} };
+  try {
+    const raw = await chromeApi.antigem.readFile({ path: manifestPath, encoding: 'utf8' });
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') manifest = { ...manifest, ...parsed };
+  } catch (_) {}
+  manifest.by_sha256 = manifest.by_sha256 || {};
+  manifest.by_filename = manifest.by_filename || {};
+  const now = new Date().toISOString();
+  for (const f of files) {
+    const rawName = String(f.orderlyName || f.filename || f.path || '').trim();
+    const fname = rawName.split(/[\\/]/).pop().trim();
+    if (!fname) continue;
+    let sizeBytes = typeof f.size === 'number' ? f.size : null;
+    if (sizeBytes == null && f.path && chromeApi.antigem?.stat) {
+      try { const st = await chromeApi.antigem.stat({ path: f.path }); if (typeof st?.size === 'number') sizeBytes = st.size; } catch (_) {}
+    }
+    manifest.by_filename[fname] = {
+      source: 'google_flow',
+      source_driver: 'shortvideo-google-flow-ext',
+      filename: fname,
+      media_id: String(f.media_id || f.mediaId || ''),
+      job_id: String(jobId || ''),
+      mode: String(mode || 'agent'),
+      model: String(model || 'Nano Banana 2.1'),
+      sha256: '',
+      size_bytes: sizeBytes,
+      recorded_at: now,
+    };
+  }
+  manifest.updated_at = now;
+  try {
+    await chromeApi.antigem.writeFile({ path: manifestPath, data: JSON.stringify(manifest, null, 2) + '\n', encoding: 'utf8', append: false });
+  } catch (_) {}
+}
+
 /**
  * Universal Orderly Media Filename Formatter
  * Generates strict zero-padded chronological filenames (e.g. 01_scene_01.mp4, 02_scene_02.mp4, 001_... for >=100)
@@ -455,24 +496,7 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
           downloads.push(client.files(tabId, list.map(x => ({ id: x.id, name: x.name, type: x.type })), opts.downloadConcurrency || AGENT_DOWNLOAD_CONCURRENCY).then(async files => {
             files.forEach(f => { const x = list.find(y => y.id === f.media_id); byId.set(f.media_id, f); if (x?.it) x.it.files.push(f); });
             job.files.push(...files);
-            if (chrome.antigem?.writeFile && files.length) {
-              const destFolder = String(opts.downloadFolder || 'flow-media').replace(/^~\//, '').replace(/^\/+|\/+$/g, '') || 'flow-media';
-              const manifestPath = `~/${destFolder}/flow_provenance.json`;
-              let manifest = { schema_version: 1, source: 'google_flow', updated_at: null, by_sha256: {}, by_filename: {} };
-              try { const raw = await chrome.antigem.readFile({ path: manifestPath, encoding: 'utf8' }); const parsed = JSON.parse(raw); if (parsed && typeof parsed === 'object') manifest = { ...manifest, ...parsed }; } catch (_) {}
-              manifest.by_sha256 = manifest.by_sha256 || {}; manifest.by_filename = manifest.by_filename || {};
-              const now = new Date().toISOString();
-              for (const f of files) {
-                const rawName = String(f.filename || f.path || '').trim();
-                const fname = rawName.split(/[\\/]/).pop().trim();
-                if (!fname) continue;
-                let sizeBytes = typeof f.size === 'number' ? f.size : null;
-                if (sizeBytes == null && f.path && chrome.antigem?.stat) { try { const st = await chrome.antigem.stat({ path: f.path }); if (typeof st?.size === 'number') sizeBytes = st.size; } catch (_) {} }
-                manifest.by_filename[fname] = { source: 'google_flow', source_driver: 'shortvideo-google-flow-ext', filename: fname, media_id: String(f.media_id || ''), job_id: String(job.job_id || ''), mode: 'agent', model: String(job.model || opts.imageModel || 'Nano Banana 2.1'), sha256: '', size_bytes: sizeBytes, recorded_at: now };
-              }
-              manifest.updated_at = now;
-              try { await chrome.antigem.writeFile({ path: manifestPath, data: JSON.stringify(manifest, null, 2) + '\n', encoding: 'utf8', append: false }); } catch (_) {}
-            }
+            await recordFlowProvenance(chrome, opts.downloadFolder || 'flow-media', files, { jobId: job.job_id, mode: 'agent', model: job.model || opts.imageModel || 'Nano Banana 2.1' });
             if (files.errors?.length) job.download_errors = (job.download_errors || 0) + files.errors.length;
             rec.download = `done (${files.length}/${list.length})`;
           }).catch(e => { rec.download = 'failed: ' + e.message; }));
@@ -578,6 +602,7 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
           const files = await client.files(tabId, list.map(x => ({ id: x.id, name: x.name, type: x.type })), opts.downloadConcurrency || AGENT_DOWNLOAD_CONCURRENCY);
           files.forEach(f => { const x = list.find(y => y.id === f.media_id); if (x?.it) x.it.files.push(f); });
           job.files.push(...files);
+          await recordFlowProvenance(chrome, opts.downloadFolder || 'flow-media', files, { jobId: job.job_id, mode: 'agent', model: job.model || opts.imageModel || 'Nano Banana 2.1' });
         }
         job.items = job.items.filter(Boolean);
         job.matched_items = job.items.filter(it => it.media_ids.length).length;

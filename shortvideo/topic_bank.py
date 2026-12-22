@@ -290,6 +290,30 @@ CURATED_WHATIF_BANK: list[dict] = [
         "World 2: Noisy Swarming City Sky With Nets & Powerline Hazards (dusk chaos)",
         tam=84, angle="Empty delivery-bike roads vs sky noise & ceiling traffic rules.", bank_bucket="global_trending",
     ),
+    _item(
+        "Agar Kal Se Sabhi Smartphones Ki Battery Ek Charge Mein 1 Saal Chale Toh Kya Badlega?",
+        "technology", "Phone Battery 1 Saal Chale?", "Agar Phone Ki Battery", "1 Saal Chale Toh? 🔋",
+        "Agar aaj aapke phone ki battery ek charge par poora saal chale, toh kaunsi poori industry ek hafte mein band hogi?",
+        "World 1: Unplugged Indian Train Commuter Holding Sleek Slim Phone (warm bright)",
+        "World 2: Dusty Power Bank Market Rack & Closed Wall-Socket Kiosks (cool overcast)",
+        tam=90, angle="Kills power banks, chargers & planned battery throttling overnight.", bank_bucket="global_trending",
+    ),
+    _item(
+        "Agar Duniya Mein Aaj Se Plastic Hamesha Ke Liye Ban Ho Jaye Toh Rasoi Mein Kya Bachega?",
+        "earth_nature", "Plastic Poori Tarah Ban Ho?", "Agar Duniya Se", "Plastic Ban Ho Jaye? 🛍️",
+        "Agar aaj shaam 6 baje ke baad poori duniya mein plastic band ho jaye, toh aapke fridge aur kitchen mein kya bachega?",
+        "World 1: Indian Grocery Table Filled With Glass Jars, Steel Boxes & Kulhad (warm sunlight)",
+        "World 2: Hospital Drip Bags & Supermarket Packaging Scramble (crisp alert comic)",
+        tam=91, angle="Ghar returns to steel dabbas & glass bottles while hospitals struggle first.", bank_bucket="global_trending",
+    ),
+    _item(
+        "Agar Kal Se Sabhi Gadiyan Aur Planes Sirf Hawa Aur Paani Se Chalne Lagein Toh?",
+        "economy", "Cars Paani Se Chalein Toh?", "Agar Sabhi Gadiyan", "Paani Se Chalein Toh? 💧",
+        "Agar kal se petrol-diesel ki jagah aapki bike aur car sirf ek bottle paani se 500 km chale, toh sabse pehle kaun pareshan hoga?",
+        "World 1: Young Indian Rider Pouring Clear Water Bottle Into Tank (vibrant comic daylight)",
+        "World 2: Quiet Half-Empty Petrol Pump & Shaking Global Oil Tankers (dramatic sunset)",
+        tam=92, angle="Household travel bills collapse while petro-states panic in hours.", bank_bucket="global_trending",
+    ),
 
     # =========================================================================
     # 3. EVERGREEN HIGH-TAM CLASSICS

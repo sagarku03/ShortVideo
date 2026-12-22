@@ -13,10 +13,10 @@ SFX_PRESETS = ("boom", "whoosh", "riser", "subdrop", "shutter", "click", "pop", 
 _ROLLING_SFX_RE = re.compile(r"(?:^|/|_)(?:tick|counter|counting|odometer|typing|rolling)(?:_|\.|$)", re.I)
 
 VOICE_FX_PRESETS = {
-    "clarity": "Mobile speaker clarity: 85Hz HPF, -2.5dB muddy cut @350Hz, +3.2kHz presence & soft de-esser @6.5kHz.",
-    "broadcast": "Studio 85Hz HPF, -2.5dB @350Hz, +3.1kHz presence, soft de-esser & smooth broadcast compression.",
-    "warm_story": "Adds gentle 115Hz storytelling warmth, crisp 2.8kHz articulation & soft de-esser @6.5kHz.",
-    "compress": "Evens out loud and quiet spoken syllables smoothly.",
+    "clarity": "Mobile speaker clarity: 85Hz HPF, -2.5dB muddy cut @350Hz, +3.2kHz presence, soft de-esser @6.5kHz & gentle headroom-preserving compression (LRA >= 2.5 LU).",
+    "broadcast": "Studio 85Hz HPF, -2.5dB @350Hz, +3.1kHz presence, soft de-esser & warm broadcast compression preserving vocal dynamics.",
+    "warm_story": "Adds gentle 115Hz storytelling warmth, crisp 2.8kHz articulation, soft de-esser @6.5kHz & gentle dynamic control.",
+    "compress": "Evens out loud and quiet spoken syllables gently without crushing natural emotion.",
     "bass": "Adds subtle low-end vocal warmth around 110Hz.",
     "radio": "Narrow band-limited lo-fi telephone vocal filter.",
 }
@@ -44,13 +44,13 @@ def build_voice_fx_filter(voice_fx) -> str:
         return (
             f"equalizer=f=3200:t=q:w=1.0:g={gain:.2f},highpass=f=85,"
             f"equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=6500:t=q:w=1.2:g=-2.8,"
-            f"acompressor=threshold=0.16:ratio=2.8:attack=10:release=120"
+            f"acompressor=threshold=0.28:ratio=1.65:attack=18:release=200"
         )
     if effect == "broadcast":
         gain = 1.8 + ratio * 3.5
         return (
             f"highpass=f=85,equalizer=f=350:t=q:w=1.2:g=-2.5,equalizer=f=3100:t=q:w=1.0:g={gain:.2f},"
-            f"equalizer=f=6500:t=q:w=1.2:g=-3.0,acompressor=threshold=0.14:ratio=3.0:attack=8:release=120"
+            f"equalizer=f=6500:t=q:w=1.2:g=-3.0,acompressor=threshold=0.26:ratio=1.75:attack=16:release=200"
         )
     if effect == "warm_story":
         warm = 1.5 + ratio * 3.2
@@ -58,15 +58,15 @@ def build_voice_fx_filter(voice_fx) -> str:
         return (
             f"highpass=f=80,equalizer=f=360:t=q:w=1.2:g=-2.0,bass=g={warm:.2f}:f=115,"
             f"equalizer=f=2800:t=q:w=1.1:g={pres:.2f},equalizer=f=6500:t=q:w=1.2:g=-2.5,"
-            f"acompressor=threshold=0.16:ratio=2.8:attack=10:release=120"
+            f"acompressor=threshold=0.28:ratio=1.65:attack=18:release=200"
         )
     if effect == "bass":
         gain = 1.5 + ratio * 7.5
         return f"bass=g={gain:.2f}:f=110"
     if effect == "compress":
-        thresh_db = -10.0 - ratio * 14.0
+        thresh_db = -8.0 - ratio * 8.0
         thresh_lin = 10 ** (thresh_db / 20.0)
-        return f"acompressor=threshold={thresh_lin:.4f}:ratio=3.5:attack=10:release=140"
+        return f"acompressor=threshold={thresh_lin:.4f}:ratio=2.0:attack=16:release=200"
     if effect == "radio":
         return "highpass=f=320,lowpass=f=3200,acompressor=threshold=0.20:ratio=4"
     return ""

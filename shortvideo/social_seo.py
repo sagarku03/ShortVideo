@@ -639,11 +639,14 @@ def build_youtube_ai_citation_pack(
             flags=re.I,
         )
         clean_closing = clean_closing[0].upper() + clean_closing[1:] if clean_closing else closing_sent
-        pinned_comment = f"Apni team chuno: {clean_closing} Option 1 ya Option 2 comment mein likho! 👇"
+        pinned_comment = (
+            f"Ghar mein sabse pehle kaun panic karega? {clean_closing} "
+            "Option 1 ya Option 2 — neeche likho aur us dost ko bhejo! 👇"
+        )
     else:
         pinned_comment = (
-            f"Quick Question: {core_takeaway} "
-            "Option 1 ya Option 2 — aapke hisaab se pehle kya hoga? Neeche likho! 👇"
+            f"Asli sawaal: {core_takeaway} "
+            "Option 1 ya Option 2 — aapki side kya hai aur kaunsa dost sabse pehle confuse hoga? 👇"
         )
 
     visible_100 = yt_desc[:100]

@@ -14,8 +14,9 @@ from typing import Any
 from .zernio_security import DEFAULT_VAULT_DIR
 
 _IST = timezone(timedelta(hours=5, minutes=30))
-_DEFAULT_WIN_START = "08:00"
+_DEFAULT_WIN_START = "08:30"
 _DEFAULT_WIN_END = "22:00"
+_YT_RECOMMENDED_MIN_SPACING_MIN = 240
 _SENSITIVE_RE = re.compile(
     r"\b(suicide|self[\s-]?harm|porn|nude|xxx|terrorist|bomb\s*making|kill\s*yourself|child\s*abuse)\b",
     re.IGNORECASE,
@@ -557,6 +558,25 @@ def evaluate_publish_safety(
 
     gap_ms = int(cfg["minGapMinutes"]) * 60_000
     too_close = (not bypass_safety_guard) and any(abs(target_ms - ms) < gap_ms for ms in all_day_ms)
+    target_ist = target_dt.astimezone(_IST)
+    warnings: list[dict[str, str]] = []
+    if (target_ist.hour * 60 + target_ist.minute) < (8 * 60 + 30):
+        warnings.append({
+            "code": "yt_dead_window_before_0830_ist",
+            "message": (
+                f"Target time {target_ist.strftime('%H:%M IST')} falls in the <08:30 IST YouTube Shorts low-velocity zone; "
+                "prefer >=08:30 IST (peak windows: 11:30-14:00 or 18:00-21:30 IST)."
+            ),
+        })
+    yt_gap_ms = _YT_RECOMMENDED_MIN_SPACING_MIN * 60_000
+    if any(abs(target_ms - ms) < yt_gap_ms for ms in all_day_ms):
+        warnings.append({
+            "code": "yt_same_day_spacing_under_4h",
+            "message": (
+                f"Another post on {date_ist} is within {_YT_RECOMMENDED_MIN_SPACING_MIN} minutes; "
+                "YouTube Shorts performs best with >=4h same-day spacing."
+            ),
+        })
 
     return {
         "allowed": not too_close,
@@ -570,6 +590,9 @@ def evaluate_publish_safety(
         "tooClose": too_close,
         "dailyUsed": daily_used,
         "dailyLimit": cfg["dailyTarget"],
+        "targetIst": target_ist.strftime("%Y-%m-%d %H:%M IST"),
+        "recommendedMinYtSpacingMinutes": _YT_RECOMMENDED_MIN_SPACING_MIN,
+        "warnings": warnings,
         "recommendedIsTrial": (
             int(cfg["maxTrialReelsPerDay"]) > 0
             and trial_today < int(cfg["maxTrialReelsPerDay"])

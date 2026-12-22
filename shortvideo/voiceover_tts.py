@@ -44,18 +44,18 @@ CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
 CARTESIA_VERSION = "2026-08-14"
 DEFAULT_ROHAN_VOICE_ID = "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
 
-# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for punchy 170-185 WPM Shorts delivery
+# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for clear ~165-185 WPM Shorts delivery without breath-squashing
 VOICE_STYLE_PRESETS = {
     "storyteller": {
-        "speed": "fast",
-        "speed_ratio": 1.12,
+        "speed": "normal",
+        "speed_ratio": 1.08,
         "emotion": ["curiosity:medium"],
         "sonic3_emotion": "curious",
         "recommended_fx": "clarity",
     },
     "urgent": {
         "speed": "fast",
-        "speed_ratio": 1.15,
+        "speed_ratio": 1.11,
         "emotion": ["surprise:high", "curiosity:high"],
         "sonic3_emotion": "excited",
         "recommended_fx": "clarity",
@@ -100,7 +100,18 @@ _SPELL_SPACED_ACRONYMS = {
     "GPS": "G-P-S",
     "ATM": "A-T-M",
     "SIM": "S-I-M",
+    "DRDO": "D-R-D-O",
+    "UIDAI": "U-I-D-A-I",
+    "FSSAI": "F-S-S-A-I",
 }
+_PHONETIC_FIX_MAP = {
+    "navic": "Naavik",
+    "brics": "Briks",
+    "saarc": "Saark",
+    "niti": "Neeti",
+    "unesco": "Yunesko",
+}
+_PHONETIC_FIX_RE = re.compile(r"\b(" + "|".join(_PHONETIC_FIX_MAP.keys()) + r")\b", re.I)
 _EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", flags=re.UNICODE)
 
 _ONES_WORDS = {
@@ -253,6 +264,7 @@ def normalize_hinglish_for_tts(text: str, language: str = "hi") -> str:
     # Convert ALL remaining cardinal digits/decimals to spoken Hindi words for Hindi voice synthesis
     if is_hindi:
         t = re.sub(r"\b\d[\d,]*(?:\.\d+)?\b", lambda m: _number_token_to_hindi(m.group(0)), t)
+        t = _PHONETIC_FIX_RE.sub(lambda m: _PHONETIC_FIX_MAP.get(m.group(1).lower(), m.group(1)), t)
 
     def _fix_upper_token(m: re.Match) -> str:
         tok = m.group(0)
