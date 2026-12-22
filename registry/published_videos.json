@@ -1,14 +1,16 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-22T11:02:18+00:00",
+  "updated_at": "2026-12-22T17:06:50+00:00",
   "videos": [
     {
       "canonical_key": "20_crore_year_pehle_pangea_supercontinent",
       "topic": "Agar 20 Crore Saal Pehle Pangea Supercontinent Kabhi Toota Hi Na Hota Toh?",
-      "title": "Agar Pangea Kabhi Na Toota? 🌍",
-      "status": "rendered",
-      "platforms": [],
+      "title": "Pangea Kabhi: 20 Crore Ka Asar? 🌍",
+      "status": "published",
+      "platforms": [
+        "youtube"
+      ],
       "concept_tags": [
         "20",
         "crore",
@@ -16,11 +18,13 @@
         "pehle",
         "supercontinent",
         "toota",
-        "year"
+        "year",
+        "asar"
       ],
       "aliases": [
         "Agar Pangea Kabhi Na Toota? 🌍",
-        "Agar 20 Crore Saal Pehle Pangea Supercontinent Kabhi Toota Hi Na Hota Toh?"
+        "Agar 20 Crore Saal Pehle Pangea Supercontinent Kabhi Toota Hi Na Hota Toh?",
+        "Pangea Kabhi: 20 Crore Ka Asar? 🌍"
       ],
       "header_line1": "Agar Pangea",
       "header_line2": "Kabhi Na Toota? 🌍",
@@ -33,7 +37,13 @@
       "output_path": "/sdcard/Download/ShortVideos/agar_pangea_kabhi_na_toota.mp4",
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/pangea_supercontinent_kabhi_na_toota",
       "rendered_at": "2026-12-22T11:02:18+00:00",
-      "rendered_at_ist": "2026-12-22T16:32:18+05:30"
+      "rendered_at_ist": "2026-12-22T16:32:18+05:30",
+      "published_at": "2026-12-22T17:06:50+00:00",
+      "published_at_ist": "2026-12-22T22:36:50+05:30",
+      "platform_urls": {
+        "youtube": "https://www.youtube.com/watch?v=7H-cJU7V_8Y"
+      },
+      "notes": "Published via Zernio post 6b2aacbe4968457411a14005 using user ElevenLabs Bunty v4 voiceover."
     },
     {
       "canonical_key": "deepfake_voice_video_100_asli_jaisa",
