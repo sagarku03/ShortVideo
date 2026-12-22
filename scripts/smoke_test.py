@@ -2587,6 +2587,90 @@ def main():
             assert len(set(fb_durs)) >= 2 and all(0.89 <= d <= 2.45 for d in fb_durs), fb_durs
             early_ist_chk = _eps_chk(content="Morning unique caption", scheduled_for="2026-12-23T07:30:00+05:30")
             assert any(w["code"] == "yt_dead_window_before_0830_ist" for w in early_ist_chk.get("warnings", [])), early_ist_chk
+
+            # v1.1.64 Closed-Loop IST Memory Tests: videos_journal IST, analytics_snapshots deltas, seo_changes Before/After & ask_owner_prompt
+            from shortvideo.repo_memory import (
+                append_or_update_lesson as _aul_64,
+                evaluate_repo_fix_need as _erfn_64,
+                get_video_memory_timeline as _gvmt_64,
+                load_repo_memory as _lrm_64,
+                record_analytics_snapshot as _ras_64,
+                record_seo_change as _rsc_64,
+                record_video_journal as _rvj_64,
+            )
+
+            mem64 = tmp / "mem_v1164"
+            j_res = _rvj_64(
+                {
+                    "canonical_key": "vid_64_test",
+                    "topic": "Agar Kal Se Traffic Lights Band Ho?",
+                    "title_yt": "Old Weak Title",
+                    "published_at": "2026-12-22T03:00:00Z",
+                    "platform_ids": {"youtube": "yt_64_1"},
+                },
+                memory_dir=mem64,
+            )
+            assert str(j_res["video"]["recorded_at_ist"]).endswith("+05:30"), j_res
+            assert str(j_res["video"]["published_at_ist"]).endswith("+05:30"), j_res
+
+            # Analytics T1 snapshot (+4h after publish)
+            sn1 = _ras_64(
+                canonical_key="vid_64_test",
+                platform="youtube",
+                platform_post_id="yt_64_1",
+                metrics={"views": 500, "likes": 12, "retention_end_pct": 42.0},
+                checked_at_utc="2026-12-22T07:00:00Z",
+                memory_dir=mem64,
+            )
+            assert str(sn1["snapshot"]["checked_at_ist"]).endswith("+05:30") and sn1["snapshot"]["hours_since_publish"] == 4.0, sn1
+
+            # SEO edit at +5h with Before vs After & baseline views
+            seo_res = _rsc_64(
+                canonical_key="vid_64_test",
+                platform="youtube",
+                video_id="yt_64_1",
+                before={"title": "Old Weak Title", "tags": ["traffic"]},
+                after={"title": "Traffic Lights Band Toh Kya Hoga? 🚦", "tags": ["traffic lights band", "what if india"]},
+                baseline_metrics={"views": 500, "likes": 12},
+                changed_at_utc="2026-12-22T08:00:00Z",
+                memory_dir=mem64,
+            )
+            assert str(seo_res["seo_change"]["changed_at_ist"]).endswith("+05:30") and "title" in seo_res["seo_change"]["changed_fields"], seo_res
+
+            # Analytics T2 snapshot (+8h after SEO edit = 13h post-publish): huge lift -> IMPROVED verdict & delta
+            sn2 = _ras_64(
+                canonical_key="vid_64_test",
+                platform="youtube",
+                platform_post_id="yt_64_1",
+                metrics={"views": 1800, "likes": 55, "retention_end_pct": 66.0},
+                checked_at_utc="2026-12-22T16:00:00Z",
+                memory_dir=mem64,
+            )
+            assert sn2["snapshot"]["elapsed_hours"] == 9.0, sn2["snapshot"]
+            assert sn2["snapshot"]["delta_vs_previous"]["views"] == 1300 and sn2["snapshot"]["views_growth_pct"] == 260.0, sn2["snapshot"]
+            assert sn2["snapshot"]["seo_impact"]["verdict"] == "IMPROVED" and sn2["snapshot"]["seo_impact"]["hours_since_seo_edit"] == 8.0, sn2["snapshot"]
+
+            # Flat post-SEO edit + repeated lesson hits trigger repo_fix_recommended & ask_owner_prompt
+            _rvj_64({"canonical_key": "vid_64_flat", "topic": "Flat Topic", "title_yt": "T1", "published_at": "2026-12-22T01:00:00Z"}, memory_dir=mem64)
+            _rsc_64(
+                canonical_key="vid_64_flat", platform="youtube", before={"title": "T1"}, after={"title": "T2"},
+                baseline_metrics={"views": 150}, changed_at_utc="2026-12-22T03:00:00Z", memory_dir=mem64,
+            )
+            sn_flat = _ras_64(
+                canonical_key="vid_64_flat", platform="youtube",
+                metrics={"views": 152}, checked_at_utc="2026-12-22T11:00:00Z", memory_dir=mem64,
+            )
+            assert sn_flat["snapshot"]["seo_impact"]["verdict"] == "FLAT", sn_flat["snapshot"]
+            assert sn_flat["repo_fix_recommended"] is True and sn_flat["ask_owner_prompt"], sn_flat
+            _aul_64(rule_id="repeat-err", domain="seo", rule="Rule A", why="Reason A", fix="Fix A", memory_dir=mem64)
+            rep2 = _aul_64(rule_id="repeat-err", domain="seo", rule="Rule A", why="Reason A", fix="Fix A", memory_dir=mem64)
+            assert rep2["repo_fix_recommended"] is True and rep2["ask_owner_prompt"], rep2
+
+            tl64 = _gvmt_64(canonical_key="vid_64_test", memory_dir=mem64)
+            assert tl64["seo_changes_count"] == 1 and tl64["analytics_snapshots_count"] == 2, tl64
+            assert len(tl64["video"]["title_history"]) == 1 and tl64["video"]["title_history"][0]["title"] == "Old Weak Title", tl64["video"]
+            assert _lrm_64(memory_dir=mem64)["analytics_snapshots_total"] >= 3
+            assert _erfn_64(memory_dir=mem64)["repo_fix_recommended"] is True
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

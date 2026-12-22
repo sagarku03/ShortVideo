@@ -3,8 +3,10 @@
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 DEFAULT_MEMORY_PATH = Path.home() / ".config" / "shortvideo" / "channel_memory.json"
 DEFAULT_SWIPE_PATH = Path.home() / ".config" / "shortvideo" / "swipe_bank.json"
@@ -172,7 +174,9 @@ def load_channel_memory(memory_path: Path | None = None) -> dict:
 def _save_channel_memory(data: dict, memory_path: Path | None = None) -> Path:
     p = Path(memory_path) if memory_path else _default_memory_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    now_utc = datetime.now(timezone.utc)
+    data["updated_at"] = now_utc.isoformat()
+    data["updated_at_ist"] = now_utc.astimezone(_IST).replace(microsecond=0).isoformat()
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if memory_path is None and _allow_repo_mirror():
         _sync_repo_mirror(data, REPO_ANALYTICS_PATH)
@@ -223,7 +227,10 @@ def record_retention_learning(retention_report: dict, memory_path: Path | None =
         mem["avg_retention_pct"] = round(float(end_pct) if prev is None else (float(prev) * 0.7 + float(end_pct) * 0.3), 1)
 
     _save_channel_memory(mem, memory_path)
-    if memory_path is None and _allow_repo_mirror() and int(drops.get("hook_leak") or 0) >= 2:
+    hook_leaks = int(drops.get("hook_leak") or 0)
+    mid_cliffs = int(drops.get("mid_cliffs") or 0)
+    repo_fix_needed = hook_leaks >= 2 or mid_cliffs >= 3
+    if memory_path is None and _allow_repo_mirror() and hook_leaks >= 2:
         try:
             from .repo_memory import append_or_update_lesson
 
@@ -236,4 +243,10 @@ def record_retention_learning(retention_report: dict, memory_path: Path | None =
             )
         except Exception:
             pass
+    if repo_fix_needed:
+        mem["repo_fix_recommended"] = True
+        mem["ask_owner_prompt"] = (
+            f"Retention analytics mein recurring drop-offs mile hain (hook_leak={hook_leaks}, mid_cliffs={mid_cliffs}). "
+            "Owner se poochhein: Kya main ShortVideo repository fix kar doon?"
+        )
     return mem

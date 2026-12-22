@@ -1493,6 +1493,110 @@ def get_post(*, post_id: str, include: str = "platformOptions") -> dict:
     )["data"]
 
 
+def _capture_pre_edit_seo_state(
+    *,
+    platform: str = "youtube",
+    post_id: str = "",
+    video_id: str = "",
+    account_id: str = "",
+    before_metadata: dict | None = None,
+    baseline_metrics: dict | None = None,
+    memory_dir: Path | str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Best-effort pre-edit snapshot of current metadata + baseline metrics before an SEO edit."""
+    from .repo_memory import allow_live_repo_memory, load_repo_memory
+
+    before = dict(before_metadata or {})
+    metrics = dict(baseline_metrics or {})
+    if not allow_live_repo_memory(memory_dir):
+        return before, metrics
+
+    # Populate missing title from repo journal first
+    if "title" not in before:
+        try:
+            snap = load_repo_memory(memory_dir=memory_dir, recent_videos=200)
+            for v in snap.get("recent_videos") or []:
+                pids = v.get("platform_ids") or {}
+                if (video_id and pids.get(platform) == video_id) or (post_id and v.get("zernio_post_id") == post_id):
+                    if v.get("title_yt") or v.get("title"):
+                        before["title"] = v.get("title_yt") or v.get("title")
+                    if not metrics and isinstance(v.get("latest_metrics"), dict):
+                        metrics.update(v["latest_metrics"])
+                    break
+        except Exception:
+            pass
+
+    # If live post_id exists and still missing fields, read current post best-effort
+    if post_id and ("title" not in before or "content" not in before):
+        try:
+            cur_post = get_post(post_id=post_id)
+            if isinstance(cur_post, dict):
+                if cur_post.get("content") and "content" not in before:
+                    before["content"] = str(cur_post["content"])[:1000]
+                for pl_item in cur_post.get("platforms") or []:
+                    if isinstance(pl_item, dict) and str(pl_item.get("platform") or "").lower() == platform:
+                        po = pl_item.get("platformOptions") or {}
+                        if po.get("title") and "title" not in before:
+                            before["title"] = str(po["title"])
+                        if po.get("tags") and "tags" not in before:
+                            before["tags"] = po["tags"]
+        except Exception:
+            pass
+
+    if (video_id or post_id) and not metrics:
+        try:
+            m_res = get_zernio_analytics(
+                action="post_metrics",
+                platform=platform,
+                account_id=account_id,
+                post_id=post_id,
+                platform_post_id=video_id,
+                record_snapshot=False,
+            )
+            rows = m_res.get("posts") or m_res.get("items") or m_res.get("data") or []
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                metrics.update(rows[0])
+            elif isinstance(m_res, dict) and any(k in m_res for k in ("views", "likes", "metrics")):
+                metrics.update(m_res)
+        except Exception:
+            pass
+    return before, metrics
+
+
+def _record_live_seo_edit(
+    *,
+    platform: str,
+    post_id: str = "",
+    video_id: str = "",
+    before: dict[str, Any],
+    after: dict[str, Any],
+    baseline_metrics: dict[str, Any],
+    sync_git: bool = False,
+    memory_dir: Path | str | None = None,
+) -> dict[str, Any] | None:
+    """Persist IST Before-vs-After SEO edit diff into seo_changes.jsonl & videos_journal.jsonl."""
+    from .repo_memory import allow_live_repo_memory, record_seo_change, sync_memory_with_git
+
+    if not allow_live_repo_memory(memory_dir):
+        return None
+    try:
+        res = record_seo_change(
+            platform=platform,
+            post_id=post_id,
+            video_id=video_id,
+            before=before,
+            after=after,
+            baseline_metrics=baseline_metrics,
+            reason=f"Live {platform} SEO/metadata edit",
+            memory_dir=memory_dir,
+        )
+        if sync_git and memory_dir is None:
+            res["git_sync"] = sync_memory_with_git(action="push", message=f"record {platform} SEO edit {video_id or post_id}")
+        return res
+    except Exception:
+        return None
+
+
 def edit_published_post(
     *,
     post_id: str,
@@ -1502,11 +1606,23 @@ def edit_published_post(
     youtube_options: dict | None = None,
     thumbnail_url: str | None = None,
     wait: bool = True,
+    before_metadata: dict | None = None,
+    baseline_metrics: dict | None = None,
+    sync_git: bool = False,
+    memory_dir: Path | str | None = None,
 ) -> dict:
     """Edit a live published post (YouTube title/description/tags/playlist/visibility/localizations or FB cover)."""
     if not post_id:
         raise ValueError("post_id is required for edit_published_post.")
     plat = str(platform or "youtube").strip().lower()
+    pre_meta, base_m = _capture_pre_edit_seo_state(
+        platform=plat,
+        post_id=str(post_id),
+        account_id=str(account_id or ""),
+        before_metadata=before_metadata,
+        baseline_metrics=baseline_metrics,
+        memory_dir=memory_dir,
+    )
     body: dict[str, Any] = {"platform": plat}
     if account_id:
         body["accountId"] = account_id
@@ -1528,8 +1644,31 @@ def edit_published_post(
         account_id=account_id or None,
     )
     if wait and res["status"] == 202 and (res.get("location") or (res.get("data") or {}).get("jobId")):
-        return wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform=plat, account_id=account_id or None)
-    return res["data"]
+        out_res = wait_for_job(str(res.get("location") or res["data"]["jobId"]), platform=plat, account_id=account_id or None)
+    else:
+        out_res = res["data"]
+
+    after_meta: dict[str, Any] = {}
+    if content is not None and content != "":
+        after_meta["content"] = str(content)[:1000]
+    if isinstance(youtube_options, dict):
+        for k in ("title", "tags", "visibility", "categoryId", "playlistId", "firstComment"):
+            if k in youtube_options and youtube_options[k] is not None:
+                after_meta[k] = youtube_options[k]
+    if thumbnail_url:
+        after_meta["thumbnailUrl"] = thumbnail_url
+    seo_mem = _record_live_seo_edit(
+        platform=plat,
+        post_id=str(post_id),
+        before=pre_meta,
+        after=after_meta,
+        baseline_metrics=base_m,
+        sync_git=sync_git,
+        memory_dir=memory_dir,
+    )
+    if isinstance(out_res, dict) and seo_mem is not None:
+        out_res["_seo_memory"] = seo_mem
+    return out_res
 
 
 def edit_youtube_video(
@@ -1543,12 +1682,23 @@ def edit_youtube_video(
     srt_language: str = "hi",
     wait: bool = True,
     sync_git: bool = False,
+    before_metadata: dict | None = None,
+    baseline_metrics: dict | None = None,
+    memory_dir: Path | str | None = None,
 ) -> dict:
     """Edit any YouTube video on the connected channel (even outside Zernio), incl. metadata & SRT captions."""
     aid = _require_account_id(account_id, platform="youtube")
     vid = str(video_id or "").strip()
     if not vid:
         raise ValueError("video_id is required for edit_youtube_video.")
+    pre_meta, base_m = _capture_pre_edit_seo_state(
+        platform="youtube",
+        video_id=vid,
+        account_id=aid,
+        before_metadata=before_metadata,
+        baseline_metrics=baseline_metrics,
+        memory_dir=memory_dir,
+    )
     opts = dict(youtube_options or {})
     if cover_path and not opts.get("thumbnailUrl"):
         opts["thumbnailUrl"] = upload_local_media(file_path=cover_path, platform="youtube", account_id=aid)["url"]
@@ -1577,33 +1727,23 @@ def edit_youtube_video(
     else:
         edit_out = res["data"]
 
-    # Record live YouTube metadata upgrades back into Hermes GitHub journal when running against real repo (not mock tmp vaults)
-    if not os.environ.get("SHORTVIDEO_VAULT_DIR") and isinstance(edit_out, dict):
-        try:
-            from .repo_memory import load_repo_memory, record_video_journal, sync_memory_with_git
-
-            snap = load_repo_memory(recent_videos=200)
-            matched = next(
-                (
-                    v for v in snap["recent_videos"]
-                    if (v.get("platform_ids") or {}).get("youtube") == vid
-                    or vid in str((v.get("platform_urls") or {}).get("youtube") or "")
-                ),
-                None,
-            )
-            if matched:
-                patch: dict[str, Any] = {"canonical_key": matched["canonical_key"]}
-                if opts.get("title"):
-                    patch["title_yt"] = str(opts["title"]).strip()[:100]
-                if content:
-                    patch["learnings"] = (
-                        f"{str(matched.get('learnings') or '').strip()} | Live YT SEO updated ({vid}).".strip(" |")
-                    )
-                record_video_journal(patch)
-                if sync_git:
-                    sync_memory_with_git(action="push", message=f"update live YT edit {vid}")
-        except Exception:
-            pass
+    after_meta: dict[str, Any] = {}
+    if content is not None and content != "":
+        after_meta["content"] = str(content)[:1000]
+    for k in ("title", "tags", "visibility", "categoryId", "playlistId", "firstComment", "thumbnailUrl"):
+        if k in opts and opts[k] is not None:
+            after_meta[k] = opts[k]
+    seo_mem = _record_live_seo_edit(
+        platform="youtube",
+        video_id=vid,
+        before=pre_meta,
+        after=after_meta,
+        baseline_metrics=base_m,
+        sync_git=sync_git,
+        memory_dir=memory_dir,
+    )
+    if isinstance(edit_out, dict) and seo_mem is not None:
+        edit_out["_seo_memory"] = seo_mem
     return edit_out
 
 
@@ -1763,6 +1903,93 @@ def review_post(*, post_id: str, decision: str = "approve", note: str = "") -> d
 # =========================================================================
 
 
+def _persist_zernio_analytics_snapshots(
+    *,
+    action: str,
+    data: Any,
+    platform: str = "",
+    post_id: str = "",
+    platform_post_id: str = "",
+    canonical_key: str = "",
+    memory_dir: Path | str | None = None,
+) -> dict[str, Any] | None:
+    """Persist IST timestamped analytics snapshots + deltas when Zernio returns post/insight metrics."""
+    from .repo_memory import allow_live_repo_memory, record_analytics_snapshot
+
+    if not allow_live_repo_memory(memory_dir) or not isinstance(data, dict):
+        return None
+    if action not in ("post_metrics", "external_posts", "ig_insights", "yt_daily_views", "yt_video_retention"):
+        return None
+
+    candidates: list[dict[str, Any]] = []
+    for list_key in ("posts", "items", "data"):
+        val = data.get(list_key)
+        if isinstance(val, list):
+            for row in val[:15]:
+                if isinstance(row, dict):
+                    candidates.append(row)
+            break
+    if not candidates and (post_id or platform_post_id):
+        candidates = [data]
+
+    saved_list: list[dict[str, Any]] = []
+    latest_fix_eval: dict[str, Any] | None = None
+    for item in candidates:
+        row_pid = str(item.get("postId") or item.get("id") or post_id or "").strip()
+        row_ppid = str(item.get("platformPostId") or platform_post_id or "").strip()
+        row_pl = str(item.get("platform") or platform or ("youtube" if action.startswith("yt_") else "instagram")).strip().lower()
+        row_title = str(item.get("title") or item.get("caption") or item.get("content") or "").strip()[:120]
+        # Build unified metric payload (including retention tail point if present)
+        m_payload = dict(item)
+        ret_pts = item.get("retention") or data.get("retention") or item.get("curve") or data.get("curve")
+        if isinstance(ret_pts, list) and ret_pts:
+            last_pt = ret_pts[-1]
+            if isinstance(last_pt, dict):
+                raw_ratio = last_pt.get("audienceWatchRatio") or last_pt.get("retentionPct") or last_pt.get("relativePerformance")
+                if raw_ratio is not None:
+                    try:
+                        rv = float(raw_ratio)
+                        m_payload["retention_end_pct"] = round(rv * 100.0 if rv <= 1.5 else rv, 2)
+                    except Exception:
+                        pass
+        try:
+            snap_res = record_analytics_snapshot(
+                canonical_key=canonical_key,
+                platform=row_pl,
+                post_id=row_pid,
+                platform_post_id=row_ppid,
+                title=row_title,
+                action=action,
+                metrics=m_payload,
+                memory_dir=memory_dir,
+            )
+            sn = snap_res["snapshot"]
+            saved_list.append({
+                "canonical_key": sn.get("canonical_key"),
+                "platform": sn.get("platform"),
+                "checked_at_ist": sn.get("checked_at_ist"),
+                "elapsed_hours": sn.get("elapsed_hours"),
+                "delta_vs_previous": sn.get("delta_vs_previous"),
+                "views_growth_pct": sn.get("views_growth_pct"),
+                "seo_impact": sn.get("seo_impact"),
+            })
+            latest_fix_eval = {
+                "repo_fix_recommended": snap_res.get("repo_fix_recommended"),
+                "alerts": snap_res.get("alerts"),
+                "ask_owner_prompt": snap_res.get("ask_owner_prompt"),
+            }
+        except Exception:
+            continue
+
+    if not saved_list:
+        return None
+    return {
+        "snapshots_saved": len(saved_list),
+        "comparisons": saved_list,
+        **(latest_fix_eval or {}),
+    }
+
+
 def get_zernio_analytics(
     *,
     action: str = "post_metrics",
@@ -1786,8 +2013,73 @@ def get_zernio_analytics(
     entity: str = "posts",
     limit: int = 50,
     cursor: str = "",
+    record_snapshot: bool = True,
+    canonical_key: str = "",
+    memory_dir: Path | str | None = None,
 ) -> dict:
     """Read Zernio v2 analytics: posts, accounts, live IG/YouTube insights, retention, demographics & catalogs."""
+    data = _fetch_zernio_analytics_raw(
+        action=action,
+        account_id=account_id,
+        profile_id=profile_id,
+        platform=platform,
+        post_id=post_id,
+        platform_post_id=platform_post_id,
+        story_id=story_id,
+        from_date=from_date,
+        to_date=to_date,
+        period=period,
+        granularity=granularity,
+        group_by=group_by,
+        breakdown=breakdown,
+        metrics=metrics,
+        sort=sort,
+        include=include,
+        sync_status=sync_status,
+        origin=origin,
+        entity=entity,
+        limit=limit,
+        cursor=cursor,
+    )
+    if record_snapshot and isinstance(data, dict):
+        mem_track = _persist_zernio_analytics_snapshots(
+            action=action,
+            data=data,
+            platform=platform,
+            post_id=post_id,
+            platform_post_id=platform_post_id,
+            canonical_key=canonical_key,
+            memory_dir=memory_dir,
+        )
+        if mem_track is not None:
+            data["_memory_tracking"] = mem_track
+    return data
+
+
+def _fetch_zernio_analytics_raw(
+    *,
+    action: str = "post_metrics",
+    account_id: str = "",
+    profile_id: str = "",
+    platform: str = "",
+    post_id: str = "",
+    platform_post_id: str = "",
+    story_id: str = "",
+    from_date: str = "",
+    to_date: str = "",
+    period: str = "30d",
+    granularity: str = "day",
+    group_by: str = "",
+    breakdown: str = "",
+    metrics: str = "",
+    sort: str = "",
+    include: str = "",
+    sync_status: str = "",
+    origin: str = "",
+    entity: str = "posts",
+    limit: int = 50,
+    cursor: str = "",
+) -> dict:
     if action == "post_metrics":
         effective_granularity = (
             "total"

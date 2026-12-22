@@ -61,7 +61,10 @@ from shortvideo.zernio_security import (
 from shortvideo.policy_kb import read_policy_kb, upsert_policy_entry, verify_policy_sources
 from shortvideo.repo_memory import (
     append_or_update_lesson,
+    get_video_memory_timeline,
     load_repo_memory,
+    record_analytics_snapshot,
+    record_seo_change,
     record_video_journal,
     reflect_and_persist_memory,
     search_memory_history,
@@ -1031,6 +1034,8 @@ CORE_TOOLS = [
                 "persistent_menu": {"type": "array", "items": {"type": "object"}},
                 "live_check": {"type": "boolean", "default": False},
                 "limit": {"type": "number", "default": 50},
+                "record_snapshot": {"type": "boolean", "default": True, "description": "Automatically append IST analytics snapshot & delta to memory/analytics_snapshots.jsonl."},
+                "canonical_key": {"type": "string"},
                 "cursor": {"type": "string"},
             },
             "additionalProperties": False,
@@ -1118,6 +1123,8 @@ CORE_TOOLS = [
                 },
                 "status": {"type": "string"},
                 "limit": {"type": "number", "default": 25},
+                "record_snapshot": {"type": "boolean", "default": True, "description": "Automatically append IST analytics snapshot & delta to memory/analytics_snapshots.jsonl."},
+                "canonical_key": {"type": "string"},
                 "cursor": {"type": "string"},
             },
             "additionalProperties": False,
@@ -1164,6 +1171,8 @@ CORE_TOOLS = [
                 "origin": {"type": "string"},
                 "entity": {"type": "string", "default": "posts"},
                 "limit": {"type": "number", "default": 50},
+                "record_snapshot": {"type": "boolean", "default": True, "description": "Automatically append IST analytics snapshot & delta to memory/analytics_snapshots.jsonl."},
+                "canonical_key": {"type": "string"},
                 "cursor": {"type": "string"},
             },
             "additionalProperties": False,
@@ -1213,6 +1222,8 @@ CORE_TOOLS = [
                 "thread_action": {"type": "string", "enum": ["pass", "take", "release", "request"]},
                 "target_app_id": {"type": "string"},
                 "limit": {"type": "number", "default": 25},
+                "record_snapshot": {"type": "boolean", "default": True, "description": "Automatically append IST analytics snapshot & delta to memory/analytics_snapshots.jsonl."},
+                "canonical_key": {"type": "string"},
                 "cursor": {"type": "string"},
             },
             "required": ["action"],
@@ -1269,6 +1280,8 @@ CORE_TOOLS = [
                 "headers": {"type": "object"},
                 "raw_body": {"type": "string"},
                 "limit": {"type": "number", "default": 50},
+                "record_snapshot": {"type": "boolean", "default": True, "description": "Automatically append IST analytics snapshot & delta to memory/analytics_snapshots.jsonl."},
+                "canonical_key": {"type": "string"},
                 "cursor": {"type": "string"},
             },
             "required": ["action"],
@@ -1314,18 +1327,26 @@ CORE_TOOLS = [
         "name": "shortvideo_sync_memory",
         "description": (
             "Hermes-inspired GitHub-backed persistent channel memory inside memory/ (CREATOR_PROFILE.md, CHANNEL_MEMORY.md, "
-            "CONTENT_STRATEGY.md, videos_journal.jsonl, lessons_ledger.jsonl). Supports load, search, note, lesson, "
-            "video, reflect, git_status, pull, and push ('chore(memory): ... [skip ci]' — zero VERSION bump)."
+            "CONTENT_STRATEGY.md, videos_journal.jsonl, lessons_ledger.jsonl, analytics_snapshots.jsonl, seo_changes.jsonl). "
+            "Supports load, search, history, note, lesson, video, analytics_snapshot, seo_change, reflect, git_status, pull, and push ('[skip ci]')."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["load", "search", "note", "lesson", "video", "reflect", "git_status", "pull", "push"],
+                    "enum": [
+                        "load", "search", "history", "note", "lesson", "video",
+                        "analytics_snapshot", "seo_change", "reflect", "git_status", "pull", "push",
+                    ],
                     "default": "load",
                 },
                 "query": {"type": "string"},
+                "canonical_key": {"type": "string"},
+                "post_id": {"type": "string"},
+                "platform_post_id": {"type": "string"},
+                "snapshot": {"type": "object"},
+                "seo_change": {"type": "object"},
                 "target": {"type": "string", "enum": ["profile", "channel", "strategy"], "default": "channel"},
                 "note_action": {"type": "string", "enum": ["add", "patch", "remove"], "default": "add"},
                 "content": {"type": "string"},
@@ -1972,6 +1993,37 @@ def handle_tool_call(name: str, args: dict) -> dict:
             return load_repo_memory(recent_videos=int(args.get("recent_videos", 10)))
         if act == "search":
             return search_memory_history(args.get("query", ""), limit=int(args.get("limit", 10)))
+        if act == "history":
+            return get_video_memory_timeline(
+                query=args.get("query", ""),
+                canonical_key=args.get("canonical_key", ""),
+                post_id=args.get("post_id", ""),
+                platform_post_id=args.get("platform_post_id", ""),
+                limit=int(args.get("limit", 20)),
+            )
+        if act == "analytics_snapshot":
+            sn = args.get("snapshot") or {}
+            return record_analytics_snapshot(
+                canonical_key=sn.get("canonical_key") or args.get("canonical_key", ""),
+                platform=sn.get("platform", "youtube"),
+                post_id=sn.get("post_id") or args.get("post_id", ""),
+                platform_post_id=sn.get("platform_post_id") or args.get("platform_post_id", ""),
+                title=sn.get("title", ""),
+                action=sn.get("action", "manual_check"),
+                metrics=sn.get("metrics") or sn,
+            )
+        if act == "seo_change":
+            sc = args.get("seo_change") or {}
+            return record_seo_change(
+                canonical_key=sc.get("canonical_key") or args.get("canonical_key", ""),
+                platform=sc.get("platform", "youtube"),
+                post_id=sc.get("post_id") or args.get("post_id", ""),
+                video_id=sc.get("video_id") or args.get("platform_post_id", ""),
+                before=sc.get("before"),
+                after=sc.get("after"),
+                baseline_metrics=sc.get("baseline_metrics"),
+                reason=sc.get("reason", ""),
+            )
         if act == "note":
             return upsert_memory_note(
                 target=args.get("target", "channel"),
@@ -2363,6 +2415,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 youtube_options=args.get("youtube_options"),
                 thumbnail_url=args.get("cover_url"),
                 wait=bool(args.get("wait", True)),
+                sync_git=bool(args.get("sync_git", False)),
             )
         if act == "edit_youtube_video":
             return edit_youtube_video(
@@ -2374,6 +2427,7 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 srt_path=args.get("srt_path"),
                 srt_language=args.get("srt_language", "hi"),
                 wait=bool(args.get("wait", True)),
+                sync_git=bool(args.get("sync_git", False)),
             )
         if act == "hide_post":
             return hide_post(post_id=args.get("post_id", ""))
@@ -2444,6 +2498,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
             entity=args.get("entity", "posts"),
             limit=int(args.get("limit", 50)),
             cursor=args.get("cursor", ""),
+            record_snapshot=bool(args.get("record_snapshot", True)),
+            canonical_key=args.get("canonical_key", ""),
         )
 
     if name == "zernio_inbox_and_comments":

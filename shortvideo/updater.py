@@ -36,6 +36,8 @@ _LEDGER_REL_FILES = {
     "memory/CONTENT_STRATEGY.md",
     "memory/videos_journal.jsonl",
     "memory/lessons_ledger.jsonl",
+    "memory/analytics_snapshots.jsonl",
+    "memory/seo_changes.jsonl",
 }
 
 

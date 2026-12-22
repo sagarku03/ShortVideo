@@ -655,6 +655,11 @@ def record_rendered_video(
         ckey = dup["matched_video"]["canonical_key"]
 
     now = _now_iso()
+    try:
+        from .repo_memory import to_ist_iso as _to_ist_iso
+        now_ist = _to_ist_iso(now)
+    except Exception:
+        now_ist = None
     new_rec = {
         "canonical_key": ckey,
         "topic": resolved_topic,
@@ -674,6 +679,7 @@ def record_rendered_video(
         "output_path": str(output_path) if output_path else None,
         "project_dir": str(Path(config_path).parent) if config_path else None,
         "rendered_at": now,
+        "rendered_at_ist": now_ist,
     }
     # Strip empty None optional fields cleanly
     new_rec = {k: v for k, v in new_rec.items() if v is not None or k in ("platforms", "concept_tags", "aliases")}
@@ -698,14 +704,43 @@ def record_rendered_video(
         sync_mirrors=(ledger_path is None),
     )
 
+    if ledger_path is None:
+        try:
+            from .repo_memory import allow_live_repo_memory, record_video_journal
+
+            if allow_live_repo_memory():
+                record_video_journal({
+                    "canonical_key": ckey,
+                    "topic": resolved_topic,
+                    "title": new_rec.get("title"),
+                    "status": "rendered",
+                    "duration_sec": new_rec.get("duration_sec"),
+                    "resolution": new_rec.get("resolution"),
+                    "fps": new_rec.get("fps"),
+                    "rendered_at": now,
+                    "rendered_at_ist": now_ist,
+                })
+        except Exception:
+            pass
+
     git_res = None
     if sync_git and ledger_path is None:
         short_name = (new_rec.get("title") or ckey)[:45]
-        git_res = sync_ledger_to_github(
-            ledger_path=DEFAULT_REPO_LEDGER_PATH,
-            commit_message=f"chore(memory): auto-save built video '{short_name}' [skip ci]",
-            push=True,
-        )
+        try:
+            from .repo_memory import sync_memory_with_git
+
+            gm = sync_memory_with_git(action="push", message=f"auto-save built video '{short_name}'")
+            git_res = {"synced": True, **gm} if gm.get("ok") else sync_ledger_to_github(
+                ledger_path=DEFAULT_REPO_LEDGER_PATH,
+                commit_message=f"chore(memory): auto-save built video '{short_name}' [skip ci]",
+                push=True,
+            )
+        except Exception:
+            git_res = sync_ledger_to_github(
+                ledger_path=DEFAULT_REPO_LEDGER_PATH,
+                commit_message=f"chore(memory): auto-save built video '{short_name}' [skip ci]",
+                push=True,
+            )
 
     return {
         "recorded": True,
@@ -839,8 +874,12 @@ def mark_video_published(
     if matched_idx is None and not resolved_topic and not resolved_title:
         raise ValueError("No topic/title provided and no rendered video found in ledger to mark published.")
 
-    norm_platforms = _normalize_platforms(platforms, default_all=True)
     now = _now_iso()
+    try:
+        from .repo_memory import to_ist_iso as _to_ist_iso
+        now_ist = _to_ist_iso(now)
+    except Exception:
+        now_ist = None
 
     if matched_idx is not None:
         base = dict(videos[matched_idx])
@@ -865,6 +904,7 @@ def mark_video_published(
         config_path=Path(config_path) if config_path else None,
         output_path=Path(cfg.get("output_path")) if cfg.get("output_path") else None,
     )
+    norm_platforms = _normalize_platforms(platforms, default_all=True)
     pub_rec = {
         "canonical_key": base_key,
         "topic": base_topic,
@@ -874,6 +914,7 @@ def mark_video_published(
         "concept_tags": sorted(auto_concepts),
         "aliases": alias_list,
         "published_at": now,
+        "published_at_ist": now_ist,
     }
     if details.get("header_line1"):
         pub_rec["header_line1"] = details["header_line1"]
@@ -903,7 +944,7 @@ def mark_video_published(
 
     written = save_published_ledger(ledger, ledger_path=ledger_path, sync_mirrors=(ledger_path is None))
 
-    # Also update channel_memory.json summary counter safely
+    # Also update channel_memory.json summary counter & videos_journal.jsonl safely
     if ledger_path is None:
         try:
             from .analytics_memory import load_channel_memory, _save_channel_memory
@@ -914,15 +955,41 @@ def mark_video_published(
             _save_channel_memory(mem)
         except Exception:
             pass
+        try:
+            from .repo_memory import allow_live_repo_memory, record_video_journal
+
+            if allow_live_repo_memory():
+                record_video_journal({
+                    "canonical_key": base_key,
+                    "topic": base_topic,
+                    "title": base_title,
+                    "status": "published",
+                    "platforms": norm_platforms,
+                    "platform_urls": urls_clean or None,
+                    "published_at": now,
+                    "published_at_ist": now_ist,
+                })
+        except Exception:
+            pass
 
     git_res = None
     if sync_git and ledger_path is None:
         short_name = (merged_rec.get("title") or base_key)[:45]
-        git_res = sync_ledger_to_github(
-            ledger_path=DEFAULT_REPO_LEDGER_PATH,
-            commit_message=f"chore(memory): mark '{short_name}' published [skip ci]",
-            push=True,
-        )
+        try:
+            from .repo_memory import sync_memory_with_git
+
+            gm = sync_memory_with_git(action="push", message=f"mark '{short_name}' published")
+            git_res = {"synced": True, **gm} if gm.get("ok") else sync_ledger_to_github(
+                ledger_path=DEFAULT_REPO_LEDGER_PATH,
+                commit_message=f"chore(memory): mark '{short_name}' published [skip ci]",
+                push=True,
+            )
+        except Exception:
+            git_res = sync_ledger_to_github(
+                ledger_path=DEFAULT_REPO_LEDGER_PATH,
+                commit_message=f"chore(memory): mark '{short_name}' published [skip ci]",
+                push=True,
+            )
 
     return {
         "status": "published",
