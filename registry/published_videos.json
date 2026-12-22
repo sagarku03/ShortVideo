@@ -1,8 +1,46 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-21T08:24:46+00:00",
+  "updated_at": "2026-12-22T01:42:44+00:00",
   "videos": [
+    {
+      "canonical_key": "deepfake_voice_video_100_asli_jaisa",
+      "topic": "Agar Kal Se Deepfake Voice Aur Video 100% Asli Jaisa Ban Jaye Toh Trust Kaise Bachega?",
+      "title": "Agar 3 Sec Mein Awaz Copy Ho? 📞",
+      "status": "rendered",
+      "platforms": [],
+      "concept_tags": [
+        "100",
+        "3",
+        "asli",
+        "awaz",
+        "bachega",
+        "ban",
+        "copy",
+        "deepfake",
+        "jaisa",
+        "kaise",
+        "second",
+        "trust",
+        "video",
+        "voice"
+      ],
+      "aliases": [
+        "Agar 3 Sec Mein Awaz Copy Ho? 📞",
+        "Agar Kal Se Deepfake Voice Aur Video 100% Asli Jaisa Ban Jaye Toh Trust Kaise Bachega?"
+      ],
+      "header_line1": "Agar 3 Sec Mein",
+      "header_line2": "Awaz Copy Ho? 📞",
+      "script_text": "Agar 3 second mein koi aapke Papa ki awaz copy kar le toh? Ek asli case mein nakli video call par 200 crore rupaye udd gaye. Itna paisa jitne mein aapke poore mohalle ke sau ghar aa jayein. Socho, video call par dikhne waale saare boss AI nikle. Par asli dar paison ka nahi, bharose ke tootne ka hai. Jab aankh aur kaan dhokha khayein, toh sach bhi jhooth lagega. Toh phir kal se trust bachega kaise? Pehla, har ghar ka ek secret password banao. Paise bhejne se pehle woh secret password poochho. Doosra, call kaat kar unke saved number par milao. Teesra, apps har asli video par digital tick dikhayenge. Par live call mein sirf aapki hoshiyari hi kaam aayegi. Aap apni family ke liye kya karoge? A, ghar ka secret password, ya B, call kaat kar wapas milana?",
+      "word_count": 140,
+      "duration_sec": 52.43,
+      "resolution": "1440x2560",
+      "fps": 60,
+      "output_filename": "agar_3_sec_mein_awaz_copy_ho.mp4",
+      "output_path": "/sdcard/Download/ShortVideos/agar_3_sec_mein_awaz_copy_ho.mp4",
+      "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/deepfake_voice_video_trust_kya_hoga",
+      "rendered_at": "2026-12-22T01:42:44+00:00"
+    },
     {
       "canonical_key": "human_saanp_har_year_baar_apni",
       "topic": "Agar Insaan Saanp Ki Tarah Har Saal Ek Baar Apni Poori Purani Skin Utaar De Toh?",
