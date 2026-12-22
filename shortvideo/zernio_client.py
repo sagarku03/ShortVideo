@@ -344,7 +344,7 @@ def zernio_request(
 def wait_for_job(
     job_id_or_location: str,
     *,
-    timeout_sec: float = 120.0,
+    timeout_sec: float = 300.0,
     interval_sec: float = 2.0,
     api_key: str | None = None,
     platform: str | None = None,
@@ -389,6 +389,47 @@ def wait_for_job(
         code="job_timeout",
         retryable=True,
     )
+
+
+def _curl_put_upload(
+    curl_bin: str,
+    put_url: str,
+    src: Path,
+    mime: str,
+    *,
+    is_local: bool = False,
+) -> tuple[int, str]:
+    """Stream a file PUT via curl across IPv6/HTTP2 -> auto/HTTP2 -> HTTP/1.1 profiles."""
+    profiles = [["--http1.1"]] if is_local else [["-6", "--http2"], ["--http2"], ["--http1.1"]]
+    last_err = ""
+    for proto_flags in profiles:
+        cmd = [
+            curl_bin, *proto_flags, "-sS",
+            "--connect-timeout", "25",
+            "--keepalive-time", "20",
+            "--retry", "2",
+            "--retry-delay", "5",
+            "--retry-all-errors",
+            "--max-time", "1200",
+            "-o", os.devnull,
+            "-w", "%{http_code}",
+            "-H", "Expect:",
+            "-H", f"Content-Type: {mime}",
+            "-T", str(src),
+            put_url,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        code_str = (res.stdout or "").strip()
+        if res.returncode == 0 and code_str.isdigit():
+            code = int(code_str)
+            if 200 <= code < 300:
+                return code, ""
+            if 400 <= code < 500:
+                return code, (res.stderr or "").strip()
+            last_err = f"HTTP {code}"
+        else:
+            last_err = (res.stderr or "").strip() or f"curl rc={res.returncode}"
+    return 0, last_err
 
 
 def upload_local_media(
@@ -459,63 +500,58 @@ def upload_local_media(
 
     safe_put_url = assert_safe_external_https_url(upload_url)
     # SECURITY: NEVER send Authorization Bearer token to external object-storage URL!
+    put_host = (urlparse(safe_put_url).hostname or "").lower()
+    is_local_put = put_host in ("127.0.0.1", "localhost", "::1")
+    curl_bin = shutil.which("curl")
     put_status = 0
     last_exc: Exception | None = None
-    for attempt in range(2):
-        try:
-            put_status, _, _ = _send_http_request(
-                safe_put_url,
-                method="PUT",
-                headers={
-                    "Content-Type": mime,
-                    "Content-Length": str(st.st_size),
-                },
-                file_stream_path=src,
-                timeout_sec=300.0,
-            )
-            if 200 <= put_status < 300:
-                last_exc = None
-                break
-            if put_status < 500:
-                break
-        except (OSError, http.client.HTTPException, TimeoutError) as exc:
-            last_exc = exc
-        if attempt == 0:
-            time.sleep(2.0)
+    last_curl_err = ""
 
-    if not (200 <= put_status < 300):
-        curl_bin = shutil.which("curl")
-        if curl_bin:
-            curl_res = subprocess.run(
-                [
-                    curl_bin, "-sS", "--http1.1",
-                    "--connect-timeout", "25",
-                    "--keepalive-time", "20",
-                    "--retry", "3",
-                    "--retry-delay", "5",
-                    "--retry-all-errors",
-                    "--max-time", "600",
-                    "-o", os.devnull,
-                    "-w", "%{http_code}",
-                    "-H", f"Content-Type: {mime}",
-                    "-T", str(src),
+    # Large external uploads (>1 MB) avoid Python http.client IPv4/CLAT stalls by preferring curl IPv6+HTTP/2 first.
+    if curl_bin and not is_local_put and st.st_size >= 1_000_000:
+        put_status, last_curl_err = _curl_put_upload(
+            curl_bin, safe_put_url, src, mime, is_local=False
+        )
+
+    if not (200 <= put_status < 300) and not (400 <= put_status < 500):
+        py_attempts = 1 if (curl_bin and not is_local_put) else 2
+        for attempt in range(py_attempts):
+            try:
+                put_status, _, _ = _send_http_request(
                     safe_put_url,
-                ],
-                capture_output=True,
-                text=True,
-            )
-            code_str = (curl_res.stdout or "").strip()
-            if curl_res.returncode == 0 and code_str.isdigit():
-                put_status = int(code_str)
-                last_exc = None
+                    method="PUT",
+                    headers={
+                        "Content-Type": mime,
+                        "Content-Length": str(st.st_size),
+                    },
+                    file_stream_path=src,
+                    timeout_sec=180.0,
+                )
+                if 200 <= put_status < 300:
+                    last_exc = None
+                    break
+                if put_status < 500:
+                    break
+            except (OSError, http.client.HTTPException, TimeoutError) as exc:
+                last_exc = exc
+            if attempt + 1 < py_attempts:
+                time.sleep(2.0)
+
+    if not (200 <= put_status < 300) and curl_bin and (is_local_put or st.st_size < 1_000_000):
+        put_status, last_curl_err = _curl_put_upload(
+            curl_bin, safe_put_url, src, mime, is_local=is_local_put
+        )
+        if 200 <= put_status < 300:
+            last_exc = None
 
     if put_status < 200 or put_status >= 300:
-        if last_exc is not None:
+        detail = last_exc or last_curl_err
+        if detail:
             raise ZernioApiError(
-                f"Direct media PUT failed after retry + curl fallback: {last_exc}",
+                f"Direct media PUT failed after retry + curl fallback: {detail}",
                 status=502,
                 code="media_put_failed",
-            ) from last_exc
+            ) from (last_exc if isinstance(last_exc, BaseException) else None)
         raise ZernioApiError(
             f"Direct media PUT failed with HTTP {put_status}",
             status=put_status or 502,
