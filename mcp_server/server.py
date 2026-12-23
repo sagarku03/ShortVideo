@@ -953,8 +953,8 @@ CORE_TOOLS = [
                 "webhook_secret": {"type": "string", "description": "Optional webhook signing secret (whsec_...)."},
                 "ig_user_id": {"type": "string", "description": "Optional Meta IG User ID for Graph API fallback."},
                 "ig_access_token": {"type": "string", "description": "Optional Meta Graph API access token (stored encrypted)."},
-                "daily_target": {"type": "number", "description": "Safety Guard max posts/day (default 6)."},
-                "min_gap_minutes": {"type": "number", "description": "Safety Guard min gap in minutes (default 60)."},
+                "daily_target": {"type": "number", "description": "Safety Guard max posts/day (default 3)."},
+                "min_gap_minutes": {"type": "number", "description": "Safety Guard min gap in minutes (default 240 / 4h)."},
                 "window_start_ist": {"type": "string", "description": "Daily IST schedule start HH:MM (default 08:00)."},
                 "window_end_ist": {"type": "string", "description": "Daily IST schedule end HH:MM (default 22:00)."},
             },
@@ -1047,7 +1047,7 @@ CORE_TOOLS = [
             "Safety-guarded Zernio API v2 publisher & post manager for ShortVideo: auto-upload local MP4/PNG/SRT via presign, "
             "1-shot 'publish_video' across Instagram+YouTube+Facebook (v2 thumbnailUrl, playlists, synthetic-media flag, "
             "localizations, auto-updating published_videos.json), live YouTube video & published post edits, hide/pin, "
-            "logs, async job status, and daily safety guard (6/day, >=60m gap, 14-day duplicate protection)."
+            "logs, async job status, and daily safety guard (3/day, >=240m / 4h gap, 14-day duplicate protection)."
         ),
         "inputSchema": {
             "type": "object",

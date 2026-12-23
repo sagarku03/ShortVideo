@@ -8,7 +8,7 @@ Top YT descriptions use 3 natural numeric domino bullets with 2-4 Hindi/Hinglish
 §
 Instagram Reels growth relies on Watch Time + Sends per Reach (DM shares) + Originality; Facebook requires separate API posting (native IG->FB auto-share toggle never fires via Graph API).
 §
-Scene-1 human closeup reaction drove 17.0% IG skipRate and 8,787+ views on Petrol Rs 10 vs 29.1-30.4% skipRate on object-only openers; keep daily uploads capped at 1-2 spaced >=4-6h IST.
+Scene-1 human closeup reaction drove 17.0% IG skipRate and 8,787+ views on Petrol Rs 10 vs 29.1-30.4% skipRate on object-only openers; owner-configured 3 uploads/day spaced >=4h IST (Morning ~09:30-11:30, Afternoon ~14:00-16:00, Evening ~19:00-21:00 IST).
 §
 6-video YT audit (2026-12-22): Top YT hits hold >=69.5% at t=0.90 vs Petrol 40.2% (15-23s dry macro cliff). Replace macro jargon & <=1.7 LU flat voice compression with personal/family twists (Bhasha 'ghar ke taane' drove 115% replay spike), real A-vs-B comment triggers (0 organic comments on #1-#5), and clean phrase-locked visual pacing.
 §

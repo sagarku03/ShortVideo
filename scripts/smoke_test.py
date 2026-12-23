@@ -1864,12 +1864,13 @@ def main():
                 now_unix_sec=1766005000,
             )["reason"] == "timestamp_out_of_window"
 
-            # 4) ShortVideo Safety Guard defaults (6/day, 60m gap, duplicate guard)
+            # 4) ShortVideo Safety Guard defaults (3/day across Morning/Afternoon/Evening, 240m/4h gap, duplicate guard)
             g_cfg = get_guard_config()
-            assert g_cfg["dailyTarget"] == 6 and g_cfg["minGapMinutes"] == 60 and g_cfg["handle"] == "@SochWhatIf", g_cfg
+            assert g_cfg["dailyTarget"] == 3 and g_cfg["minGapMinutes"] == 240 and g_cfg["handle"] == "@SochWhatIf", g_cfg
+            assert len(g_cfg["dailySlotsIst"]) == 3, g_cfg["dailySlotsIst"]
             g_upd = update_guard_config({"dailyTarget": 8})
             assert g_upd["dailyTarget"] == 8
-            update_guard_config({"dailyTarget": 6})
+            update_guard_config({"dailyTarget": 3, "minGapMinutes": 240})
             sens = evaluate_publish_safety(content="suicide guide")
             assert sens["allowed"] is False and sens["code"] == "sensitive_content_blocked"
 
@@ -2000,7 +2001,7 @@ def main():
                 create_connection(platform="youtube")
                 assert any(c["path"] == "/v2/connections" and c["body"].get("profileId") == "prof_yt_01" for c in z_captured)
                 q_res = setup_daily_queue(platform="youtube", name="sochwhatif-yt")
-                assert q_res["success"] is True and q_res["slotsPerDay"] == 6 and q_res["weeklySlotsCount"] == 42, q_res
+                assert q_res["success"] is True and q_res["slotsPerDay"] == 3 and q_res["weeklySlotsCount"] == 21, q_res
                 assert any(c["path"] == "/v2/profiles/prof_yt_01/queues" for c in z_captured)
 
                 # Verify 'reel' contentType stripped, v2 thumbnailUrl used (never instagramThumbnail), profileId omitted when platforms set, ZERO auth leaked on PUT

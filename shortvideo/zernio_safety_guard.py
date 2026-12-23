@@ -53,41 +53,57 @@ def _nudge_off_round_tick(minute: int) -> int:
 
 def generate_human_daily_slots_ist(
     *,
-    target_count: int = 6,
-    min_gap_minutes: int = 60,
+    target_count: int = 3,
+    min_gap_minutes: int = 240,
     window_start_ist: str = _DEFAULT_WIN_START,
     window_end_ist: str = _DEFAULT_WIN_END,
 ) -> list[str]:
     """Generate randomized, non-uniform IST slots inside window while respecting min_gap_minutes."""
-    count = max(1, min(25, int(target_count or 6)))
-    min_gap = max(15, min(360, int(min_gap_minutes or 60)))
-    start_min = _parse_hhmm_to_min(window_start_ist, 480) + 4
+    count = max(1, min(25, int(target_count or 3)))
+    min_gap = max(15, min(360, int(min_gap_minutes or 240)))
+    start_min = _parse_hhmm_to_min(window_start_ist, 510) + 4
     end_min = max(start_min + min_gap, _parse_hhmm_to_min(window_end_ist, 1320) - 4)
     span = end_min - start_min
 
-    evening_count = max(1, round(count * 0.5))
-    afternoon_count = max(1, round(count * 0.3)) if count >= 3 else 0
-    morning_count = max(0, count - evening_count - afternoon_count)
+    # Guarantee 1 Morning + 1 Afternoon + 1 Evening Prime wave when publishing 3 Shorts/Reels/day
+    if count == 1:
+        morning_count, afternoon_count, evening_count = 0, 1, 0
+    elif count == 2:
+        morning_count, afternoon_count, evening_count = 1, 0, 1
+    elif count == 3:
+        morning_count, afternoon_count, evening_count = 1, 1, 1
+    else:
+        evening_count = max(1, round(count * 0.45))
+        afternoon_count = max(1, round(count * 0.3))
+        morning_count = max(0, count - evening_count - afternoon_count)
+
+    # Evenly partitioned wave windows with >=min_gap headroom for every slot
+    m_end = start_min + round(span * 0.32)
+    a_start = max(start_min + round(span * 0.34), (start_min + min_gap) if morning_count else start_min)
+    a_end = start_min + round(span * 0.66)
+    e_start = max(start_min + round(span * 0.68), a_start + (min_gap if afternoon_count else 0))
 
     waves = [
-        {"name": "morning", "start": start_min, "end": start_min + round(span * 0.34), "slots": morning_count},
-        {"name": "afternoon", "start": start_min + round(span * 0.34) + min_gap, "end": start_min + round(span * 0.68), "slots": afternoon_count},
-        {"name": "evening_prime", "start": start_min + round(span * 0.68) + max(15, round(min_gap * 0.5)), "end": end_min, "slots": evening_count},
+        {"name": "morning", "start": start_min, "end": max(start_min + 20, m_end), "slots": morning_count},
+        {"name": "afternoon", "start": a_start, "end": max(a_start + 20, a_end), "slots": afternoon_count},
+        {"name": "evening_prime", "start": e_start, "end": max(e_start + 20, end_min), "slots": evening_count},
     ]
 
+    total_target = sum(w["slots"] for w in waves)
     generated: list[dict[str, Any]] = []
     for w in waves:
         if w["slots"] <= 0:
             continue
-        w_span = max(w["slots"] * min_gap, w["end"] - w["start"])
+        w_span = max(20, w["end"] - w["start"])
         step = w_span / float(w["slots"])
         for i in range(w["slots"]):
+            rem_after = total_target - len(generated) - 1
+            max_allowed = end_min - rem_after * min_gap if min_gap * total_target <= span else end_min
+            min_allowed = (generated[-1]["minute"] + min_gap) if generated else start_min
             center = w["start"] + step * (i + 0.5)
-            jitter_span = max(4, int(step * 0.32))
+            jitter_span = max(4, min(25, int(step * 0.28)))
             cand = _nudge_off_round_tick(round(center + random.randint(-jitter_span, jitter_span)))
-            cand = max(start_min, min(end_min, cand))
-            if generated and (cand - generated[-1]["minute"]) < min_gap:
-                cand = _nudge_off_round_tick(generated[-1]["minute"] + min_gap + random.randint(2, 10))
+            cand = max(min_allowed, min(max(min_allowed, max_allowed), cand))
             if cand <= end_min:
                 generated.append({"minute": cand, "hhmm": _minutes_to_hhmm(cand)})
 
@@ -106,8 +122,8 @@ def generate_human_daily_slots_ist(
 DEFAULT_GUARD_CONFIG: dict[str, Any] = {
     "handle": "@SochWhatIf",
     "timezone": "Asia/Kolkata",
-    "dailyTarget": 6,
-    "minGapMinutes": 60,
+    "dailyTarget": 3,
+    "minGapMinutes": 240,
     "windowStartIst": _DEFAULT_WIN_START,
     "windowEndIst": _DEFAULT_WIN_END,
     "humanRandomScheduling": True,
