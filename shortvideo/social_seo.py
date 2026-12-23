@@ -90,10 +90,14 @@ _STOPWORDS_SEO = {
     "saath", "subah", "shaam", "raat", "samay", "waqt", "dukaan", "dukaanon",
     "asli", "bada", "badi", "bade", "chhota", "zyada", "sabse", "poore",
     "yehi", "wahi", "isse", "usse", "isliye", "kyunki", "jabki",
+    "kaisa", "kaisi", "kaise", "karod",
 }
 _GENERIC_HASHTAG_TOKENS = {
     "subah", "shaam", "raat", "din", "saal", "ghante", "hafte", "mahine",
     "saath", "kal", "aaj", "dukaanon", "dukaan", "cheez", "log", "logon", "kaam",
+    "toota", "toote", "utaari", "utaare", "sookh", "sookhe", "khatam", "bache",
+    "bachega", "hota", "hoti", "hote", "paida", "copy", "kaisi", "kaisa",
+    "crore", "lakh", "hazaar", "karod", "million", "billion",
 }
 _SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "us", "un", "uv", "ph"}
 
@@ -134,6 +138,15 @@ def expand_seo_seed_keywords(
         lw = w.lower()
         if lw.isdigit() and i + 1 < len(raw_words):
             nxt = raw_words[i + 1].lower()
+            scale_words = {"hazaar", "lakh", "crore", "karod", "million", "billion"}
+            unit_words = {"saal", "year", "years", "din", "day", "days", "rupaye", "rs", "km", "kg", "kilo", "litre", "liter", "percent", "ghante", "mahine", "log", "ghar"}
+            if nxt in scale_words and i + 2 < len(raw_words) and raw_words[i + 2].lower() in unit_words:
+                phrase = f"{lw} {nxt} {raw_words[i + 2].lower()}"
+                if phrase not in seen:
+                    seen.add(phrase)
+                    entities.append(phrase)
+                i += 3
+                continue
             if nxt not in _STOPWORDS_SEO and len(nxt) >= 2:
                 phrase = f"{lw} {nxt}"
                 if phrase not in seen:
@@ -171,11 +184,11 @@ def expand_seo_seed_keywords(
     clean_header = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", header_text or "").strip(" ?!.,:-")
     hinglish_entities = [
         e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e.isdigit())
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e in _SHORT_DOMAIN_TOKENS) and not e.isdigit()
     ]
     en_entities = [
         e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e.isdigit())
+        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e in _SHORT_DOMAIN_TOKENS) and not e.isdigit()
     ]
 
     lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
@@ -434,7 +447,7 @@ def generate_title_variants(
     clean_hdr = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(header_text or "")).strip()
     clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(topic or "")).strip()
     num_candidates = list(re.finditer(
-        r"\b(\d+(?:[.,]\d+)?(?:\s+(?:hazaar\s+crore|lakh\s+crore|hazaar|karod|crore|lakh|million|billion|sec|second|seconds|din|day|days|saal|year|years|percent|km|ghante|hafte|mahine)|[x%])?)\b",
+        r"\b(\d+(?:[.,]\d+)?(?:\s+(?:hazaar\s+crore|lakh\s+crore|hazaar|karod|crore|lakh|million|billion)(?:\s+(?:saal|year|years|din|day|days|rupaye|rs|km|kg|kilo|litre|liter|percent|ghante|mahine|log|ghar))?|\s+(?:sec|second|seconds|din|day|days|saal|year|years|percent|km|ghante|hafte|mahine|rupaye|kilo|kg|litre|liter)|[x%])?)\b",
         f"{topic} {base_title} {script_text}",
         re.I,
     ))
@@ -490,18 +503,37 @@ def generate_title_variants(
                 trimmed_words = list(hi_words[:3])
         else:
             trimmed_words = list(hi_words[:keep_n])
-            # Preserve critical What-If outcome verbs (e.g. "Band", "Gayab", "Free", "Maaf") instead of leaving dangling "Kal Se"
-            outcome_verbs = {"band", "bandh", "gayab", "free", "maaf", "sasta", "mehenga", "khatam", "zero", "ruk", "double", "aadha", "ulta"}
-            dropped = hi_words[keep_n:]
-            key_verb = next((w for w in dropped if w.lower().strip(":,-?!") in outcome_verbs), None)
-            if key_verb and all(w.lower().strip(":,-?!") != key_verb.lower().strip(":,-?!") for w in trimmed_words):
-                temporal_fill = {"aaj", "kal", "ab", "abhi", "se", "mein", "par"}
-                if len(trimmed_words) >= 3 and trimmed_words[-1].lower().strip(":,-?!") in temporal_fill:
-                    trimmed_words[-1] = key_verb
-                else:
-                    trimmed_words.append(key_verb)
-        trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an", "kal", "aaj"}
-        while len(trimmed_words) > 2 and trimmed_words[-1].lower().strip(":,-") in trailing_fillers:
+            # Ensure at least 2 real content words (never stop on 'Saanp Ki' or 'Duniya Ke')
+            content_count = sum(1 for w in trimmed_words if w.lower().strip(":,-?!") not in _STOPWORDS_SEO and w.lower().strip(":,-?!") not in {"tarah", "jaisa", "jaisi", "wale", "wali"})
+            idx_c = keep_n
+            while content_count < 2 and idx_c < len(hi_words) and len(trimmed_words) < 4:
+                nxt_w = hi_words[idx_c]
+                trimmed_words.append(nxt_w)
+                if nxt_w.lower().strip(":,-?!") not in _STOPWORDS_SEO and nxt_w.lower().strip(":,-?!") not in {"tarah", "jaisa", "jaisi", "wale", "wali"}:
+                    content_count += 1
+                idx_c += 1
+            # Preserve critical What-If outcome verbs (e.g. "Band", "Gayab", "Toota") & paired negation ("Na Toota")
+            outcome_verbs = {
+                "band", "bandh", "gayab", "free", "maaf", "sasta", "mehenga", "khatam",
+                "zero", "ruk", "double", "aadha", "ulta", "toota", "toote", "sookh",
+                "sookhe", "utaari", "utaare", "copy", "leak", "gir", "bahe", "badle", "chhile",
+                "skin",
+            }
+            dropped = hi_words[len(trimmed_words):]
+            verb_idx = next((idx for idx, w in enumerate(dropped) if w.lower().strip(":,-?!") in outcome_verbs), None)
+            if verb_idx is not None:
+                key_verb = dropped[verb_idx]
+                neg_tok = dropped[verb_idx - 1] if verb_idx > 0 and dropped[verb_idx - 1].lower().strip(":,-?!") in {"na", "nahi", "nahin"} else None
+                if all(w.lower().strip(":,-?!") != key_verb.lower().strip(":,-?!") for w in trimmed_words):
+                    temporal_fill = {"aaj", "kal", "ab", "abhi", "se", "mein", "par"}
+                    if neg_tok is not None:
+                        trimmed_words.extend([neg_tok, key_verb])
+                    elif len(trimmed_words) >= 3 and trimmed_words[-1].lower().strip(":,-?!") in temporal_fill:
+                        trimmed_words[-1] = key_verb
+                    else:
+                        trimmed_words.append(key_verb)
+        trailing_fillers = {"aur", "ya", "ka", "ke", "ki", "ko", "se", "mein", "par", "pe", "and", "or", "in", "on", "of", "the", "a", "an", "kal", "aaj", "kabhi", "na", "nahi", "nahin", "bhi", "toh", "tarah"}
+        while len(trimmed_words) > 1 and trimmed_words[-1].lower().strip(":,-") in trailing_fillers:
             trimmed_words.pop()
         short_lead = " ".join(trimmed_words).strip()
     else:
@@ -515,7 +547,7 @@ def generate_title_variants(
 
     scale_line = (
         f"{short_lead}: {concrete} Ka Asar?{em}"
-        if concrete
+        if concrete and concrete.lower() not in short_lead.lower()
         else f"{short_lead}: Sabse Pehle Kya Badlega?{em}"
     )
 
@@ -528,7 +560,7 @@ def generate_title_variants(
         trimmed_q = curiosity_title.rstrip(" ?!.,:-")
         if re.search(r"\btoh$", trimmed_q, re.I):
             expanded_q = f"{trimmed_q} Kya Hoga?{em}"
-        elif re.search(r"\b(?:band|bandh|free|maaf|sookh|gayab|khatam|mile|chale)\b", trimmed_q, re.I):
+        elif re.search(r"\b(?:band|bandh|free|maaf|sookh|gayab|khatam|mile|chale|toota|toote|utaari|utaare|copy|hote)\b", trimmed_q, re.I):
             expanded_q = f"{trimmed_q} Toh Kya Hoga?{em}"
         else:
             expanded_q = ""
@@ -629,17 +661,25 @@ def build_youtube_ai_citation_pack(
 
     natural_q = next(
         (
-            re.sub(r"^(?:agar\s+|kya\s+hoga\s+)", "", kw, flags=re.I).strip()
+            re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+|kya\s+hoga\s+)", "", kw, flags=re.I), flags=re.I).strip()
             for kw in seed_keywords
             if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw
+            and not re.search(r"\b(?:what\s+if|hindi\s+facts|shorts)\b", kw, re.I)
         ),
         seed_keywords[0] if seed_keywords else lead_q.rstrip("?!"),
     )
-    natural_q = re.sub(r"^(?:agar\s+)", "", natural_q, flags=re.I).strip() or lead_q.rstrip("?!")
+    natural_q = re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+)", "", natural_q, flags=re.I), flags=re.I).strip() or lead_q.rstrip("?!")
+    long_horizon = bool(re.search(r"\b(?:crore\s+saal|lakh\s+saal|hazaar\s+saal|century|sadiyon|itihaas|history|pangea)\b", f"{topic} {script_text}", re.I))
+    short_horizon = not long_horizon and bool(re.search(r"\b(?:hour|ghante|din|day|days|week|hafte|kal|subah|24|48|7\s+din)\b", f"{topic} {script_text}", re.I))
+    timeline_clause = (
+        f"Is What-If scenario mein {natural_q} ke Hour 1 se Day 7 tak kya-kya badalta:"
+        if short_horizon
+        else f"Is What-If scenario mein {natural_q} par kya-kya badalta:"
+    )
     desc_parts = [
         f"{summary_line}",
         "",
-        f"Is What-If scenario mein {natural_q} ke Hour 1 se Day 7 tak kya-kya badalta:",
+        timeline_clause,
         *[f"- {kp}" for kp in key_points],
         "",
         f"More What-If breakdowns: {watermark} | Speculative Science, Economy & World What-Ifs",
@@ -810,13 +850,14 @@ def build_multiplatform_seo_pack(
     )
     natural_search_kw = next(
         (
-            re.sub(r"^(?:agar\s+)", "", kw, flags=re.I).strip()
+            re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+)", "", kw, flags=re.I), flags=re.I).strip()
             for kw in seed_keywords
-            if len(kw.split()) >= 2 and len(kw.split()) <= 4 and "&" not in kw and "_" not in kw
+            if len(kw.split()) >= 2 and len(kw.split()) <= 5 and "&" not in kw and "_" not in kw
+            and not re.search(r"\b(?:what\s+if|hindi\s+facts|shorts|soch\s+what\s+if)\b", kw, re.I)
         ),
         seed_keywords[0] if seed_keywords else topic_str,
     )
-    natural_search_kw = re.sub(r"^(?:agar\s+)", "", natural_search_kw, flags=re.I).strip() or topic_str
+    natural_search_kw = re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+)", "", natural_search_kw, flags=re.I), flags=re.I).strip() or topic_str
     body_mid = " ".join(story_points).strip()
     if body_mid:
         if natural_search_kw.lower() not in body_mid.lower() and natural_search_kw.lower() not in ig_hook_line1.lower():

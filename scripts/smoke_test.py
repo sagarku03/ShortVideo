@@ -2713,6 +2713,32 @@ def main():
                 memory_dir=mem67,
             )
             assert snap_dedupe["snapshots_saved"] == 1 and (mem67 / "analytics_snapshots.jsonl").read_text(encoding="utf-8").count('"views": 3260') == 1, snap_dedupe
+
+            # v1.1.70 Compound time-unit & negation preservation ('Pangea Kabhi Na Toota' + '20 Crore Saal', zero 'Pangea Kabhi: 20 Crore Ka Asar?' / 'kya hoga scenario' / '#Kaisi')
+            pg_tvs = generate_title_variants(
+                "Agar 20 crore saal pehle Pangea kabhi na toota hota, toh aaj duniya kaisi hoti?",
+                "Agar Pangea Kabhi Na Toota? 🌍",
+                header_text="Agar Pangea Kabhi Na Toota? 🌍",
+            )
+            assert not any("pangea kabhi:" in v["title"].lower() or "20 crore ka asar" in v["title"].lower() for v in pg_tvs), pg_tvs
+            assert any("20 crore saal" in v["title"].lower() and "pangea kabhi na toota" in v["title"].lower() for v in pg_tvs), pg_tvs
+            pg_pack = build_multiplatform_seo_pack(
+                {
+                    "topic": "Agar 20 crore saal pehle Pangea kabhi na toota hota?",
+                    "title_lines": [[{"text": "Agar Pangea"}], [{"text": "Kabhi Na Toota? 🌍"}]],
+                    "phrases": [
+                        {"start": 0.0, "end": 3.0, "text": "Agar 20 crore saal pehle Pangea kabhi na toota hota?"},
+                        {"start": 3.0, "end": 6.0, "text": "Sabhi desh ek hi zameen par hote aur bina flight travel hota."},
+                        {"start": 6.0, "end": 9.0, "text": "Bharat Asia se na takrata toh Himalaya kabhi banta hi nahi."},
+                        {"start": 9.0, "end": 12.0, "text": "Dharti par aaj bhi dinosaurs ka raaj hota."},
+                        {"start": 12.0, "end": 15.0, "text": "Aap gaadi se duniya ghoomte ya Himalaya chunte?"},
+                    ],
+                },
+                ex_mp4,
+            )
+            assert "kya hoga scenario" not in pg_pack["instagram_reels"]["caption"].lower(), pg_pack["instagram_reels"]["caption"]
+            assert "Hour 1 se Day 7" not in pg_pack["youtube_shorts"]["description"], pg_pack["youtube_shorts"]["description"]
+            assert "#Kaisi" not in pg_pack["tags"] and "toota" not in pg_pack["tags"], pg_pack["tags"]
         finally:
             for k, old in _saved_byp.items():
                 if old is None:
