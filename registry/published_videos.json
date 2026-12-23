@@ -1,14 +1,17 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-23T09:17:50+00:00",
+  "updated_at": "2026-12-23T09:27:40+00:00",
   "videos": [
     {
       "canonical_key": "santa_india_har_ghar_aaye",
       "topic": "Agar Santa India Ke Har Ghar Aaye?",
-      "title": "30 Crore Ghar, Ek Raat Mein Gift! 🎅",
-      "status": "rendered",
-      "platforms": [],
+      "title": "Agar Santa India Ke Har Ghar Aaye?",
+      "status": "published",
+      "platforms": [
+        "instagram",
+        "youtube"
+      ],
       "concept_tags": [
         "30",
         "aaye",
@@ -28,14 +31,21 @@
       "header_line2": "Ek Raat Mein Gift! 🎅",
       "script_text": "Agar kal Santa aapki balcony par utre, toh aage kya hoga? Aap sochoge woh aasani se gift rakhkar chala jayega. Par tees crore gharon ke aasman par pohanchte hi uska hisaab palat jayega! Sabse pehle toh Bharat ke zyadatar gharon mein chimney hi nahi hoti. Isliye Santa AC pipe ya balcony ki lohe ki grill mein phas jayega. Aur chhat par reindeer kabootar wali jaali aur sukhte kapdon mein ulajh jayegi! Lekin asli musibat toh aapke niche society gate par khadi hogi. Lal suit dekhkar guard bhaiya pehle register par aapka flat number likhwayenge. Phir woh intercom par poochenge — sir, yeh koi rishtedar aaye hain kya? Asli ginti se Santa ko har second hazaaron ghar ghumne honge. Par subah aapki mummy use bina garam chai samosa khilaye jaane nahi dengi! Chai peete peete Santa thak kar Blinkit wale ko apna kaam de dega. Agar Santa aapki chhat par phas jaye, toh pehle kya karoge?",
       "word_count": 155,
-      "duration_sec": 49.82,
+      "duration_sec": 49.68,
       "resolution": "1440x2560",
       "fps": 60,
       "output_filename": "30_crore_ghar_ek_raat_mein_gift.mp4",
       "output_path": "/sdcard/Download/ShortVideos/30_crore_ghar_ek_raat_mein_gift.mp4",
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/santa_india_har_ghar",
       "rendered_at": "2026-12-23T09:17:50+00:00",
-      "rendered_at_ist": "2026-12-23T14:47:50+05:30"
+      "rendered_at_ist": "2026-12-23T14:47:50+05:30",
+      "published_at": "2026-12-23T09:27:40+00:00",
+      "published_at_ist": "2026-12-23T14:57:40+05:30",
+      "platform_urls": {
+        "instagram": "https://www.instagram.com/reel/DhSTbo_PJhI/",
+        "youtube": "https://www.youtube.com/watch?v=ogm5jR-xxP0"
+      },
+      "notes": "Auto-published via Zernio postId=6b2b93a46126c8fa3274214e"
     },
     {
       "canonical_key": "human_skin_paudhon_dhoop_pet_bharne",
