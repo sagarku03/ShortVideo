@@ -1186,6 +1186,7 @@ def publish_video_via_zernio(
     is_draft: bool = False,
     is_trial: bool = False,
     upload_subtitles: bool = False,
+    auto_first_comment: bool = False,
     mark_published_in_ledger: bool = True,
     sync_git: bool = False,
     validate_only: bool = False,
@@ -1298,7 +1299,7 @@ def publish_video_via_zernio(
     merged_ig_opts = {
         "shareToFeed": True,
         "isAiGenerated": True,
-        **({"firstComment": pinned_comment} if pinned_comment else {}),
+        **({"firstComment": pinned_comment} if (auto_first_comment and pinned_comment) else {}),
         **dict(instagram_options or {}),
     }
 
@@ -1311,9 +1312,13 @@ def publish_video_via_zernio(
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
         **({"tags": yt_tags[:14]} if yt_tags else {}),
-        **({"firstComment": pinned_comment} if pinned_comment else {}),
+        **({"firstComment": pinned_comment} if (auto_first_comment and pinned_comment) else {}),
         **dict(youtube_options or {}),
     }
+
+    if not auto_first_comment:
+        merged_ig_opts.pop("firstComment", None)
+        merged_yt_opts.pop("firstComment", None)
 
     # YouTube enforces a hard 2 MB cap on custom thumbnails; auto-optimize oversized PNG covers to crisp JPEG.
     upload_cover = resolved_cover
