@@ -49,6 +49,7 @@ _DISALLOWED_TOPIC_RE = re.compile(
     r"crush|sigma|motivational|astrology|horoscope|rashifal|kundli|vastu|"
     r"murder|suicide|rape|gore|genocide|porn|nsfw|terrorism|communal riot|"
     r"share price|ipo gmp|lottery|exam result|men's basketball|womens basketball|live score|"
+    r"song|lyrics|dj\s+remix|ringtone|whatsapp\s+status|full\s+movie|trailer|teaser|web\s+series|bhojpuri|"
     r"bigg boss|box office|divorce|wedding|netanyahu|trump|biden|modi|rahul gandhi|"
     r"parliament|election|poll|vote|minister|tariff|bilateral|ceasefire|airstrike|hostage)\b",
     re.I,
@@ -82,67 +83,79 @@ _INDIA_EVERYDAY_RELATABLE_WORDS = {
 
 _OVERDONE_GENERIC_SCIFI_RE = re.compile(
     r"\b(?:gravity\s+(?:(?:switch(?:es|ed|ing)?|turns?|turned|goes)\s+off|band|gayab|off|disappears?)|"
-    r"earth\s+stops?\s+spinning|moon\s+disappears?|sun\s+vanishes?|humans?\s+disappear)\b",
+    r"earth\s+stops?\s+spinning|(?:moon|chand|sun|suraj|humans?)\s+(?:achanak\s+)?(?:disappears?|vanishes?|gayab\s+ho\s+jay))\b",
     re.I,
 )
 
-# Domain adapters converting clean live trend subjects into Ad-Safe Hinglish What-If scenarios
+_UNGROUNDED_MAGIC_RE = re.compile(
+    r"\b(?:achanak\s+ek\s+raat\s+mein\s+gayab|ek\s+pal\s+mein\s+gayab|bina\s+kisi\s+wajah\s+gayab)\b",
+    re.I,
+)
+
+_PLAUSIBLE_TRIGGER_WORDS = {
+    "asteroid", "takra", "solar", "storm", "cyber", "hack", "server", "outage", "strike",
+    "niyam", "law", "rule", "policy", "tax", "tariff", "mausam", "climate", "drought",
+    "flood", "ai", "gene", "medical", "satellite", "gps", "battery", "faisla", "machine",
+    "factory", "fuel", "dam", "network", "system", "research", "invention", "discovery",
+}
+
+# Domain adapters converting clean live trend subjects into Ad-Safe Hinglish Branching-Timeline What-If scenarios
 _DOMAIN_ADAPTERS = [
     {
         "category": "economy",
         "match": r"\b(?:gold|silver|sona|bitcoin|crypto|rupee|dollar|rbi|bank|banking|upi|tax|nifty|sensex|petrol|diesel|fuel|inflation|rent|emi)\b",
         "templates_hinglish": [
-            "Agar {entity} Ki Value Aaj Raat 10x Badh Ya Gir Jaye, Toh Aapke Ghar Ki Savings Ka Kya Hoga?",
-            "Agar {entity} Kal Subah Se Bilkul Free Ya Zero Ho Jaye, Toh Bharat Ki Market Kaise Chalegi?",
-            "Agar {entity} Kal 7 Din Ke Liye Poori Tarah Freeze Ho Jaye, Toh Sabse Pehle Kya Rukega?",
+            "Agar Naye Global Faisle Se {entity} Ki Keemat Aaj Raat 3 Guna Badh Jaye, Toh Ghar Se Bazaar Tak Aage Kya Hoga?",
+            "Agar Kal Subah Sarkar {entity} Par Naya Niyam Laga De, Toh Hamari Daily Zindagi Kaise Badlegi?",
+            "Agar Technical Crash Ki Wajah Se {entity} 7 Din Freeze Rahe, Toh Sabse Pehle Kya Asar Dikhega?",
         ],
         "title_tpls": [
-            "Agar {short_entity} 10x Crash Ho?",
-            "Agar {short_entity} 7 Din Freeze Ho?",
-            "Agar {short_entity} Kal Palat Jaye?",
+            "Agar {short_entity} 3x Badhe Toh?",
+            "Agar {short_entity} Niyam Badle?",
+            "Agar {short_entity} 7 Din Ruke?",
         ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "10x Palat Jaye? 💰",
+        "line2": "Niyam Badal Jaye? 💰",
         "worlds": [
             "World 1: Middle-Class Indian Living Room & Local Market Counter (warm daylight)",
-            "World 2: Stock Exchange & Digital Payment Terminal Screen Fallout (amber-blue)",
+            "World 2: Bank Counter & Household Budget Fallout (amber-blue contrast)",
         ],
     },
     {
         "category": "technology",
         "match": r"\b(?:ai|chatgpt|gemini|openai|google|apple|iphone|android|5g|6g|internet|server|outage|whatsapp|instagram|meta|youtube|cyber|hacker|drone|chip|semiconductor|tesla|starlink|robot|robots|quantum|battery)\b",
         "templates_hinglish": [
-            "Agar {entity} Kal 7 Din Ke Liye Poori Duniya Mein Band Ho Jaye, Toh Aapka Pehla Ghanta Kaisa Hoga?",
-            "Agar {entity} Aaj Se Har Jagah 100 Guna Tez Aur Free Ho Jaye, Toh Agle Saal Kya Badlega?",
-            "Agar {entity} Achanak Ek Raat Mein Gayab Ho Jaye, Toh Hamari Daily Zindagi Ki Raftar Kitni Rukegi?",
+            "Agar Ek Bade Cyber Attack Ya Server Crash Se {entity} 7 Din Ruk Jaye, Toh Aage Zindagi Kaise Chalegi?",
+            "Agar Aane Wale Saal Mein {entity} Har Ghar Mein 10x Tez Aur Sasta Ho Jaye, Toh Aage Kya Badlega?",
+            "Agar Kal Se {entity} Ka Naya AI Update Sabka Kaam Badal De, Toh Agle Mahine Kya Hoga?",
         ],
         "title_tpls": [
-            "Agar {short_entity} 7 Din Band Ho?",
-            "Agar {short_entity} Gayab Ho Jaye?",
-            "Agar {short_entity} 10x Badal Jaye?",
+            "Agar {short_entity} Crash Ho Toh?",
+            "Agar {short_entity} 10x Tez Ho?",
+            "Agar {short_entity} Badal Jaye?",
         ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "7 Din Band Ho Jaye? ⚡",
+        "line2": "System Badal Jaye? ⚡",
         "worlds": [
             "World 1: Bustling Indian Metro Commute With Frozen Phone Screens (warm morning)",
-            "World 2: Darkened Data Center Corridor & Analog Paper Backup Desk (stark red glow)",
+            "World 2: Darkened Server Corridor & Analog Paper Backup Desk (stark red glow)",
         ],
     },
     {
         "category": "science_space",
         "match": r"\b(?:isro|nasa|moon|chand|sun|solar|eclipse|grahan|asteroid|comet|mars|space|satellite|rocket|spacex|black hole|aurora|gaganyaan|chandrayaan|gravity|universe)\b",
         "templates_hinglish": [
-            "Agar {entity} Apni Jagah Se Sirf 5% Bhi Badal Jaye, Toh Agle 24 Ghante Mein Prithvi Par Kya Dikhega?",
-            "Agar Kal Subah {entity} Achanak Duniya Ki Nazar Ke Saamne 2x Kareeb Aa Jaye Toh?",
-            "Agar {entity} Ka Asar Seedha Aapke Shehar Ke Aasmaan Par Dikhe, Toh Pehli Cheez Kya Hogi?",
+            "Agar {entity} Ke Orbit Ya Raste Mein Real Badlav Aa Jaye, Toh Agle 48 Ghante Prithvi Par Kya Hoga?",
+            "Agar Kal Subah {entity} Ka Asar Satellites Aur Tides Par Padne Lage, Toh Duniya Mein Pehle Kya Badlega?",
+            "Agar {entity} Ki Wajah Se Bharat Ke Mausam Aur Raat-Din Badlein, Toh Aage Zindagi Kaisi Hogi?",
         ],
         "title_tpls": [
-            "Agar {short_entity} 5% Shift Ho?",
-            "Agar {short_entity} Earth Par Dikhe?",
-            "Agar {short_entity} Palat Jaye?",
+            "Agar {short_entity} Rasta Badle?",
+            "Agar {short_entity} Orbit Badle?",
+            "Agar {short_entity} Asar Dikhe?",
         ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "5% Hil Jaye Toh? 🚀",
+        "line2": "Takra Jaye Toh? 🚀",
         "worlds": [
             "World 1: Rooftop Night-Sky Observation Deck In India (deep indigo & glowing horizon)",
             "World 2: Global Tide & Space Control Room Map (stark radar cyan + orange)",
@@ -152,17 +165,17 @@ _DOMAIN_ADAPTERS = [
         "category": "earth_nature",
         "match": r"\b(?:rain|monsoon|heatwave|flood|earthquake|cyclone|glacier|ocean|river|ganga|yamuna|air|aqi|pollution|climate|volcano|himalaya|forest|wildlife)\b",
         "templates_hinglish": [
-            "Agar {entity} Ka Natural Pattern Ek Mahine Ke Liye Ulta Chale, Toh Hamare Shehron Mein Kya Badlega?",
-            "Agar Kal Se {entity} Poore Bharat Mein 10 Guna Zyada Tez Ho Jaye Toh?",
-            "Agar {entity} Achanak 30 Din Ke Liye Poori Tarah Tham Jaye, Toh Prakriti Kaise React Karegi?",
+            "Agar Badalte Mausam Ki Wajah Se {entity} Apna Pattern Badal Le, Toh Hamare Shehron Mein Aage Kya Hoga?",
+            "Agar Kal Se {entity} Poore Bharat Mein 3 Guna Zyada Tez Ho Jaye Toh Aage Zindagi Kaise Chalegi?",
+            "Agar Sookhe Ya Badlav Se {entity} 30 Din Tham Jaye, Toh Prakriti Aur Ghar Par Kya Asar Padega?",
         ],
         "title_tpls": [
-            "Agar {short_entity} Ulta Chale?",
-            "Agar {short_entity} 10x Badhe?",
+            "Agar {short_entity} Pattern Badle?",
+            "Agar {short_entity} 3x Badhe?",
             "Agar {short_entity} 30 Din Ruke?",
         ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "Ulta Chalne Lage? 🌍",
+        "line2": "Pattern Badal Jaye? 🌍",
         "worlds": [
             "World 1: Everyday Indian City Street & Riverfront Embankment (dramatic sky)",
             "World 2: Satellite Coastal Relief Map & Weather Radar Perspective (storm blue)",
@@ -172,8 +185,8 @@ _DOMAIN_ADAPTERS = [
         "category": "human_body",
         "match": r"\b(?:sleep|neend|brain|heart|dna|longevity|blood|vaccine|virus|sleepy|oxygen|nutrition|muscle|eye|vision|memory)\b",
         "templates_hinglish": [
-            "Agar Kal Se {entity} Insaan Ke Shareer Mein Hamesha Ke Liye Badal Jaye, Toh Roz Ki Zindagi Kaisi Hogi?",
-            "Agar Aaj Se Har Insaan Mein {entity} Ka Asar 2 Guna Tez Ho Jaye Toh?",
+            "Agar Future Medical Science Se Insaan Mein {entity} Badal Jaye, Toh Roz Ki Zindagi Aage Kaisi Hogi?",
+            "Agar Naye Gene Update Se Har Insaan Mein {entity} Ka Asar 2 Guna Tez Ho Jaye Toh Kya Badlega?",
         ],
         "title_tpls": [
             "Agar {short_entity} Badal Jaye?",
@@ -183,22 +196,22 @@ _DOMAIN_ADAPTERS = [
         "line2": "2x Badal Jaye Toh? 🧠",
         "worlds": [
             "World 1: Relatable Indian Morning Living Room Comic Scene (warm sunlight)",
-            "World 2: Clean X-Ray / Microscopic Human Biology Cutaway Illustration (crisp cyan)",
+            "World 2: Clean Microscopic Human Biology Cutaway Illustration (crisp cyan)",
         ],
     },
     {
         "category": "society_paradox",
         "match": r"\b(?:canal|strait|hormuz|suez|passport|visa|border|port|shipping|metro|train|flight|airport|highway|traffic|school|exam|workweek)\b",
         "templates_hinglish": [
-            "Agar {entity} System 30 Din Ke Liye Poori Tarah Band Ho Jaye, Toh Aapki Daily Life Mein Pehla Kya Badlega?",
-            "Agar Kal Se {entity} Poori Duniya Mein Bilkul Free Aur Open Ho Jaye Toh?",
+            "Agar Kisi Bade Strike Ya Naye Law Se {entity} 30 Din Ruk Jaye, Toh Aapki Daily Life Mein Aage Kya Hoga?",
+            "Agar Kal Se {entity} Poore Desh Mein Naye Niyam Se Bilkul Free Ho Jaye Toh Kya Badlega?",
         ],
         "title_tpls": [
             "Agar {short_entity} 30 Din Ruke?",
             "Agar {short_entity} Free Ho Jaye?",
         ],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "30 Din Band Ho? ⚠️",
+        "line2": "Niyam Badal Jaye? ⚠️",
         "worlds": [
             "World 1: Busy Indian Metro / Airport Gate Or Maritime Route (vivid daylight)",
             "World 2: Local Market Price Board & Empty Station Platform (amber twilight)",
@@ -208,11 +221,11 @@ _DOMAIN_ADAPTERS = [
         "category": "history",
         "match": r"\b(?:taj mahal|harappa|mughal empire|british empire|titanic|library of alexandria|ashoka|roman empire|ancient monument|indus valley|independence|partition|divided|separated|world war)\b",
         "templates_hinglish": [
-            "Agar Itihaas Mein {entity} Ka Ek Faisla Ulta Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Dikhti?",
+            "Agar Itihaas Mein {entity} Ka Woh Ek Faisla Alag Hua Hota, Toh Aaj 2026 Ka Bharat Aur Duniya Kaisi Hoti?",
         ],
-        "title_tpls": ["Agar {short_entity} Itihaas Palat Jaye?"],
+        "title_tpls": ["Agar {short_entity} Itihaas Badalta?"],
         "line1": "Agar {UPPER_ENTITY}",
-        "line2": "Kabhi Na Hota Toh? 🏛️",
+        "line2": "Alag Hua Hota Toh? 🏛️",
         "worlds": [
             "World 1: Dramatic Historical Turning-Point Hall (warm parchment contrast)",
             "World 2: Alternate Present-Day 2026 City Skyline (crisp cool slate)",
@@ -608,7 +621,7 @@ def _trend_to_whatif_candidate(item: dict, frame_offset: int = 0) -> dict | None
         hooks = [
             topic_text,
             f"Aaj {clean_subject} har jagah trend ho raha hai — par agar kal yeh 10x palat jaye toh aapka kya hoga?",
-            f"Sab {short_ent} ki baat kar rahe hain — lekin agar yeh kal se 7 din band ho jaye toh pehla asar kya dikhega?",
+            f"Sab {short_ent} ki baat kar rahe hain — lekin agar yeh kal se 7 din ruk jaye toh pehla asar kya dikhega?",
         ]
     else:
         clean_q = _smart_title_case(raw_q.rstrip("?"))
@@ -789,7 +802,10 @@ def score_topic_candidate(
     issues = []
     if _OVERDONE_GENERIC_SCIFI_RE.search(f"{topic} {' '.join(hooks)}") and everyday_hits == 0:
         velocity_score = max(48, velocity_score - 10)
-        issues.append("Overdone generic sci-fi trope — anchor to a fresh Indian daily-life twist or unexpected object scale.")
+        issues.append("Overdone generic sci-fi trope — anchor to a fresh Indian daily-life twist or plausible physical trigger.")
+    if _UNGROUNDED_MAGIC_RE.search(f"{topic} {' '.join(hooks)}") and not any(t in _PLAUSIBLE_TRIGGER_WORDS for t in toks):
+        velocity_score = max(44, velocity_score - 14)
+        issues.append("Ungrounded 'magic vanish' premise — explain HOW this could happen (e.g., asteroid impact, cyber failure, new law) so ages 15-50 trust it.")
     if not _is_safe_whatif_entity(f"{topic} {title}"):
         safety_score = 10
         issues.append("Violates @SochWhatIf Niche Lock or YPP Sensitive Events safety.")
@@ -833,6 +849,7 @@ def score_topic_candidate(
     ckey = candidate.get("canonical_key") or generate_canonical_key(f"{topic} {title}")
     is_recent = bool(suggested_history and ckey in suggested_history)
 
+    plausibility_ok = not _UNGROUNDED_MAGIC_RE.search(f"{topic} {' '.join(hooks)}")
     return {
         "canonical_key": ckey,
         "topic": topic,
@@ -844,6 +861,7 @@ def score_topic_candidate(
         "line1": line1,
         "line2": line2,
         "hooks": hooks,
+        "plausibility_grounded": plausibility_ok,
         "winner_hook": best_hook_res,
         "packaging_lint": pkg,
         "worlds": candidate.get("worlds", []),

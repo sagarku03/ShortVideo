@@ -272,8 +272,9 @@ CONCRETE_RE = re.compile(
 YOU_RE = re.compile(r"(?:\b(?:you|your|you're|youre|yourself|aap|aapka|aapki|aapko|tum|tumhara|tumhe|apna|apne|duniya|earth|bharat)\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|अपना|अपने|दुनिया|धरती|भारत)", re.I)
 STAKE_RE = re.compile(
     r"(?:\b(?:lose|lost|collapse|vanish|freeze|crash|destroy|wipeout|extinct|explode|shutdown|flood|war|fail|cost|risk|stop|never|die|dead|"
-    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|ruke|gayab|udega|ukhad)\b|"
-    r"खत्म|नुकसान|बर्बाद|तबाह|डूब|बंद|गायब|धमाका|भूकंप|खतरा)",
+    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|ruke|gayab|udega|ukhad|"
+    r"badlega|badlegi|badlenge|aage|kaisi|kaisa|timeline|nayi\s+duniya|asar|banegi|banega|bachega|chalegi|milegi)\b|"
+    r"खत्म|नुकसान|बर्बाद|तबाह|डूब|बंद|गायब|धमाका|भूकंप|खतरा|बदलेगा|बदलेगी|आगे)",
     re.I,
 )
 CURIOSITY_RE = re.compile(
@@ -830,6 +831,7 @@ _RELATABLE_MIRROR_RE = re.compile(
 _DEBATE_CHOICE_RE = re.compile(
     r"(?:\b(?:ya|chahiye\s+ya|chunoge|kaun\s+jeetega|ha\s+ya\s+na|behtar|tik\s+paoge|"
     r"bhagoge|sach\s+batana|apni\s+side|kya\s+karoge|kaunsa\s+rasta|option)\b.*\?|"
+    r"\b(?:kaisa|kaisi|kaise|kya\s+badlega|kya\s+hota|socho|lagta|sabse\s+pehle|apne\s+ghar|duniya\s+kaisi)\b.*\?|"
     r"\b(90%|zyada\s+tar\s+log)\b)",
     re.I,
 )
@@ -853,16 +855,16 @@ _DRY_MACRO_JARGON_RE = re.compile(
 
 def score_script(
     script_text: str,
-    wpm: float = 170.0,
+    wpm: float = 155.0,
     closing_line: str | None = None,
     mode: str = "shorts",
 ) -> dict:
-    """Audit narration script for 40-62s storytelling immersion (28-62s full band), simple Hindi, relatable scale analogies, and DM-share debate loop."""
+    """Audit narration script for 40-62s clear Hindi storytelling (15-50 comprehension, plausible trigger, branching flow, natural close)."""
     clean = script_text.strip()
     raw_sentences = _split_sentences_decimal_safe(clean)
     tokens = _extract_tokens(clean)
     word_count = len(tokens)
-    rate = max(90.0, float(wpm or 170.0))
+    rate = max(90.0, float(wpm or 155.0))
     est_dur = round((word_count / rate) * 60.0, 1)
 
     if word_count == 0 or not raw_sentences:
@@ -972,11 +974,16 @@ def score_script(
     gross_humor_hits = list(dict.fromkeys(m.group(0).lower() for m in _GROSS_HUMOR_RE.finditer(clean)))
     tail_window = " ".join(raw_sentences[-2:])
     has_debate_choice = bool(_DEBATE_CHOICE_RE.search(tail_window))
+    has_natural_ending = has_debate_choice or bool(loop_res.get("peak_end_satisfied"))
+    opening_3 = " ".join(raw_sentences[:3])
+    has_plausible_trigger = bool(
+        re.search(r"\b(?:agar|socho|maan\s+lo|kyunki|wajah|asteroid|takra|storm|crash|fail|niyam|law|science|faisla|pehle|roz|hamari)\b", opening_3, re.I)
+    )
 
     eng_score = (
         45
         + (22 if has_relatable_mirror else 0)
-        + (18 if has_debate_choice else 0)
+        + (18 if has_natural_ending else 0)
         + (9 if you_hits >= 2 else 0)
         + (8 if scale_analogy_hits else 0)
     )
@@ -1064,8 +1071,10 @@ def score_script(
         fixes.append("Insert a personal/family/ghar-level twist around 12-25s (e.g., Mummy ka rasoi bill, office chai, ghar ke taane) before zooming out.")
     if not has_relatable_mirror:
         fixes.append("Add 1 relatable everyday Indian scene (ghar, chai, office, padosi, bill, phone) to trigger organic Likes & DM Shares.")
-    if not has_debate_choice:
-        fixes.append("End with a relatable tribal 2-choice debate question (like 'Adrak ya Elaichi?') so viewers comment & DM friends without any CTA.")
+    if not has_natural_ending:
+        fixes.append("Close the branching story with a clear consequence realization or natural viewer reflection (no forced 'Option 1 ya Option 2' template).")
+    if not has_plausible_trigger:
+        fixes.append("Ground the opening 1-3 sentences with normal context and how/why this branching change happens so ages 15-50 follow immediately.")
 
     if loop_res["issues"]:
         swipe_risks.extend(loop_res["issues"])
@@ -1101,6 +1110,8 @@ def score_script(
             "middle_act_dry_cliff": middle_act_dry_cliff,
             "gross_humor_flags": gross_humor_hits[:4],
             "has_debate_choice": has_debate_choice,
+            "has_natural_ending": has_natural_ending,
+            "has_plausible_trigger": has_plausible_trigger,
         },
         "hook_score": hook_res,
         "loop_bridge": loop_res,

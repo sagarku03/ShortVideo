@@ -689,22 +689,12 @@ def build_youtube_ai_citation_pack(
 
     core_takeaway = key_points[-1] if key_points else summary_line
     closing_sent = sents[-1] if sents else ""
-    if closing_sent and "?" in closing_sent and re.search(r"\b(?:ya|vs|option|chunoge|chahiye)\b", closing_sent, re.I):
-        clean_closing = re.sub(
-            r"^\s*(?:toh\s+)?(?:aap\s+)?(?:kya\s+)?chunoge\s*[—–:\-]+\s*",
-            "",
-            closing_sent.strip(),
-            flags=re.I,
-        )
-        clean_closing = clean_closing[0].upper() + clean_closing[1:] if clean_closing else closing_sent
-        pinned_comment = (
-            f"Ghar mein sabse pehle kaun panic karega? {clean_closing} "
-            "Option 1 ya Option 2 — neeche likho aur us dost ko bhejo! 👇"
-        )
+    if closing_sent and "?" in closing_sent:
+        clean_closing = _clean_debate_question(closing_sent)
+        pinned_comment = clean_closing if len(clean_closing) >= 18 else closing_sent.strip()
     else:
         pinned_comment = (
-            f"Asli sawaal: {core_takeaway} "
-            "Option 1 ya Option 2 — aapki side kya hai aur kaunsa dost sabse pehle confuse hoga? 👇"
+            f"Aapke hisaab se {core_takeaway.rstrip('.?!')} ke baad sabse pehle zindagi mein kya badalta? 👇"
         )
 
     visible_100 = yt_desc[:100]
@@ -844,9 +834,9 @@ def build_multiplatform_seo_pack(
     closing_sent = sents_all[-1] if sents_all else ""
     clean_q = _clean_debate_question(closing_sent)
     debate_line = (
-        f"Aap kya chunoge: {clean_q}"
+        clean_q
         if clean_q and "?" in clean_q
-        else "Aapke hisaab se sabse pehle kya badlega? Comment mein batao!"
+        else "Aapke hisaab se is scenario mein aage sabse pehle kya badlega? Comment mein batao!"
     )
     natural_search_kw = next(
         (

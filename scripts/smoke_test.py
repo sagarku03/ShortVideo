@@ -1333,7 +1333,7 @@ def main():
             True,
         )
         assert cart_payload.get("normalization") == "hi-IN", cart_payload
-        assert cart_payload["generation_config"]["speed"] >= 1.08, cart_payload
+        assert 0.94 <= cart_payload["generation_config"]["speed"] <= 1.05, cart_payload
         assert "acompressor=" in build_voice_fx_filter("clarity") and "acompressor=" in build_voice_fx_filter("warm_story")
 
         # Verify Multi-Platform SEO (YT Shorts GEO + IG 125-char + FB punch + 5 Title Variants + Humanizer + 3-Component Hook + Social Metrics + YT OSS)
@@ -1506,7 +1506,7 @@ def main():
             {"title_lines": ["Agar Bijli Band Ho?"], "phrases": [{"start": 0.0, "end": 4.0, "text": "Agar bijli band ho? Pehle pankha rukega. Par tanki sookhegi. Aap gaon bhagoge ya shehar mein tik paoge?"}]},
             ex_mp4,
         )
-        assert "Option 1 ya Option 2" in debate_seo["youtube_shorts"]["pinned_comment"], debate_seo["youtube_shorts"]["pinned_comment"]
+        assert "Option 1 ya Option 2" not in debate_seo["youtube_shorts"]["pinned_comment"] and len(debate_seo["youtube_shorts"]["pinned_comment"]) >= 18, debate_seo["youtube_shorts"]["pinned_comment"]
         assert "sochne par majboor kar dega" not in debate_seo["instagram_reels"]["caption"], debate_seo["instagram_reels"]["caption"]
         gross_res = _score_scr(
             "Agar kal gravity band ho? Log hawa mein udenge, susu udne lagegi aur poora shehar ek saath fart karega, toh ghar ke andar rahoge ya bahar?"
@@ -1528,6 +1528,16 @@ def main():
         assert len(debate_seo["instagram_reels"]["first_line_hook"]) <= 95, debate_seo["instagram_reels"]
         assert "Title:" not in md_seo.split("```text")[1], md_seo
         assert fin_res["render"]["multiplatform_seo"]["copy_paste_markdown"].count("```text") == 9, fin_res["render"]["multiplatform_seo"]
+
+        # Verify v1.1.72 Branching Timeline Storytelling + Plausible Premise + Natural Ending upgrades
+        branch_ok = _score_scr(
+            "Abhi hamari roz ki zindagi GPS par chalti hai. Par agar ek solar storm duniya ke GPS satellites fail kar de, toh aage kya hoga? Pehle din subah office jaate waqt hi road traffic aur delivery apps ruk jayenge. Isliye shahron mein kagaz ke nakshe wapas nikalne padenge. Bina phone map ke aapka pehla safar kaisa hoga?",
+        )
+        assert branch_ok["engagement_triggers"]["has_plausible_trigger"] is True and branch_ok["engagement_triggers"]["has_natural_ending"] is True, branch_ok["engagement_triggers"]
+        assert branch_ok["dimensions"]["HOOK_AND_PAYOFF"] >= 55 and branch_ok["dimensions"]["NO_CTA_ENGAGEMENT"] >= 80, branch_ok["dimensions"]
+        magic_vanish = _score_topic_cand({"topic": "Agar Chand achanak ek raat mein gayab ho jaye toh kya hoga?"})
+        grounded_pod = _score_topic_cand({"topic": "Agar ek bada asteroid Chand se takra kar uske tukde bikher de toh Prithvi par aage kya hoga?"})
+        assert grounded_pod["viral_score"] >= magic_vanish["viral_score"] and any("Ungrounded" in iss for iss in magic_vanish["issues"]), (magic_vanish, grounded_pod)
 
         try:
             _val_url("http://[::1]/")

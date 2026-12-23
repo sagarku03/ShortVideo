@@ -44,39 +44,39 @@ CARTESIA_SSE_ENDPOINT = "https://api.cartesia.ai/tts/sse"
 CARTESIA_VERSION = "2026-08-14"
 DEFAULT_ROHAN_VOICE_ID = "4877b818-c7fe-4c89-b1cf-eadf8e23da72"
 
-# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for clear ~165-185 WPM Shorts delivery without breath-squashing
+# Cartesia Sonic-3 / 3.6 generation_config defaults tuned for clear ~145-160 WPM Hinglish storytelling (15-50 age clarity, zero rushed word clipping)
 VOICE_STYLE_PRESETS = {
     "storyteller": {
         "speed": "normal",
-        "speed_ratio": 1.08,
+        "speed_ratio": 0.99,
         "emotion": ["curiosity:medium"],
         "sonic3_emotion": "curious",
         "recommended_fx": "clarity",
     },
     "urgent": {
-        "speed": "fast",
-        "speed_ratio": 1.11,
+        "speed": "normal",
+        "speed_ratio": 1.02,
         "emotion": ["surprise:high", "curiosity:high"],
         "sonic3_emotion": "excited",
         "recommended_fx": "clarity",
     },
     "mysterious": {
         "speed": "normal",
-        "speed_ratio": 1.05,
+        "speed_ratio": 0.96,
         "emotion": ["curiosity:high"],
         "sonic3_emotion": "mysterious",
         "recommended_fx": "broadcast",
     },
     "dramatic": {
         "speed": "normal",
-        "speed_ratio": 1.06,
+        "speed_ratio": 0.98,
         "emotion": ["anger:low", "curiosity:high"],
         "sonic3_emotion": "determined",
         "recommended_fx": "broadcast",
     },
     "documentary": {
         "speed": "normal",
-        "speed_ratio": 1.07,
+        "speed_ratio": 0.99,
         "emotion": [],
         "sonic3_emotion": "confident",
         "recommended_fx": "clarity",
@@ -778,13 +778,14 @@ def _trim_dead_air_and_realign(
     phrases: list[dict],
     duration: float,
     word_source: str,
-    max_pause_sec: float = 0.28,
+    max_pause_sec: float = 0.36,
 ) -> tuple[list[dict], float, bool, float, str]:
-    """Compress excessive dead-air in WAV below max_pause_sec while keeping dramatic vocal breathing room."""
+    """Compress only excessive long pauses (>=0.45s) while protecting soft word endings and natural breathing."""
     try:
-        vad_info = detect_speech_segments(out_resolved, min_silence=max(0.20, float(max_pause_sec)))
+        min_sil = max(0.45, float(max_pause_sec))
+        vad_info = detect_speech_segments(out_resolved, noise_db="-40dB", min_silence=min_sil)
         segs = vad_info.get("speech_segments") or []
-        has_lead_air = bool(segs and float(segs[0]["start"]) > 0.05)
+        has_lead_air = bool(segs and float(segs[0]["start"]) > 0.14)
         has_long_gaps = bool(vad_info.get("silences"))
         if segs and (has_lead_air or has_long_gaps):
             tight_tmp = out_resolved.with_name(f".{out_resolved.stem}.tight.wav")
@@ -792,7 +793,8 @@ def _trim_dead_air_and_realign(
                 out_resolved,
                 tight_tmp,
                 max_pause=max_pause_sec,
-                min_silence=max(0.20, float(max_pause_sec)),
+                noise_db="-40dB",
+                min_silence=min_sil,
             )
             os.replace(tight_tmp, out_resolved)
             new_dur = float(tight_res["new_duration"])
@@ -813,7 +815,7 @@ def synthesize_gemini_tts_wav(
     out_phrases_json: Path | None = None,
     out_vtt_path: Path | None = None,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.28,
+    max_pause_sec: float = 0.36,
     tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,
@@ -949,7 +951,7 @@ def generate_cartesia_voiceover(
     annotate_storytelling: bool = True,
     fallback_gemini: bool = True,
     tighten_dead_air: bool = True,
-    max_pause_sec: float = 0.28,
+    max_pause_sec: float = 0.36,
     tail_pad_sec: float = 0.25,
     sync_groq_words: bool = True,
     groq_api_key: str | None = None,

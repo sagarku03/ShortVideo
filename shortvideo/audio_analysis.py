@@ -199,11 +199,11 @@ def detect_speech_segments(
 def tighten_pauses(
     audio_path: str | Path,
     output_wav: str | Path,
-    max_pause: float = 0.16,
-    noise_db: str = "-35dB",
-    min_silence: float = 0.18,
+    max_pause: float = 0.30,
+    noise_db: str = "-40dB",
+    min_silence: float = 0.42,
 ) -> dict:
-    """Compress excessive pauses so total inter-phrase silence never exceeds max_pause (0.16s Shorts default)."""
+    """Compress excessive long pauses so inter-phrase silence stays natural without clipping word endings."""
     src = Path(audio_path)
     dst = Path(output_wav)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -229,13 +229,13 @@ def tighten_pauses(
 
     out_samples = []
     new_segments = []
-    pad_sec = 0.025  # tiny interior breath cushion per side (0.05s combined inside max_pause budget)
+    pad_sec = min(0.055, max(0.025, float(max_pause) * 0.18))  # generous word-ending cushion inside max_pause budget
     pad_samples = int(pad_sec * sr)
     fade_len = int(0.015 * sr)
 
     for idx, seg in enumerate(segs):
-        left_pad = int(0.012 * sr) if idx == 0 else pad_samples
-        right_pad = int(0.012 * sr) if idx == len(segs) - 1 else pad_samples
+        left_pad = int(0.035 * sr) if idx == 0 else pad_samples
+        right_pad = int(0.050 * sr) if idx == len(segs) - 1 else pad_samples
         s_idx = max(0, int(seg["start"] * sr) - left_pad)
         e_idx = min(len(samples), int(seg["end"] * sr) + right_pad)
         chunk = list(samples[s_idx:e_idx])
