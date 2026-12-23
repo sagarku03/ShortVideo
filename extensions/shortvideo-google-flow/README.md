@@ -1,4 +1,9 @@
-# ShortVideo Google Flow Studio (AntiGem plugin) — v1.2.6
+# ShortVideo Google Flow Studio (AntiGem plugin) — v1.3.1
+
+## What's new in v1.3.1 (Dec 2026 UI Sync, Verified Mobile Taps, Character Studio & UI Diagnostics)
+- **Phone Standard Mode submit hardening (`flow_composer_dom_helper.js` v37 + `FlowClient`)**: Excludes `flow-agent-mode-switch` / `.switch` / `Flow agent` from Submit button selection, verifies trusted native taps actually hit `Start generation` (`__agFlowTapHitCheck` + `submitSeq`), supports `14` image aspect ratios, `thinking_level` (`Low`/`Medium`/`High`), `image_resolution` (`1k`/`2k`), dynamic rotated `batchexecute` RPC capture, and `tileStats` generation fallback.
+- **Agent Mode `v23` (`flow_agent_controller.js` + `flow_agent_dom_helper.js` v23)**: Adds `setAgentVerified` trusted-tap escalation, Dec 2026 `Memory -> Add new` + `Use memory` sync, `Image defaults` (`1k/2k` & `Thinking level`), and `Characters` / `Avatars` icon scrubbing while keeping `TrustedHTML` (`replaceChildren`) CSP safety.
+- **5 New `flow_*` Tools (`66` total bundled `flow_*` tools, `110` unified MCP tools)**: `flow_get_model_status`, `flow_report_quota_and_fallback`, `flow_get_ui_diagnostics`, `flow_highlight_controls`, and `flow_open_character_studio`.
 
 ## What's new in v1.2.6 (Standard Mode Overhaul & Nov 2026 Model Alignment)
 - **Standard Mode speed & reliability**: `flow_composer_dom_helper.js` v25 + `flow_agent_dom_helper.js` v12 + `FlowClient` add modern toggle/icon-ratio selectors, 3–15s duration slider control, 3-tier paste fallback, chip clearing fallback, 1.8s missed-tap recovery (`dom_click` → `Enter`), `@mention` auto-reference attachment, orderly `download_folder` file output, and `remodifyPromptForSafety` safety retry.
@@ -32,7 +37,7 @@ The ShortVideo Google Flow Studio engine, built as an AntiGem MCP plugin. There 
 - Agent Mode tools: status, toggle, 100% autopilot settings ("Confirm before generating: Never"), persistent custom instructions (ShortVideo Flow Autopilot Director), approve-all, dispatch, 1–5000-item batch queue.
 - Storyboard analyzer: newest Flow Studio version, with Hindi 2D documentary preset and Devanagari scene markers. Also entity/@handle detection and master reference prompts.
 - Characters (generate / upload / rename / list / pipeline), references (upload / attach / batch attach), scene chaining via last frame, combine videos, GIF, upscale, edit / extend, downloads, project management.
-- All `61` deduplicated `flow_*` tools unified cleanly into ShortVideo's `94`-tool MCP server (`33` `shortvideo_*` + `61` `flow_*`).
+- All `66` deduplicated `flow_*` tools unified cleanly into ShortVideo's `110`-tool MCP server (`38` `shortvideo_*` + `6` `zernio_*` + `66` `flow_*`).
 - Skills: `shortvideo-google-flow` (main playbook with detail files), `hindi-2d-spy-documentary`, `retro-8bit-arcade-style`, `gemini-storyboard-director`, `matanyone-video-matting`.
 
 ## Architecture

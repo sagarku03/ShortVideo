@@ -4,7 +4,7 @@
     "service_worker": "background_worker.js",
     "type": "module"
   },
-  "description": "Bundled Google Flow Studio MCP plugin for @SochWhatIf ShortVideo: defaults to Nano Banana 2.1 (auto Nano Banana 2 Lite quota fallback), Standard & Agent modes, /asb/ chip tracking, TrustedHTML safety, and 61 deduplicated crystal-clear flow_* tools.",
+  "description": "Bundled Google Flow Studio MCP plugin for @SochWhatIf ShortVideo (v1.3.1): defaults to Nano Banana 2.1 (auto Nano Banana 2 Lite quota fallback, explicit Nano Banana 3 thinking/14-ratio support), Standard & Agent modes with verified Android submit taps, Character Studio, UI diagnostics, TrustedHTML safety, and 66 deduplicated flow_* tools.",
   "host_permissions": [
     "https://labs.google/*",
     "https://labs.google.com/*",
@@ -40,13 +40,22 @@
         "additionalProperties": false,
         "properties": {
           "aspect_ratio": {
-            "description": "Aspect ratio. Video supports 16:9 / 9:16.",
+            "description": "Aspect ratio (all 14 Flow image ratios supported; video supports 16:9 / 9:16; defaults to 3:4 for @SochWhatIf comic panels).",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
-              "9:16",
-              "1:1",
+              "3:2",
               "4:3",
-              "3:4"
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -217,6 +226,27 @@
             "maximum": 45,
             "minimum": 0,
             "type": "integer"
+          },
+          "thinking_level": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "description": "Image thinking level for Nano Banana 3 (Low / Medium / High)."
+          },
+          "image_resolution": {
+            "type": "string",
+            "enum": [
+              "1k",
+              "2k"
+            ],
+            "description": "Native image generation resolution (1k or 2k)."
+          },
+          "auto_fallback_model": {
+            "type": "boolean",
+            "description": "Auto step down on image quota limit (Nano Banana 2.1 -> Nano Banana 2 Lite; or Nano Banana 3 -> 2.1 -> 2 Lite). Default true."
           }
         },
         "type": "object"
@@ -333,8 +363,19 @@
           "aspect_ratio": {
             "description": "16:9, 9:16 or 1:1.",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
+              "3:2",
+              "4:3",
+              "5:4",
+              "1:8",
+              "1:4",
               "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
               "1:1"
             ],
             "type": "string"
@@ -362,6 +403,23 @@
           "video_model": {
             "description": "Default agent video model.",
             "type": "string"
+          },
+          "thinking_level": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "description": "Image thinking level for Nano Banana 3 (Low / Medium / High)."
+          },
+          "image_resolution": {
+            "type": "string",
+            "enum": [
+              "1k",
+              "2k"
+            ],
+            "description": "Native image generation resolution (1k or 2k)."
           }
         },
         "type": "object"
@@ -408,11 +466,20 @@
           "aspect_ratio": {
             "description": "Aspect ratio. Video supports 16:9 / 9:16.",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
-              "9:16",
-              "1:1",
+              "3:2",
               "4:3",
-              "3:4"
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -521,11 +588,20 @@
           "aspect_ratio": {
             "description": "Aspect ratio. Video supports 16:9 / 9:16.",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
-              "9:16",
-              "1:1",
+              "3:2",
               "4:3",
-              "3:4"
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -645,7 +721,7 @@
             "type": "string"
           },
           "quality": {
-            "description": "1080p, 2k or 4k.",
+            "description": "Target resolution: 2K, 4K, or 8K for images; 1080p or 4K for videos.",
             "type": "string"
           },
           "type": {
@@ -676,10 +752,11 @@
             "type": "string"
           },
           "resolution": {
-            "description": "Default 2K",
+            "description": "Image upscale resolution (2K, 4K, or 8K on supported models).",
             "enum": [
               "2K",
-              "4K"
+              "4K",
+              "8K"
             ],
             "type": "string"
           },
@@ -1135,11 +1212,20 @@
           "aspect_ratio": {
             "description": "Default 16:9",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
+              "3:2",
               "4:3",
-              "1:1",
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
               "3:4",
-              "9:16"
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -1208,6 +1294,27 @@
           },
           "wait_for_completion": {
             "type": "boolean"
+          },
+          "thinking_level": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "description": "Image thinking level for Nano Banana 3 (Low / Medium / High)."
+          },
+          "image_resolution": {
+            "type": "string",
+            "enum": [
+              "1k",
+              "2k"
+            ],
+            "description": "Native image generation resolution (1k or 2k)."
+          },
+          "auto_fallback_model": {
+            "type": "boolean",
+            "description": "Auto step down on image quota limit (Nano Banana 2.1 -> Nano Banana 2 Lite; or Nano Banana 3 -> 2.1 -> 2 Lite). Default true."
           }
         },
         "type": "object"
@@ -1523,11 +1630,20 @@
           "aspect_ratio": {
             "description": "Optional; default keeps the current aspect",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
+              "3:2",
               "4:3",
-              "1:1",
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
               "3:4",
-              "9:16"
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -1627,11 +1743,20 @@
             "default": "16:9",
             "description": "Target aspect ratio ('16:9' landscape, '9:16' vertical/shorts, '1:1' square).",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
-              "9:16",
-              "1:1",
+              "3:2",
               "4:3",
-              "3:4"
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -1716,7 +1841,23 @@
         "additionalProperties": false,
         "properties": {
           "aspect_ratio": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
+              "16:9",
+              "3:2",
+              "4:3",
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
+            ]
           },
           "auto_breakdown": {
             "type": "boolean"
@@ -1962,6 +2103,10 @@
             "maximum": 50,
             "minimum": 0,
             "type": "number"
+          },
+          "auto_fallback_model": {
+            "type": "boolean",
+            "description": "Auto step down on image quota limit (Nano Banana 2.1 -> Nano Banana 2 Lite; or Nano Banana 3 -> 2.1 -> 2 Lite). Default true."
           }
         },
         "type": "object"
@@ -1977,11 +2122,20 @@
             "default": "16:9",
             "description": "Target aspect ratio ('16:9' landscape, '9:16' vertical/shorts, '1:1' square).",
             "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
               "16:9",
-              "9:16",
-              "1:1",
+              "3:2",
               "4:3",
-              "3:4"
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
             ],
             "type": "string"
           },
@@ -2269,6 +2423,10 @@
             "maximum": 50,
             "minimum": 0,
             "type": "number"
+          },
+          "auto_fallback_model": {
+            "type": "boolean",
+            "description": "Auto step down on image quota limit (Nano Banana 2.1 -> Nano Banana 2 Lite; or Nano Banana 3 -> 2.1 -> 2 Lite). Default true."
           }
         },
         "type": "object"
@@ -2281,7 +2439,23 @@
         "additionalProperties": false,
         "properties": {
           "aspect_ratio": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
+              "16:9",
+              "3:2",
+              "4:3",
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
+            ]
           },
           "auto_breakdown": {
             "type": "boolean"
@@ -2569,6 +2743,10 @@
             "maximum": 50,
             "minimum": 0,
             "type": "number"
+          },
+          "auto_fallback_model": {
+            "type": "boolean",
+            "description": "Auto step down on image quota limit (Nano Banana 2.1 -> Nano Banana 2 Lite; or Nano Banana 3 -> 2.1 -> 2 Lite). Default true."
           }
         },
         "type": "object"
@@ -2609,7 +2787,23 @@
         "additionalProperties": false,
         "properties": {
           "aspect_ratio": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "8:1",
+              "4:1",
+              "21:9",
+              "16:9",
+              "3:2",
+              "4:3",
+              "5:4",
+              "1:8",
+              "1:4",
+              "9:16",
+              "2:3",
+              "3:4",
+              "4:5",
+              "1:1"
+            ]
           },
           "character_name": {
             "type": "string"
@@ -2666,6 +2860,14 @@
             "maximum": 50,
             "minimum": 0,
             "type": "number"
+          },
+          "format_prompt": {
+            "type": "boolean",
+            "description": "Click Flow Character Studio 'Format prompt' chip before generating."
+          },
+          "download_folder": {
+            "type": "string",
+            "description": "Optional download folder for saving character reference + flow_provenance.json."
           }
         },
         "type": "object"
@@ -3210,6 +3412,90 @@
         "type": "object"
       },
       "name": "flow_search_project_assets"
+    },
+    {
+      "name": "flow_get_model_status",
+      "description": "Return current live Google Flow models (Nano Banana 2.1 default, Nano Banana 2 Lite quota fallback, Nano Banana 3 thinking option, Omni Flash 1.2, Veo 3.1 - Lite), 14 aspect ratios, thinking levels, and recommended next quota fallback model.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Optional current/exhausted model name to compute next fallback."
+          },
+          "exhausted_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of already exhausted models."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "flow_report_quota_and_fallback",
+      "description": "Report an exhausted image model quota hit and compute the next live fallback model (Nano Banana 2.1 -> Nano Banana 2 Lite, or Nano Banana 3 -> Nano Banana 2.1 -> Nano Banana 2 Lite).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model that hit quota (e.g. 'Nano Banana 2.1' or 'Nano Banana 3')."
+          },
+          "exhausted_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Models already tried/exhausted in this session."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "flow_get_ui_diagnostics",
+      "description": "Inspect live Google Flow UI state: page_view, mode (standard/agent), settings summary, submit button state, Character Studio entry points, active tiles, stuck loader status, viewport profile, quota notices, and recent batchexecute RPCs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "highlight": {
+            "type": "boolean",
+            "description": "Briefly highlight Add (+), Prompt Box, and Generate buttons on screen."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "flow_highlight_controls",
+      "description": "Visually highlight the Google Flow Add (+), Prompt Box, Generate, Settings, Agent Switch, and Character Studio controls and return viewport + control bounds diagnostics.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "description": "Highlight duration in ms (800-8000, default 3000)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "flow_open_character_studio",
+      "description": "Open Google Flow's native Character Studio from the current project via official Dec 2026 SPA entry points ('Add media menu' (+) -> 'Create character', 'Characters' filter -> 'New character', or direct /project/<id>/character route) and return prompt/model readiness.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "Optional Google Flow project ID (defaults to active project)."
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ],
   "name": "ShortVideo Google Flow Studio",
@@ -3223,6 +3509,6 @@
     "antigemFiles"
   ],
   "skills": "skills",
-  "version": "1.2.8",
+  "version": "1.3.1",
   "worker": "background_worker.js"
 }

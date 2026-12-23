@@ -5,7 +5,7 @@ description: "Generates nostalgic 8-bit and 16-bit retro arcade video game intro
 
 # 8-Bit & 16-Bit Retro Arcade Video Prompt Engine
 
-> **ShortVideo Google Flow Studio plugin (v1.2.8):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
+> **ShortVideo Google Flow Studio plugin (v1.3.1):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
 
 Based on the prompt engineering methodologies from `mughaldev0/8-bit-retro-intro-video-prompt`.
 

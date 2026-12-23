@@ -99,7 +99,7 @@ def test_mcp_stdio(
     lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 27, f"Expected 27 MCP responses, got {len(lines)}"
     tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
-    assert len(tool_names) == 105, f"Expected 105 unified tools (38 ShortVideo + 6 Zernio + 61 Google Flow), got {len(tool_names)}"
+    assert len(tool_names) == 110, f"Expected 110 unified tools (38 ShortVideo + 6 Zernio + 66 Google Flow), got {len(tool_names)}"
     assert all(len(f"mcp_shortvideo_{n}") <= 64 for n in tool_names), f"Tool name exceeds 64-char client limit: {tool_names}"
     for req_name in (
         "shortvideo_research_topic_web",
@@ -108,6 +108,11 @@ def test_mcp_stdio(
         "flow_get_job_status",
         "flow_get_agent_mode_status",
         "flow_rename_project_media",
+        "flow_get_model_status",
+        "flow_report_quota_and_fallback",
+        "flow_get_ui_diagnostics",
+        "flow_highlight_controls",
+        "flow_open_character_studio",
         "shortvideo_finish_and_render_video",
         "shortvideo_find_whatif_topics",
         "shortvideo_mark_video_published",
@@ -181,9 +186,10 @@ def test_mcp_stdio(
     # Verify bundled antigem-plugins.json + shortvideo-google-flow extension manifest/runtime files
     repo_root = cfg_path.resolve().parent.parent if (ROOT / "antigem-plugins.json").exists() else ROOT
     idx_json = json.loads((ROOT / "antigem-plugins.json").read_text(encoding="utf-8"))
-    assert idx_json["plugins"][0]["id"] == "shortvideo-google-flow" and idx_json["plugins"][0]["version"] == "1.2.8", idx_json
+    assert idx_json["plugins"][0]["id"] == "shortvideo-google-flow" and idx_json["plugins"][0]["version"] == "1.3.1", idx_json
     bund_manifest = json.loads((ROOT / "extensions" / "shortvideo-google-flow" / "manifest.json").read_text(encoding="utf-8"))
-    assert bund_manifest["version"] == "1.2.8" and "Nano Banana 3" in json.dumps(bund_manifest), bund_manifest["version"]
+    assert bund_manifest["version"] == "1.3.1" and len(bund_manifest["mcp_tools"]) == 66 and "Nano Banana 3" in json.dumps(bund_manifest), (bund_manifest["version"], len(bund_manifest["mcp_tools"]))
+    assert fjob["bundled_flow_extension"]["bundled_repo"]["has_submit_tap_fix"] is True, fjob["bundled_flow_extension"]
     # Verify unified MCP tool proxy forwarding via local stub HTTP server
     import http.server
     import os
@@ -1656,6 +1662,9 @@ def main():
         assert "function askMode(" not in rtr_txt and "'3:4'" in rtr_txt, "flow_mcp_router.js must remove askMode and default images to 3:4"
         ctrl_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "flow_agent_controller.js").read_text(encoding="utf-8")
         assert "flow did not issue a generation request" in ctrl_txt, "flow_agent_controller.js BLOCK_RE must trigger Agent Mode fallback on silent Flow submit block"
+        assert "AGENT_PAGE_VERSION = 23" in ctrl_txt and "setAgentVerified" in ctrl_txt, "flow_agent_controller.js must use v23 with setAgentVerified"
+        comp_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "flow_composer_dom_helper.js").read_text(encoding="utf-8")
+        assert "window.__agFlow.v !== 37" in comp_txt and "__agFlowTapHitCheck" in comp_txt and "flow-agent-mode-switch" in comp_txt, "flow_composer_dom_helper.js must be v37 with verified tap & mode switch isolation"
         ext_skill_txt = (ROOT / "extensions" / "shortvideo-google-flow" / "SKILL.md").read_text(encoding="utf-8")
         assert "ASK_GENERATION_MODE" not in ext_skill_txt and "NEVER pause" in ext_skill_txt, "extension SKILL.md must forbid mode popup"
         from shortvideo.social_seo import _clean_debate_question as _clean_dq
@@ -2175,7 +2184,7 @@ def main():
                 assert handle_zernio_automations_and_webhooks(action="delete_webhook", webhook_id="wh_1")["deleted"] is True
 
                 from mcp_server.server import TOOLS as _ALL_TOOLS, handle_tool_call as _htc
-                assert len(_ALL_TOOLS) == 105, f"Expected 105 MCP tools, got {len(_ALL_TOOLS)}"
+                assert len(_ALL_TOOLS) == 110, f"Expected 110 MCP tools, got {len(_ALL_TOOLS)}"
                 assert all(len("mcp_shortvideo_" + t["name"]) <= 64 for t in _ALL_TOOLS), "MCP tool name > 64 chars"
                 assert _htc("zernio_auth_security", {"action": "status"})["zernio"]["configured"] is True
                 assert _htc("zernio_auth_security", {"action": "verify_auth"})["auth"]["valid"] is True

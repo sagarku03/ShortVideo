@@ -1,6 +1,10 @@
-# Tool map (94 tools)
+# Tool map (66 Google Flow tools — 110 unified MCP tools in v1.3.1)
 
-**Primary:** `flow_generate_media_smart` (mode question first) · `flow_get_job_status` · `flow_cancel_generation_job` · `flow_check_google_login` · `flow_get_connection_status` · `flow_get_model_and_prompt_guide`
+**Primary:** `flow_generate_media_smart` (100% autopilot Standard Mode default; supports 14 aspect ratios, `thinking_level`, `image_resolution`, `auto_fallback_model`) · `flow_get_job_status` · `flow_cancel_generation_job` · `flow_check_google_login` · `flow_get_connection_status` · `flow_get_model_and_prompt_guide`
+
+**Diagnostics & Quota Fallback (v1.3.1):** `flow_get_model_status` · `flow_report_quota_and_fallback` (`Nano Banana 2.1 -> Nano Banana 2 Lite`, or `Nano Banana 3 -> 2.1 -> 2 Lite`) · `flow_get_ui_diagnostics` · `flow_highlight_controls` · `flow_diagnose_extension_health`
+
+**Character Studio (3 Official Entry Paths):** `flow_open_character_studio` · `flow_generate_character_reference` (supports `model`, `format_prompt`) · `flow_upload_character_reference` · `flow_list_saved_characters` · `flow_rename_character_reference` · `flow_run_character_asset_pipeline`
 
 **Agent Mode & Switching (v1.2.6):** `flow_get_agent_mode_status` (reports `active`, `control`, `standard_trigger`, `sub_editor`, `in_project`), `flow_set_agent_mode_enabled {active:true|false}` (bidirectional Agent ↔ Standard switch), `flow_configure_agent_mode_settings`, `flow_set_agent_custom_instructions`, `flow_approve_agent_credit_prompts`, `flow_open_agent_chat_panel`, `flow_run_agent_mode_storyboard`, `flow_run_agent_mode_bulk_queue` (each also has a `flow_agent_*` alias) · `flow_get_default_agent_instructions`
 

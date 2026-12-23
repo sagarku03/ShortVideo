@@ -56,37 +56,46 @@ export const FLOW_OPTIONS = {
   imageModels: [
     {
       id: "🍌 Nano Banana 2.1",
-      internalKey: "BANANA_2_1",
+      internalKey: "BELUGA",
       name: "🍌 Nano Banana 2.1 (Active Default)",
       status: "current",
-      description: "Active default flagship image generator with reliable quota and crisp style adherence.",
-      outputsPerPrompt: [1, 2, 4],
-      aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
+      description: "Active default flagship image generator with reliable quota and crisp style adherence (all 14 aspect ratios, native 1k/2k + 2K/4K/8K upscale). Auto quota fallback: Nano Banana 2.1 -> Nano Banana 2 Lite.",
+      outputsPerPrompt: [1, 2, 3, 4],
+      resolutions: ["1k", "2k"],
+      upscaleResolutions: ["2K", "4K", "8K"],
+      aspectRatios: ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"]
     },
     {
       id: "🍌 Nano Banana 3",
       internalKey: "BELUGA_THINKING_MED",
       name: "🍌 Nano Banana 3",
-      description: "Google Flow high-tier image generator (strict quota limit).",
-      outputsPerPrompt: [1, 2, 4],
-      aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
+      status: "current",
+      description: "Heavy thinking-mode image generator (Low / Medium / High thinking level, native 1k/2k + 2K/4K/8K upscale, 14 aspect ratios, up to 14 reference images). Avoid for bulk Shorts unless explicitly requested due to tighter quota.",
+      outputsPerPrompt: [1, 2, 3, 4],
+      resolutions: ["1k", "2k"],
+      thinkingLevels: ["Low", "Medium", "High"],
+      upscaleResolutions: ["2K", "4K", "8K"],
+      aspectRatios: ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"]
     },
     {
       id: "🍌 Nano Banana Pro",
-      internalKey: "BANANA_PRO",
+      internalKey: "GEM_PIX_2",
       name: "🍌 Nano Banana Pro",
       description: "Professional creative studio model with high dynamic range and fine artistic styling.",
-      outputsPerPrompt: [1, 2, 4],
-      aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
+      outputsPerPrompt: [1, 2, 3, 4],
+      resolutions: ["1k", "2k"],
+      upscaleResolutions: ["2K", "4K"],
+      aspectRatios: ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"]
     },
     {
       id: "🍌 Nano Banana 2 Lite",
       internalKey: "HARBOR_SEAL",
-      name: "🍌 Nano Banana 2 Lite (free default)",
+      name: "🍌 Nano Banana 2 Lite (Free / Quota Fallback)",
       status: "current",
-      description: "Default image model available at no charge. Fastest and cheapest.",
-      outputsPerPrompt: [1, 2, 4],
-      aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"]
+      description: "Fastest low-cost model and automatic fallback when Nano Banana 2.1 quota limits are reached.",
+      outputsPerPrompt: [1, 2, 3, 4],
+      resolutions: ["1k", "2k"],
+      aspectRatios: ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"]
     },
     {
       id: "imagen-3",
@@ -145,21 +154,39 @@ export const FLOW_OPTIONS = {
   ],
 
   aspectRatios: {
-    "16:9": "Landscape (1920x1080) - Ideal for YouTube, cinema, desktop displays",
-    "9:16": "Portrait (1080x1920) - Ideal for Shorts, Reels, TikTok, mobile feeds",
-    "1:1": "Square (1080x1080) - Ideal for Instagram, square feeds, avatars",
-    "4:3": "Standard / Retro television format",
-    "3:4": "Vertical portrait classic",
-    "2:3": "Vertical photography",
-    "3:2": "Horizontal photography"
+    "8:1": "Wide Banner (ultra-wide header)",
+    "4:1": "Panoramic banner",
+    "21:9": "Cinematic widescreen",
+    "16:9": "Widescreen / Landscape (YouTube, cinema, desktop displays)",
+    "3:2": "Photo horizontal (35mm classic)",
+    "4:3": "TV / Standard retro format",
+    "5:4": "Print classic horizontal",
+    "1:8": "Skyscraper ultra-tall vertical",
+    "1:4": "Tall Banner vertical",
+    "9:16": "Stories / Portrait (Shorts, Reels, TikTok, mobile feeds)",
+    "2:3": "Poster vertical photography",
+    "3:4": "Portrait classic vertical (@SochWhatIf comic panels)",
+    "4:5": "Social vertical feed",
+    "1:1": "Profile / Square (Instagram, square feeds, avatars)"
   },
 
   qualityResolutions: {
-    "1080p": "Full HD / 1080p - Default director-grade cinematic resolution",
-    "720p": "Standard HD / 720p - High speed, rapid generation and fast draft preview",
-    "2k": "QHD / 2K - Enhanced high resolution export and upscale",
-    "4k": "Ultra HD / 4K - Maximum fidelity upscale and master export"
+    "1k": "Image native 1K (default, fastest)",
+    "2k": "Image native 2K / QHD export and upscale",
+    "4k": "Ultra HD / 4K image & video upscale",
+    "8k": "Master 8K image upscale (Nano Banana 3)",
+    "360p": "Video draft 360p (Omni 1.2 Flash 1 credit/s)",
+    "720p": "Video standard HD 720p (Omni 1.2 Flash 3 credits/s, Veo 3.1 - Lite)",
+    "1080p": "Video Full HD 1080p export and upscale"
   },
+
+  thinkingLevels: ["Low", "Medium", "High"],
+
+  characterStudioEntryPoints: [
+    "Top-right header 'Add media menu' (+) -> 'Create character'",
+    "Top media filter bar 'Characters' -> 'New character'",
+    "Direct SPA route '/project/<id>/character' (via flow_open_character_studio)"
+  ],
 
   promptEngineeringTips: [
     "Specify Camera Motion: 'smooth slow pan left', 'tracking drone shot', 'low-angle push in', 'handheld documentary style'.",
@@ -179,11 +206,17 @@ export function getFlowModelsGuideMarkdown() {
 - **veo-lite** (Veo 3.1 Lite): Ultra-fast, low-cost generation (10 credits, 5 on Ultra), 4/6/8s. Does NOT support Extend.
 - **veo-quality / veo-fast / omni-flash-1.1**: Retiring Dec 5 2026 — prefer Omni Flash 1.2 or Veo 3.1 Lite for new work.
 
-## Image Generation
-- **Nano Banana 2.1** (\`BELUGA\`): Active default image model (reliable quota, 1x to 4x outputs).
-- **Nano Banana 2 Lite**: Free fallback image model (0 credits).
-- **Nano Banana 3** (\`BELUGA_THINKING_MED\`): Available on explicit request (strict quota limits).
-- **Nano Banana Pro**: Pro / Ultra studio model.
+## Image Generation, Thinking Level & Quota Fallback Chain (Dec 2026 UI)
+- **Nano Banana 2.1** (\`BELUGA\`, *Active Default*): Flagship fast model for @SochWhatIf 2D comic panels, supports all 14 aspect ratios and automatic fallback to \`Nano Banana 2 Lite\`.
+- **Nano Banana 2 Lite** (\`HARBOR_SEAL\`): Free/fast automatic fallback when \`Nano Banana 2.1\` hits daily quota limits.
+- **Nano Banana 3** (\`BELUGA_THINKING_MED\`): Explicit thinking-mode option (**Low** / **Medium** / **High** thinking level, native \`1k\`/\`2k\` + \`2K\`/\`4K\`/\`8K\` upscale, up to 14 reference images).
+- **Nano Banana Pro** (\`GEM_PIX_2\`): High-detail studio option.
+
+## Dec 2026 UI & Mobile WebView Fixes (v1.3.1)
+- **Phone Standard Mode Submit Fix**: Verifies trusted native Android taps actually hit \`Start generation\` (\`flow-generate-icon-button button\`), falls back immediately to DOM dispatch if WebView zoom/DPI offsets a touch, dynamically captures rotated \`batchexecute\` RPCs & generating tiles, and auto-recovers into Agent Mode if Standard Mode still cannot dispatch.
+- **Character Studio (3 Official Entry Paths)**: \`Add media menu\` (\`+\`) -> \`Create character\`, \`Characters\` filter -> \`New character\`, or \`/project/<id>/character\` (via \`flow_open_character_studio\`). Supports \`Nano Banana 2.1\` / \`Nano Banana 3\` / \`2 Lite\`, \`Format prompt\`, and \`@character\` discovery across \`Characters\` + \`Avatars\` tabs.
+- **Add Ingredients Popover (\`+\`)**: Live tabs are \`All\`, \`Style\`, \`Images\`, \`Videos\`, \`Voices\`, \`Characters\`, \`Avatars\`, \`Uploads\`.
+- **Agent Mode (Dec 2026 UI)**: \`flow-agent-mode-switch\` (\`Flow Agent\`, \`spark\`/\`spark_off\`), side panel via \`Use side panel\` (\`right_panel_open\`), sessions via \`Open session history\` (\`forum\`) -> \`Create new session\`, instructions via **Agent settings -> Memory -> Add new** (\`Memory title\` / \`Memory description\` / \`Use memory\`).
 
 ## Video & Image Modes
 1. **textToVideo**: Text prompt -> video.

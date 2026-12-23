@@ -24,4 +24,4 @@ export const RPC = {
   "EXTEND_VIDEO": "fZytfe",
   "UPSCALE_VIDEO": "p0UkFb"
 };
-export const HELPER_VERSION = 34;
+export const HELPER_VERSION = 37;

@@ -2,18 +2,19 @@
 // (service-worker.js agent functions + content-script-isolated.js autopilot watcher).
 // Injected lazily by flow_agent_controller.js through chrome.scripting.executeScript({files}).
 //
-// Flow UI map (Google help "Use the Google Flow Agent", support.google.com/flow/answer/17093911, Nov 2026):
-//   Agent on/off ........ prompt box -> "Agent" (select again to turn off; prompt box changes when on)
-//   Full chat ........... prompt box -> "Expand" -> expanded Agent side panel
-//   Sessions ............ expanded side panel -> top "Menu" -> "Create a new session" / select / More > Rename|Delete
-//   Agent Instructions .. bottom of prompt box -> "Agent Instructions" -> "Add instruction" -> "Done"
-//   Settings ............ bottom of prompt box -> "Settings" (icon labelled "Options")
+// Flow UI map (Dec 15, 2026 live Google Flow):
+//   Agent on/off ........ prompt box -> flow-agent-mode-switch ("Flow Agent", spark / spark_off)
+//   Full chat ........... prompt box header -> "Use side panel" (right_panel_open) -> flow-agent-panel
+//   Sessions ............ flow-agent-panel header -> "Open session history" (forum) -> "Create new session" / session-item-button
+//   Agent Settings ...... prompt box or flow-agent-panel header -> "Agent settings" (settings_2):
 //       Confirm before generating: Always | Never
-//       Image generation: default aspect ratio, number of outputs, image model
-//       Video generation: default orientation, number of outputs, video model
-//   References .......... bottom of prompt box -> "Add" (or drag assets into the prompt box)
+//       Defaults -> Image defaults (Model: Nano Banana 3 / 2.1 / 2 Lite, Aspect ratio 14 options, Outputs x1-x4, Resolution 1k/2k, Thinking level Low/Medium/High)
+//       Defaults -> Video defaults (Model: Omni 1.2 Flash / Veo 3.1 - Lite, Aspect ratio 16:9 / 9:16, Outputs x1-x4)
+//       Memory -> "Add new" (inline Memory title / Memory description / Use memory switch / Add reference)
+//   Character Studio .... top-right "Add media menu" (+) -> "Create character" OR top filter "Characters" -> "New character" (or /project/<id>/character)
+//   References .......... prompt box -> "Add ingredients to the prompt box" (+) -> All/Style/Images/Videos/Voices/Characters/Avatars/Uploads + Upload media
 (function () {
-  var VERSION = 19; // v19: Nano Banana 3 exact match, TrustedHTML-safe clear/fill, verified radio click, spark guard
+  var VERSION = 23; // v23: Exclude flow-agent-mode-switch/.switch/"Flow agent" from submit buttons + hardened setAgent with switchPoint/disabled recovery
   if (window.__flowAgent && window.__flowAgent.v === VERSION) return;
 
   var BLOCK_RE = /unusual (?:activity|traffic|behaviou?r|request|usage)|suspicious (?:activity|traffic|request)|automated (?:queries|requests|traffic|software|access)|(?:browser )?extensions? (?:is|are|may be|might be)? ?(?:interfering|blocking|not (?:allowed|supported))|unsupported (?:browser|extension)|disable (?:your |any )?(?:browser )?extensions?|verify (?:that )?(?:you(?:'|’)re|you are) (?:a )?human|not a robot|re-?captcha|captcha (?:failed|required|verification)|couldn(?:'|’)t verify|PUBLIC_ERROR_UNUSUAL|UNUSUAL_ACTIVITY|PERMISSION_DENIED|request (?:was )?blocked by google/i;
@@ -45,7 +46,7 @@
     if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0) return false;
     var r = el.getBoundingClientRect();
     if (r.height >= 12) {
-      var host = el.closest && el.closest('flow-rich-text-editor, flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-panel-prompt-box');
+      var host = el.closest && el.closest('flow-rich-text-editor, flow-prompt-box, flow-base-prompt-box, flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-panel-prompt-box');
       if (host && shown(host)) return true;
     }
     return false;
@@ -54,24 +55,30 @@
     try {
       var lp = document.querySelector('flow-loading-page.loading-page-fade-out');
       if (!lp) return;
-      var w = window.WIZ_global_data;
-      if (!(w && w.SNlM0e)) return;
-      if (!document.querySelector('flow-base-prompt-box, flow-prompt-box, button.settings-trigger-button, [aria-label="Settings trigger"], [aria-label="Flow agent"]')) return;
+      if (!document.querySelector('flow-base-prompt-box, flow-prompt-box, flow-character-page, flow-home-page, button.settings-trigger-button, [aria-label="Settings trigger"], [aria-label="Flow Agent"], [aria-label="Flow agent"]')) return;
       lp.style.pointerEvents = 'none';
+      lp.style.display = 'none';
       try { lp.dispatchEvent(new Event('animationend', { bubbles: true })); } catch (e) {}
       try { lp.dispatchEvent(new Event('transitionend', { bubbles: true })); } catch (e) {}
     } catch (e) {}
   }
-  function isDisabled(el) { return !el || !!el.disabled || el.getAttribute('aria-disabled') === 'true'; }
+  function isDisabled(el) {
+    return !el || !!el.disabled || el.getAttribute('aria-disabled') === 'true' || !!(el.classList && (el.classList.contains('mat-mdc-button-disabled') || el.classList.contains('read-only')));
+  }
   function mdcClick(el) {
     if (!el) return false;
     try {
-      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      if (typeof el.focus === 'function') el.focus();
+      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); } catch (_) {}
+      var r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      var cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+      var downOpts = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1, clientX: cx, clientY: cy };
+      var upOpts = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 0, clientX: cx, clientY: cy };
+      el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerId: 1, isPrimary: true, pointerType: 'mouse' }, downOpts)));
+      el.dispatchEvent(new MouseEvent('mousedown', downOpts));
+      if (typeof el.focus === 'function') el.focus({ preventScroll: true });
+      el.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerId: 1, isPrimary: true, pointerType: 'mouse' }, upOpts)));
+      el.dispatchEvent(new MouseEvent('mouseup', upOpts));
       el.click();
-      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
-      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
     } catch (e) { try { el.click(); } catch (_) {} }
     return true;
   }
@@ -79,12 +86,17 @@
     clearStuckLoader();
     try { el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); } catch (e) {}
     var r = el.getBoundingClientRect();
+    var host = (el.isContentEditable && r.width < 12)
+      ? (el.closest && el.closest('flow-rich-text-editor, flow-prompt-box, flow-base-prompt-box, flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-panel-prompt-box'))
+      : null;
+    var tr = (host && shown(host)) ? host.getBoundingClientRect() : r;
     var v = window.visualViewport;
     var vw = v ? v.width : innerWidth, vh = v ? v.height : innerHeight;
     var ox = v ? v.offsetLeft : 0, oy = v ? v.offsetTop : 0;
-    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var cx = (host && r.width < 12) ? (tr.left + Math.min(48, Math.max(12, tr.width / 2))) : (tr.left + tr.width / 2);
+    var cy = (host && r.width < 12 && r.height >= 12) ? (r.top + r.height / 2) : (tr.top + tr.height / 2);
     var hit = document.elementFromPoint(cx, cy);
-    return { x: Math.round(cx), y: Math.round(cy), fx: (cx - ox) / vw, fy: (cy - oy) / vh, canTap: !!hit && (hit === el || el.contains(hit)) };
+    return { x: Math.round(cx), y: Math.round(cy), fx: (cx - ox) / vw, fy: (cy - oy) / vh, canTap: !!hit && (hit === el || el.contains(hit) || (!!host && (hit === host || host.contains(hit)))) };
   }
 
   // ---------- Agent toggle ----------
@@ -96,11 +108,11 @@
     for (var i = 0; i < ics.length; i++) out += ' ' + norm(ics[i].textContent);
     return out.toLowerCase();
   }
-  var SIDE_PANEL_SEL = '.agent-panel-animation-container, .agent-panel-wrapper, flow-agent-side-panel, flow-agent-chat, .agent-side-panel, [class*="agent-side-panel"]';
-  var PROMPT_ROOT_SEL = '.agent-panel-prompt-box, flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box';
-  var MAIN_PROMPT_ROOT_SEL = 'flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box';
+  var SIDE_PANEL_SEL = '.agent-panel-animation-container, .agent-panel-wrapper, flow-agent-panel, flow-agent-side-panel, flow-agent-chat, .agent-side-panel, [class*="agent-side-panel"]';
+  var PROMPT_ROOT_SEL = '.agent-panel-prompt-box, flow-creative-agent-prompt-box, flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box';
+  var MAIN_PROMPT_ROOT_SEL = 'flow-prompt-box, flow-base-prompt-box, flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box';
   function isPromptBoxHost(el) {
-    return !!(el && el.matches && el.matches('.agent-panel-prompt-box, flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box, [class*="prompt-box"]'));
+    return !!(el && el.matches && el.matches('.agent-panel-prompt-box, flow-creative-agent-prompt-box, flow-prompt-box, flow-base-prompt-box, flow-agent-prompt-box, .agent-prompt-box, div.prompt-box, [class*="prompt-box"]'));
   }
   function isPanelSlideOut(el) {
     return !!(el && ((el.classList && el.classList.contains('agent-panel-slide-out')) || (el.closest && el.closest('.agent-panel-slide-out'))));
@@ -210,24 +222,29 @@
     return out;
   }
   function isNoiseContainer(el) {
-    return !!(el && el.closest && el.closest('flow-agent-chat-message, flow-agent-message, .agent-message-container, flow-grid-tile-container, flow-tile-container, .cdk-overlay-pane, mat-dialog-container, nav, header'));
+    return !!(el && el.closest && el.closest('flow-agent-chat-message, flow-agent-message, .agent-message-container, flow-grid-tile-container, flow-tile-container, .cdk-overlay-pane, mat-dialog-container, flow-project-nav-list, mat-sidenav, flow-navigation-header, flow-media-filter-bar, flow-add-menu-popover-content, nav, header'));
   }
   function sparkSwitch(noPosFallback) {
+    // Priority 1: Direct Dec 2026 Flow Agent mode switch inside prompt box
+    var directSw = document.querySelectorAll('flow-agent-mode-switch button, flow-agent-mode-switch [role="switch"]');
+    for (var ds = 0; ds < directSw.length; ds++) {
+      if (shown(directSw[ds]) && !isNoiseContainer(directSw[ds])) return directSw[ds];
+    }
     var roots = uniqueRoots([mainPromptRoot(), promptRoot(), document]);
     for (var r = 0; r < roots.length; r++) {
       var isDoc = roots[r] === document;
       var sel = isDoc
-        ? "button[role='switch'], [role='switch'], mat-slide-toggle, mat-mdc-slide-toggle, .mat-mdc-slide-toggle, .mdc-switch, button.agent-toggle, button.spark-toggle, [class*='agent-switch'], [class*='agent-toggle'], [class*='spark-switch'], [class*='spark-toggle'], button[aria-pressed]"
-        : "button[role='switch'], [role='switch'], mat-slide-toggle, mat-mdc-slide-toggle, .mat-mdc-slide-toggle, .mdc-switch, button.agent-toggle, button.spark-toggle, [class*='agent-switch'], [class*='agent-toggle'], [class*='spark-switch'], [class*='spark-toggle'], button[aria-pressed], button, [role='button']";
+        ? "flow-agent-mode-switch button, button[role='switch'], [role='switch'], mat-slide-toggle, mat-mdc-slide-toggle, .mat-mdc-slide-toggle, .mdc-switch, button.agent-toggle, button.spark-toggle, [class*='agent-switch'], [class*='agent-toggle'], [class*='spark-switch'], [class*='spark-toggle'], button[aria-pressed]"
+        : "flow-agent-mode-switch button, button[role='switch'], [role='switch'], mat-slide-toggle, mat-mdc-slide-toggle, .mat-mdc-slide-toggle, .mdc-switch, button.agent-toggle, button.spark-toggle, [class*='agent-switch'], [class*='agent-toggle'], [class*='spark-switch'], [class*='spark-toggle'], button[aria-pressed], button, [role='button']";
       var list = roots[r].querySelectorAll(sel);
       for (var i = 0; i < list.length; i++) {
         var el = list[i];
         if (!shown(el) || (isDoc && isNoiseContainer(el))) continue;
         var aria = norm(ariaOf(el)).toLowerCase();
         var ic = iconText(el), cls = String(el.className || '').toLowerCase();
-        if (/instruction|setting|option|expand|collapse|close|session|menu|history|approve|reject|add ingredient|add media/i.test(aria)) continue;
-        if (/article_spark|tune|settings|arrow_forward|send|arrow_upward/.test(ic) && !/agent/.test(aria)) continue;
-        if (/agent|spark|brainstorm/.test(aria) || /(^|\s)(spark|auto_awesome|magic_button|wand_stars)(\s|$)/.test(ic) || /(agent|spark)[-_]?(switch|toggle)/.test(cls)) {
+        if (/instruction|setting|option|expand|collapse|close|session|menu|history|approve|reject|add ingredient|add media|create tool|create collection/i.test(aria)) continue;
+        if (/article_spark|apps_spark|tune|settings|arrow_forward|send|arrow_upward/.test(ic) && !/agent/.test(aria)) continue;
+        if (/agent|spark|brainstorm/.test(aria) || /(^|\s)(spark|spark_off|auto_awesome|magic_button|wand_stars)(\s|$)/.test(ic) || /(agent|spark)[-_]?(switch|toggle)/.test(cls)) {
           var inner = el.matches("button, [role='switch'], [role='button']") ? el : (el.querySelector("button[role='switch'], [role='switch'], button, input[type='checkbox']") || el);
           return inner;
         }
@@ -240,7 +257,7 @@
           for (var k = 0; k < sibs.length; k++) {
             var b = sibs[k];
             if (b === sb || !shown(b)) continue;
-            if (/(^|\s)(spark|auto_awesome)(\s|$)/.test(iconText(b))) return b;
+            if (/(^|\s)(spark|spark_off|auto_awesome)(\s|$)/.test(iconText(b))) return b;
           }
         }
       }
@@ -298,7 +315,10 @@
     return null;
   }
   function pillActive(p) {
-    if (!p) return !!(instructionsButton() || firstShown('flow-agent-prompt-box, .agent-prompt-box'));
+    if (!p) {
+      if (standardTriggerShown() && !isAgentPanelOpen()) return false;
+      return !!(instructionsButton() || firstShown('flow-agent-prompt-box, .agent-prompt-box'));
+    }
     var cls = String(p.className || '');
     var sel = p.getAttribute('aria-pressed') || p.getAttribute('aria-selected') || p.getAttribute('aria-checked');
     var dataState = (p.getAttribute('data-state') || '').toLowerCase();
@@ -312,17 +332,26 @@
     if (dataState === 'on' || dataState === 'checked' || p.getAttribute('data-active') === 'true' || p.getAttribute('data-selected') === 'true') return true;
     if (sel === 'true' || hostSel === 'true' || cls.indexOf('agent-mode-chip-checked') >= 0 || /(^|\s)(active|selected)(\s|$)/.test(cls) || cls.indexOf('mat-mdc-tab-active') >= 0) return true;
     if (sel === 'false' || hostSel === 'false' || dataState === 'off' || dataState === 'unchecked') return false;
+    // Standard Mode settings trigger pill is only shown when Flow is in Standard Mode (never Agent Mode).
+    if (standardTriggerShown() && !isAgentPanelOpen()) return false;
     // Help page: "the prompt box changes when Agent is on" -> the Agent-only controls appear.
-    return !!(instructionsButton() || expandButton() || firstShown('flow-agent-prompt-box, .agent-prompt-box'));
+    return !!(instructionsButton() || firstShown('flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-prompt-box'));
   }
   function agentActive() {
     if (isAgentPanelOpen()) return true;
     var p = agentPill();
     if (p) return pillActive(p);
-    return !!(instructionsButton() || firstShown('flow-agent-prompt-box, .agent-prompt-box'));
+    if (standardTriggerShown()) return false;
+    return !!(instructionsButton() || firstShown('flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-prompt-box'));
   }
   function standardTriggerShown() {
-    return !!firstShown("button.settings-trigger-button, button[aria-label='Settings trigger']");
+    var list = document.querySelectorAll("button.settings-trigger-button, button[aria-label='Settings trigger']");
+    for (var i = 0; i < list.length; i++) {
+      if (shown(list[i]) && !list[i].closest(SIDE_PANEL_SEL) && !list[i].closest('flow-creative-agent-prompt-box, flow-agent-prompt-box, .agent-panel-prompt-box')) {
+        return true;
+      }
+    }
+    return false;
   }
   function status() {
     clearStuckLoader();
@@ -388,13 +417,32 @@
       // 1) Close the expanded Agent side panel if open
       if (isAgentPanelOpen()) {
         await closeAgentSidePanel();
+        await until(function () { return !!agentPill() || !agentActive(); }, 1000, 40);
       }
       // 2) If Agent Mode is STILL active on the prompt box (compact Agent mode), toggle the Agent pill/switch OFF
       if (agentActive()) {
         p = agentPill();
         if (p) {
-          mdcClick(p);
-          await until(function () { return !agentActive(); }, 2000, 50);
+          if (isDisabled(p)) {
+            await until(function () { var cur = agentPill(); return !agentActive() || (cur && !isDisabled(cur)); }, 1500, 50);
+            p = agentPill();
+          }
+          if (agentActive() && p && !isDisabled(p)) {
+            // Try direct native .click() first for Angular button switches (avoids pointerdown+click double-toggle edge cases)
+            try { p.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); } catch (_) {}
+            try { p.click(); } catch (_) { mdcClick(p); }
+            await until(function () { return !agentActive(); }, 1800, 50);
+          }
+          if (agentActive() && isAgentPanelOpen()) {
+            await closeAgentSidePanel();
+          }
+          if (agentActive()) {
+            var pRetry = agentPill();
+            if (pRetry && !isDisabled(pRetry)) {
+              mdcClick(pRetry);
+              await until(function () { return !agentActive(); }, 1400, 50);
+            }
+          }
         } else {
           var exitBtn = textButton(/^(exit agent|turn off agent|standard mode|back to standard)$/i);
           if (exitBtn) {
@@ -405,14 +453,28 @@
       }
       // Wait briefly for Standard Mode prompt box / settings trigger to finish mounting
       if (!agentActive()) {
-        await until(function () { return standardTriggerShown() || promptBox(); }, 1000, 40);
+        await until(function () { return standardTriggerShown() || !!promptBox(true); }, 1000, 40);
       }
     } else {
       // Switching Standard Mode -> Agent Mode:
       p = agentPill();
       if (p) {
-        mdcClick(p);
-        await until(function () { return agentActive(); }, 2000, 50);
+        if (isDisabled(p)) {
+          await until(function () { var cur = agentPill(); return agentActive() || (cur && !isDisabled(cur)); }, 1200, 50);
+          p = agentPill();
+        }
+        if (!agentActive() && p && !isDisabled(p)) {
+          try { p.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); } catch (_) {}
+          try { p.click(); } catch (_) { mdcClick(p); }
+          await until(function () { return agentActive(); }, 1800, 50);
+          if (!agentActive()) {
+            var pOnRetry = agentPill();
+            if (pOnRetry && !isDisabled(pOnRetry)) {
+              mdcClick(pOnRetry);
+              await until(function () { return agentActive(); }, 1400, 50);
+            }
+          }
+        }
       } else {
         var exp = expandButton();
         if (exp) {
@@ -427,7 +489,8 @@
     }
 
     var now = agentActive();
-    var found = !!agentPill() || isAgentPanelOpen() || now;
+    var pFinal = agentPill();
+    var found = !!pFinal || isAgentPanelOpen() || now;
     var reason = null;
     if (now !== want) {
       reason = !found
@@ -442,6 +505,9 @@
       panelOpen: isAgentPanelOpen(),
       prompt_box: !!promptBox(),
       standard_trigger: standardTriggerShown(),
+      switchPoint: pFinal ? Object.assign({ found: true, disabled: isDisabled(pFinal) }, tapPoint(pFinal)) : null,
+      switchDisabled: pFinal ? isDisabled(pFinal) : false,
+      busy: busy().isBusy,
       reason: reason
     };
   }
@@ -454,20 +520,19 @@
     var txtCompact = txt.replace(/\s+/g, '');
     var tmCompact = tm.replace(/\s+/g, '');
     if (tm.indexOf('1.2') >= 0) return txt.indexOf('1.2') >= 0;
-    if (tm.indexOf('1.1') >= 0) return txt.indexOf('1.1') >= 0; // Omni Flash 1.1 retires Dec 5 2026
-    // Unversioned "omni"/"omni flash" = current Omni Flash (1.2 is the default since Nov 5 2026)
+    if (tm.indexOf('1.1') >= 0) return txt.indexOf('1.1') >= 0; // Omni 1.1 Flash retired Dec 5 2026
+    // Unversioned "omni"/"omni flash" = current Omni 1.2 Flash
     if (tm.indexOf('omni') >= 0) return txt.indexOf('omni') >= 0 && txt.indexOf('1.1') < 0;
     if (tm.indexOf('quality') >= 0) return txt.indexOf('quality') >= 0;
     if (tm.indexOf('lite') >= 0 && tmCompact.indexOf('banana') < 0) return txt.indexOf('lite') >= 0 && txtCompact.indexOf('banana') < 0;
+    if (tm.indexOf('veo') >= 0 && tmCompact.indexOf('banana') < 0) return txt.indexOf('veo') >= 0 && txt.indexOf('lite') >= 0;
     if (tm.indexOf('fast') >= 0) return txt.indexOf('fast') >= 0;
-    if (/\b(?:nano\s*)?banana\s*3(?:\.0)?\b(?!\.\d)/.test(tm) || tm === '3' || tmCompact === 'nanobanana3' || tmCompact === 'banana3') {
-      return /\bbanana\s*3(?:\.0)?\b(?!\.\d)/.test(txt) && txt.indexOf('2.1') < 0 && txt.indexOf('lite') < 0;
-    }
-    if (tm.indexOf('2.1') >= 0) return txt.indexOf('2.1') >= 0;
-    if (tm.indexOf('pro') >= 0 && tm.indexOf('project') < 0) return txt.indexOf('pro') >= 0 && txt.indexOf('project') < 0;
-    if (tmCompact.indexOf('banana') >= 0 && (tm.indexOf('lite') >= 0 || /\bbanana\s*2\b/.test(tm)) && tm.indexOf('2.1') < 0) return (txt.indexOf('banana 2') >= 0 || txt.indexOf('lite') >= 0) && txt.indexOf('2.1') < 0;
-    if (tmCompact.indexOf('nanobanana') >= 0 || tmCompact.indexOf('banana') >= 0) return txtCompact.indexOf('banana') >= 0 && (txt.indexOf('3') >= 0 || txt.indexOf('2.1') >= 0 || txtCompact.indexOf('nanobanana') >= 0);
-    if (tm.indexOf('imagen') >= 0 || tm.indexOf('narwhal') >= 0) return txt.indexOf('imagen') >= 0 || txt.indexOf('narwhal') >= 0;
+    if (/\b3\b|banana\s*3|nb3|beluga_thinking_med/.test(tm)) return /\b3\b|banana\s*3/.test(txt);
+    if (tm.indexOf('2.1') >= 0 || tm.indexOf('beluga') >= 0) return txt.indexOf('2.1') >= 0;
+    if (tm.indexOf('pro') >= 0 && tm.indexOf('project') < 0) return (txt.indexOf('pro') >= 0 && txt.indexOf('project') < 0) || txt.indexOf('2.1') >= 0;
+    if (tmCompact.indexOf('banana') >= 0 && (tm.indexOf('lite') >= 0 || /\bbanana\s*2\b/.test(tm)) && tm.indexOf('2.1') < 0) return (txt.indexOf('banana 2') >= 0 || txt.indexOf('lite') >= 0) && txt.indexOf('2.1') < 0 && !/\b3\b/.test(txt);
+    if (tmCompact.indexOf('nanobanana') >= 0 || tmCompact.indexOf('banana') >= 0) return txtCompact.indexOf('banana') >= 0 && (/\b3\b/.test(txt) || txt.indexOf('2.1') >= 0 || txtCompact.indexOf('nanobanana') >= 0);
+    if (tm.indexOf('imagen') >= 0 || tm.indexOf('narwhal') >= 0) return txt.indexOf('imagen') >= 0 || txt.indexOf('narwhal') >= 0 || /\b3\b/.test(txt);
     return tm.split(/\s+/).filter(function (w) { return w.length > 2; }).some(function (w) { return txt.indexOf(w) >= 0; });
   }
   // Settings: "At the bottom of your project's prompt box, select Settings" (icon labelled "Options").
@@ -476,7 +541,9 @@
     return !!(b.matches && b.matches('button.settings-trigger-button, [aria-label="Settings trigger"]'));
   }
   function settingsButton() {
-    var roots = uniqueRoots([promptRoot(), mainPromptRoot()]);
+    var direct = firstShown("button[aria-label='Agent settings'], button[aria-label*='agent settings' i]");
+    if (direct && !isStandardSettingsTrigger(direct)) return direct;
+    var roots = uniqueRoots([promptRoot(), mainPromptRoot(), openSidePanelEl()]);
     for (var r = 0; r < roots.length; r++) {
       var list = roots[r].querySelectorAll("button, [role='button'], mat-chip, mat-chip-option");
       var byIcon = null;
@@ -487,14 +554,14 @@
         if (/^(settings|options|agent settings|agent options|prompt settings)$/i.test(aria) || /^(settings|options|agent settings|agent options|prompt settings)$/i.test(vis)) {
           return b;
         }
-        if (!byIcon && /^(tune|settings|more_vert|page_info)$/.test(ic) && !/instruction/i.test(aria + ' ' + vis)) {
+        if (!byIcon && /^(tune|settings|settings_2|more_vert|page_info)$/.test(ic) && !/instruction/i.test(aria + ' ' + vis)) {
           byIcon = b;
         }
       }
       if (byIcon) return byIcon;
     }
     return Array.prototype.slice.call(document.querySelectorAll('button.agent-action-button')).find(function (x) {
-      return shown(x) && !isStandardSettingsTrigger(x) && /tune|settings/.test(iconText(x));
+      return shown(x) && !isStandardSettingsTrigger(x) && /tune|settings|settings_2/.test(iconText(x));
     }) || null;
   }
   function settingsPanel() {
@@ -541,23 +608,19 @@
     var hit = inline.find(function (b) { return test(b); });
     if (hit) {
       if (!isOn(hit)) {
-        try { hit.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); } catch (e) {}
-        var target = hit.querySelector("input[type='radio']") || hit;
-        mdcClick(target);
+        // Click <label.radio-option> itself rather than its cdk-visually-hidden <input>
+        var clickEl = hit.matches && hit.matches('label.radio-option') ? hit : (hit.querySelector("input[type='radio']:not(.cdk-visually-hidden)") || hit);
+        mdcClick(clickEl);
         await sleep(90);
-        if (!isOn(hit)) {
-          try { target.click(); } catch (e) {}
-          try { if (target !== hit) hit.click(); } catch (e) {}
-          await sleep(110);
-        }
-        applied.push(name + (isOn(hit) ? ' set' : ' unverified'));
+        applied.push(name + ' set');
+      } else {
+        applied.push(name + ' ok');
       }
-      else applied.push(name + ' ok');
       return true;
     }
-    var triggers = Array.prototype.slice.call(scope.querySelectorAll("mat-select, [role='combobox'], button[aria-haspopup], button.mat-mdc-menu-trigger, button[class*='picker'], button[class*='select'], button[class*='dropdown']")).filter(shown);
+    var triggers = Array.prototype.slice.call(scope.querySelectorAll("button.aspect-ratio-menu-trigger, mat-select, [role='combobox'], button[aria-haspopup], button.mat-mdc-menu-trigger, button[class*='picker'], button[class*='select'], button[class*='dropdown']")).filter(shown);
     var trig = triggers.find(function (t) {
-      var lab = ariaOf(t) + ' ' + norm((t.closest('label, .mat-mdc-form-field, [class*="row"], [class*="setting"]') || t).innerText);
+      var lab = ariaOf(t) + ' ' + norm((t.closest('label, .mat-mdc-form-field, .settings-section, [class*="row"], [class*="setting"]') || t).innerText);
       return labelRe.test(lab);
     }) || (triggers.length === 1 ? triggers[0] : null);
     if (!trig) { applied.push(name + ' control not found'); return false; }
@@ -579,7 +642,12 @@
   function ratioTest(ratio) {
     var clean = String(ratio).replace('_', ':'), icon = 'crop_' + clean.replace(':', '_');
     var cleanRe = new RegExp('(?:^|[^0-9])' + clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:$|[^0-9])');
-    var named = { '16:9': /landscape|horizontal|widescreen/i, '9:16': /portrait|vertical|stories/i, '1:1': /square|profile/i, '4:3': /standard|\btv\b/i, '3:4': /portrait/i };
+    var named = {
+      '8:1': /wide banner/i, '4:1': /panoramic/i, '21:9': /cinematic/i,
+      '16:9': /landscape|horizontal|widescreen/i, '3:2': /\bphoto\b/i, '4:3': /standard|\btv\b/i, '5:4': /\bprint\b/i,
+      '1:8': /skyscraper/i, '1:4': /tall banner/i, '9:16': /portrait|vertical|stories/i,
+      '2:3': /\bposter\b/i, '3:4': /\bportrait\b/i, '4:5': /\bsocial\b/i, '1:1': /square|profile/i
+    };
     return function (el) {
       var t = visibleText(el) + ' ' + ariaOf(el), ic = iconText(el);
       return cleanRe.test(t) || ic.indexOf(icon) >= 0 || (clean === '1:1' && ic.indexOf('crop_square') >= 0) || (!!named[clean] && named[clean].test(t) && !/\d+:\d+/.test(t.replace(clean, '')));
@@ -645,11 +713,14 @@
     return m;
   }
   async function inDefaultsSubpage(panel, rowSelector, wantRe, fn) {
-    var row = panel.querySelector(rowSelector);
+    var row = (rowSelector && panel.querySelector(rowSelector)) ||
+      Array.prototype.slice.call(panel.querySelectorAll('button, [role="button"]')).find(function (b) {
+        return shown(b) && wantRe.test(visibleText(b) + ' ' + ariaOf(b));
+      }) || null;
     if (!row || !shown(row)) return false;
     var checkSub = function () {
       var p = settingsPanel();
-      return (p && wantRe.test(p.innerText || '') && (!row.isConnected || !shown(row) || !/confirm before generating/i.test(p.innerText || ''))) ? p : null;
+      return (p && wantRe.test(p.innerText || '') && (!row.isConnected || !shown(row) || !/confirm before generating/i.test(p.innerText || '') || !!p.querySelector('flow-generation-defaults-view'))) ? p : null;
     };
     mdcClick(row);
     var sub = await until(checkSub, 450, 40);
@@ -698,13 +769,23 @@
     var confirmScope = sectionOf(panel, /^confirm before generating$/i, /image generation|video generation|defaults/i) || panel;
     await pickSetting(confirmScope, /confirm before generating/i, textTest(confirmWant === 'always' ? /^always$/i : /^never$/i), 'confirm before generating: ' + confirmWant, applied);
 
-    var forImg = cfg.mediaType !== 'video' || !!(cfg.imageOutputs || cfg.agentImageModel || cfg.imageAspectRatio);
+    var forImg = cfg.mediaType !== 'video' || !!(cfg.imageOutputs || cfg.agentImageModel || cfg.imageAspectRatio || cfg.imageResolution || cfg.thinkingLevel);
     var imgRatio = cfg.imageAspectRatio || (forImg ? cfg.aspectRatio : null);
-    var needImg = forImg && !!(imgRatio || cfg.imageOutputs || cfg.agentImageModel);
+    var imgResWant = cfg.imageResolution || (cfg.quality && /(?:1k|2k|4k)/i.test(String(cfg.quality)) ? (/1k/i.test(String(cfg.quality)) ? '1k' : '2k') : null);
+    var thinkWant = cfg.thinkingLevel || (cfg.quality && /^(low|medium|high)$/i.test(String(cfg.quality).trim()) ? String(cfg.quality).trim() : null);
+    var needImg = forImg && !!(imgRatio || cfg.imageOutputs || cfg.agentImageModel || imgResWant || thinkWant);
     var usedImgSub = needImg && await inDefaultsSubpage(panel, 'button.image-defaults-row', /image defaults/i, async function (sub) {
+      if (cfg.agentImageModel) await pickModel(sub, "button.image-model-picker-button, button[aria-label='Image generation default model']", cfg.agentImageModel, applied, sub);
       if (imgRatio) await pickSetting(sub, /aspect|ratio/i, ratioTest(imgRatio), 'image aspect ' + imgRatio, applied);
       if (cfg.imageOutputs) await pickSetting(sub, /output|number|count/i, countTest(cfg.imageOutputs), 'image outputs x' + cfg.imageOutputs, applied);
-      if (cfg.agentImageModel) await pickModel(sub, "button.image-model-picker-button, button[aria-label='Image generation default model']", cfg.agentImageModel, applied, sub);
+      if (imgResWant) {
+        var resSec = sectionOf(sub, /^resolution$/i, /thinking level|aspect ratio|number of outputs/i) || sub;
+        await pickSetting(resSec, /resolution/i, textTest(new RegExp('^' + imgResWant + '$', 'i')), 'image resolution ' + imgResWant, applied);
+      }
+      if (thinkWant) {
+        var thinkSec = sectionOf(sub, /^thinking level$/i, /resolution|aspect ratio|number of outputs/i) || sub;
+        await pickSetting(thinkSec, /thinking/i, textTest(new RegExp('^' + thinkWant + '$', 'i')), 'thinking level ' + thinkWant, applied);
+      }
     });
     if (!usedImgSub && needImg) {
       var imgSec = sectionOf(panel, /^image generation$/i, /video generation|confirm before generating/i);
@@ -717,9 +798,9 @@
     var orient = cfg.orientation || (forVid ? (cfg.aspectRatio === '9:16' ? 'portrait' : cfg.aspectRatio === '16:9' ? 'landscape' : null) : null);
     var needVid = forVid && !!(orient || cfg.videoOutputs || cfg.agentVideoModel || cfg.quality);
     var usedVidSub = needVid && await inDefaultsSubpage(panel, 'button.video-defaults-row', /video defaults/i, async function (sub) {
+      if (cfg.agentVideoModel) await pickModel(sub, "button.video-model-picker-button, button[aria-label='Video generation default model']", cfg.agentVideoModel, applied, sub);
       if (orient) await pickSetting(sub, /orientation|aspect|ratio/i, orientationTest(orient), 'video orientation ' + orient, applied);
       if (cfg.videoOutputs) await pickSetting(sub, /output|number|count/i, countTest(cfg.videoOutputs), 'video outputs x' + cfg.videoOutputs, applied);
-      if (cfg.agentVideoModel) await pickModel(sub, "button.video-model-picker-button, button[aria-label='Video generation default model']", cfg.agentVideoModel, applied, sub);
     });
     if (!usedVidSub && needVid) {
       var vidSec = sectionOf(panel, /^video generation$/i, /image generation|confirm before generating/i);
@@ -820,30 +901,28 @@
     // 1. If panel is ALREADY open, use it directly without finding/clicking button
     var box = instructionsPanel();
 
-    // 2. If not open, locate and click the instructions button
+    // 2. If not open, check legacy Agent Instructions button (if absent on Dec 2026 UI, jump straight to Agent settings -> Memory!)
     if (!box) {
+      if (!agentActive()) {
+        await setAgent(true);
+        await sleep(150);
+      }
       var btn = instructionsButton();
-      if (!btn) {
-        if (!agentActive()) {
-          await setAgent(true);
-          await sleep(150);
-        }
-        var waitInstrMs = settingsButton() ? 350 : 1800;
+      if (!btn && !settingsButton()) {
         await until(function () {
           box = instructionsPanel();
           if (box) return true;
           btn = instructionsButton();
-          return !!btn;
-        }, waitInstrMs, 80);
+          return !!(btn || settingsButton());
+        }, 1200, 60);
       }
-
       if (!box && btn) {
         mdcClick(btn);
-        box = await until(instructionsPanel, 2200, 80);
+        box = await until(instructionsPanel, 1800, 60);
       }
     }
 
-    // 3. Fallback: Nov/Dec 2026 Memory section inside Agent settings (when article_spark panel is absent)
+    // 3. Dec 2026 Primary Path: Memory section inside Agent settings ("Memory" -> "+ Add new")
     if (!box) {
       var memPanel = await openSettings();
       if (memPanel) {
@@ -866,6 +945,13 @@
         }
         var mTitle = mTitles[mIdx], mDesc = mDescs[mIdx];
         if (mTitle || mDesc) {
+          // Ensure "Use memory" switch is ON for this memory card
+          var card = (mTitle || mDesc).closest('[class*="memory"], [class*="card"]') || (mTitle || mDesc).parentElement;
+          var useSw = card && card.querySelector('[role="switch"][aria-label*="Use memory" i], button[role="switch"]');
+          if (useSw && useSw.getAttribute('aria-checked') === 'false') {
+            mdcClick(useSw);
+            await sleep(60);
+          }
           if (mTitle) setValue(mTitle, titleVal);
           if (mDesc) setValue(mDesc, textVal);
           if (mDesc) try { mDesc.blur(); } catch (e) {}
@@ -887,7 +973,7 @@
         success: true,
         instructionsSynced: true,
         stored: true,
-        reason: "Instructions stored in session (UI instructions button not exposed by Google Flow in this view)"
+        reason: "Instructions stored in session (UI Memory/instructions panel not exposed by Google Flow in this view)"
       };
     }
 
@@ -955,7 +1041,10 @@
   // Quick answers now appear right above the prompt box with "Read more" / "Use side panel".
   function textButton(re, root) {
     var list = (root || document).querySelectorAll("button, a, [role='button']");
-    for (var i = 0; i < list.length; i++) if (shown(list[i]) && re.test(norm(list[i].innerText || list[i].getAttribute('aria-label')))) return list[i];
+    for (var i = 0; i < list.length; i++) {
+      if (!shown(list[i])) continue;
+      if (re.test(visibleText(list[i])) || re.test(ariaOf(list[i])) || re.test(norm(list[i].innerText))) return list[i];
+    }
     return null;
   }
   function compactReply() {
@@ -968,25 +1057,38 @@
     return el;
   }
   // "To open the expanded Agent side panel, select Expand" (in the Agent prompt box).
-  var CHAT_SEL = '.agent-panel-animation-container, .agent-panel-wrapper, flow-agent-chat, flow-agent-side-panel, flow-agent-chat-message, flow-agent-message, .agent-message-container, .agent-side-panel, [class*="agent-side-panel"]';
+  var CHAT_PANEL_SEL = '.agent-panel-animation-container, .agent-panel-wrapper, flow-agent-panel, flow-agent-chat, flow-agent-side-panel, .agent-side-panel, [class*="agent-side-panel"]';
+  var CHAT_MSG_SEL = 'flow-agent-chat-message, flow-agent-message, .agent-message-container';
   function fullChatOpen() {
     if (isAgentPanelOpen()) return true;
-    var list = document.querySelectorAll(CHAT_SEL);
-    for (var i = 0; i < list.length; i++) {
-      var el = list[i];
+    var panels = document.querySelectorAll(CHAT_PANEL_SEL);
+    for (var i = 0; i < panels.length; i++) {
+      var el = panels[i];
       if (isPromptBoxHost(el) || !shown(el) || isPanelSlideOut(el)) continue;
       var r = el.getBoundingClientRect();
       if (r.width >= 120 && r.height >= 80) return true;
     }
+    var msgs = document.querySelectorAll(CHAT_MSG_SEL);
+    for (var m = 0; m < msgs.length; m++) {
+      var msg = msgs[m];
+      if (!shown(msg) || isPanelSlideOut(msg)) continue;
+      if (msg.closest && msg.closest('flow-agent-quick-reply, flow-agent-inline-response, [class*="agent-quick"], [class*="quick-answer"]')) continue;
+      return true;
+    }
     return false;
   }
   function expandButton() {
+    var cr = compactReply();
+    if (cr) {
+      var crBtn = textButton(/^(expand|use side panel|open (in )?side panel|read more)$/i, cr);
+      if (crBtn) return crBtn;
+    }
     var roots = uniqueRoots([promptRoot(), mainPromptRoot()]);
     for (var r = 0; r < roots.length; r++) {
       var found = findControl(/^(expand|expand agent|expand (agent )?(side )?panel|open (agent )?side panel)$/i, /^(open_in_full|expand_content|right_panel_open|left_panel_open|open_in_new_down|fullscreen|expand)$/, roots[r]);
       if (found) return found;
     }
-    return textButton(/^(expand|use side panel|open (in )?side panel)$/i) || textButton(/^read more$/i);
+    return textButton(/^(use side panel|open (in )?side panel)$/i);
   }
   async function openFullChat() {
     if (fullChatOpen()) return { open: true, already: true };
@@ -1007,22 +1109,30 @@
     }
     return null;
   }
+  var CREATE_SESSION_RE = /^create (?:a )?new session$|^new session$/i;
+  function createSessionButton(root) {
+    var scope = root || sidePanel() || document;
+    var direct = firstShown('button.create-session-button', scope);
+    if (direct) return direct;
+    return textButton(CREATE_SESSION_RE, scope);
+  }
   async function openSessionMenu() {
     var o = await openFullChat();
     if (!o.open) return { ok: false, reason: o.reason || 'Expanded Agent side panel did not open.' };
-    if (textButton(/^create a new session$|^new session$/i)) return { ok: true };
+    if (createSessionButton()) return { ok: true };
     var sp = sidePanel();
-    var menu = findControl(/^(menu|sessions|session history|show sessions|open session history)$/i, /^(menu|history|view_list|forum)$/, sp || undefined);
-    if (!menu) return { ok: false, reason: 'Session "Menu" not found at the top of the expanded Agent side panel.' };
+    var menu = firstShown("button[aria-label='Open session history'], button[aria-label*='session history' i]", sp || document) ||
+      findControl(/^(menu|sessions|session history|show sessions|open session history)$/i, /^(forum|menu|history|view_list)$/, sp || undefined);
+    if (!menu) return { ok: false, reason: 'Session history button ("Open session history" / forum icon) not found in the Agent side panel.' };
     mdcClick(menu);
-    if (await until(function () { return textButton(/^create a new session$|^new session$/i); }, 1200, 60)) return { ok: true };
+    if (await until(function () { return createSessionButton(); }, 1200, 60)) return { ok: true };
     return { ok: true, partial: true };
   }
   async function newSession() {
     var m = await openSessionMenu();
     if (!m.ok) return { success: false, reason: m.reason };
-    var b = textButton(/^create a new session$|^new session$/i);
-    if (!b) return { success: false, reason: '"Create a new session" not found in the session Menu.' };
+    var b = createSessionButton();
+    if (!b) return { success: false, reason: '"Create new session" not found in session history.' };
     mdcClick(b);
     await sleep(250);
     return { success: true };
@@ -1030,23 +1140,31 @@
   async function listSessions() {
     var m = await openSessionMenu();
     if (!m.ok) return { success: false, reason: m.reason };
-    var pane = containerWithText(/create a new session/i) || sidePanel() || document;
-    var items = Array.prototype.slice.call(pane.querySelectorAll("[role='menuitem'], [role='option'], [role='listitem'], li, a, button")).filter(shown)
+    var sp = sidePanel();
+    var pane = sp || containerWithText(CREATE_SESSION_RE) || document;
+    var sessionBtns = Array.prototype.slice.call(pane.querySelectorAll('button.session-item-button')).filter(shown);
+    var items = (sessionBtns.length ? sessionBtns : Array.prototype.slice.call(pane.querySelectorAll("[role='menuitem'], [role='option'], [role='listitem'], li, a, button")).filter(shown))
       .map(function (el) { return visibleText(el); })
-      .filter(function (t, i, arr) { return t && t.length < 120 && !/^(create a new session|new session|more|rename|delete|menu|close)$/i.test(t) && arr.indexOf(t) === i; });
-    closeOverlay();
+      .filter(function (t, i, arr) { return t && t.length < 120 && !/^(create (?:a )?new session|new session|more|more options|rename|delete|menu|close|back)$/i.test(t) && arr.indexOf(t) === i; });
+    var back = sp && backButtonIn(sp);
+    if (back) mdcClick(back); else closeOverlay();
     return { success: true, sessions: items.slice(0, 50) };
   }
   async function openSession(name) {
     var m = await openSessionMenu();
     if (!m.ok) return { success: false, reason: m.reason };
     var want = norm(name).toLowerCase();
-    var pane = containerWithText(/create a new session/i) || sidePanel() || document;
-    var hit = Array.prototype.slice.call(pane.querySelectorAll("[role='menuitem'], [role='option'], [role='listitem'], li, a, button")).filter(shown)
-      .find(function (el) { return visibleText(el).toLowerCase() === want; }) ||
-      Array.prototype.slice.call(pane.querySelectorAll("[role='menuitem'], [role='option'], [role='listitem'], li, a, button")).filter(shown)
-      .find(function (el) { return visibleText(el).toLowerCase().indexOf(want) >= 0; });
-    if (!hit) { closeOverlay(); return { success: false, reason: 'Session not found: ' + name }; }
+    var sp = sidePanel();
+    var pane = sp || containerWithText(CREATE_SESSION_RE) || document;
+    var pool = Array.prototype.slice.call(pane.querySelectorAll('button.session-item-button')).filter(shown);
+    if (!pool.length) pool = Array.prototype.slice.call(pane.querySelectorAll("[role='menuitem'], [role='option'], [role='listitem'], li, a, button")).filter(shown);
+    var hit = pool.find(function (el) { return visibleText(el).toLowerCase() === want; }) ||
+      pool.find(function (el) { return visibleText(el).toLowerCase().indexOf(want) >= 0; });
+    if (!hit) {
+      var back = sp && backButtonIn(sp);
+      if (back) mdcClick(back); else closeOverlay();
+      return { success: false, reason: 'Session not found: ' + name };
+    }
     mdcClick(hit);
     await sleep(250);
     return { success: true, opened: visibleText(hit) };
@@ -1054,6 +1172,23 @@
 
   // ---------- Autopilot approvals + question resolver ----------
   var handled = new WeakSet();
+  var APPROVAL_CARD_SEL = 'flow-agent-chat-message, flow-agent-message, .agent-message-container, .choice-container, flow-agent-approval-card, [class*="approval"], flow-agent-quick-reply, flow-agent-inline-response, [class*="agent-quick"], [class*="quick-answer"], [class*="agent-inline"]';
+  var APPROVAL_BTN_RE = /^(?:[✓✔]\s*)?(?:approve(?:\s*(?:&|and)\s*generate)?|generate(?:\s+now)?)$/i;
+  function pendingApprovalButtons() {
+    var out = [];
+    var cards = Array.prototype.slice.call(document.querySelectorAll(APPROVAL_CARD_SEL));
+    for (var c = 0; c < cards.length; c++) {
+      if (!shown(cards[c])) continue;
+      var btns = Array.prototype.slice.call(cards[c].querySelectorAll("button, [role='button'], div.option-row")).filter(shown);
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (isDisabled(b) || b.classList.contains('read-only')) continue;
+        var t = norm(visibleText(b) || b.innerText || b.getAttribute('aria-label'));
+        if (/always approve/i.test(t) || APPROVAL_BTN_RE.test(t)) out.push(b);
+      }
+    }
+    return out;
+  }
   function approve(keywords, allowReply) {
     // Compact strip may hide approval cards / questions: expand it into the full side-panel chat.
     var cr = !fullChatOpen() && compactReply();
@@ -1062,13 +1197,13 @@
       var sp = expandButton();
       if (sp) mdcClick(sp);
     }
-    var cards = Array.prototype.slice.call(document.querySelectorAll('flow-agent-chat-message, flow-agent-message, .agent-message-container, .choice-container, flow-agent-approval-card, [class*="approval"], flow-agent-quick-reply, flow-agent-inline-response, [class*="agent-quick"], [class*="quick-answer"], [class*="agent-inline"]'));
+    var cards = Array.prototype.slice.call(document.querySelectorAll(APPROVAL_CARD_SEL));
     var scope = cards.length ? cards : [document];
     for (var c = 0; c < scope.length; c++) {
       var buttons = Array.prototype.slice.call(scope[c].querySelectorAll("button, [role='button'], div.option-row")).filter(shown);
-      var always = buttons.find(function (b) { return !isDisabled(b) && !b.classList.contains('read-only') && /always approve/i.test(b.innerText || ''); });
+      var always = buttons.find(function (b) { return !isDisabled(b) && !b.classList.contains('read-only') && /always approve/i.test(visibleText(b) || b.innerText || ''); });
       if (always) { mdcClick(always); return { approved: true, type: 'always_approve', label: norm(always.innerText) }; }
-      var appr = buttons.find(function (b) { var t = norm(b.innerText).toLowerCase(); return !isDisabled(b) && !b.classList.contains('read-only') && /^(✓ )?approve( and generate)?$/.test(t); });
+      var appr = buttons.find(function (b) { var t = norm(visibleText(b) || b.innerText || b.getAttribute('aria-label')).toLowerCase(); return !isDisabled(b) && !b.classList.contains('read-only') && APPROVAL_BTN_RE.test(t); });
       if (appr) { mdcClick(appr); return { approved: true, type: 'approve', label: norm(appr.innerText) }; }
     }
     var choices = document.querySelectorAll(".choice-container, [class*='choice-container']");
@@ -1111,11 +1246,11 @@
   }
 
   // ---------- Prompt box + submit ----------
-  var PANEL_SEL = '.instructions-container, flow-agent-settings, [class*="agent-settings"], [class*="settings-panel"], .cdk-overlay-pane, mat-dialog-container, flow-character-editor, flow-character-studio, flow-character-prompt-box, [class*="character-editor"]';
+  var PANEL_SEL = '.instructions-container, flow-agent-settings, [class*="agent-settings"], [class*="settings-panel"], .cdk-overlay-pane, mat-dialog-container, flow-character-page, flow-character-editor, flow-character-studio, flow-character-prompt-box, [class*="character-editor"]';
   function inPanel(el) { return !!(el && el.closest && el.closest(PANEL_SEL)); }
   function isSubEditorView() {
-    if (/\/(character|edit|studio)(\/|$|\?|#)/i.test(location.href || '')) return true;
-    var charEl = document.querySelector("flow-character-editor, flow-character-studio, flow-character-prompt-box, [class*='character-editor'], textarea[placeholder*='character acts' i]");
+    if (/\/(character|edit|studio|tools|trash)(\/|$|\?|#)/i.test(location.href || '')) return true;
+    var charEl = document.querySelector("flow-character-page, flow-character-editor, flow-character-studio, flow-character-prompt-box, [class*='character-editor'], textarea[placeholder*='character acts' i]");
     return !!(charEl && shown(charEl));
   }
   function promptBox(preferMain) {
@@ -1179,13 +1314,16 @@
   }
   function isNonSubmitButton(x) {
     if (!x) return true;
+    if (x.closest && x.closest('flow-agent-mode-switch, flow-project-nav-list, mat-sidenav, flow-navigation-header, flow-media-filter-bar, flow-add-menu-popover-content')) return true;
+    if (x.matches && (x.matches("button.generate-icon-button, flow-generate-icon-button button, button[aria-label='Start generation'], button[aria-label='Submit prompt']") || x.closest('flow-generate-icon-button'))) return false;
+    if (x.matches && x.matches(".add-menu-trigger, .settings-trigger-button, .aspect-ratio-menu-trigger, .agent-mode-chip, .agent-chip, .agent-action-button, .expand-button, .library-add-button, .tools-add-button, .switch, [role='switch'], [aria-haspopup], mat-select, [role='combobox']")) return true;
     var aria = norm((x.getAttribute('aria-label') || '') + ' ' + (x.getAttribute('mattooltip') || x.getAttribute('title') || '')).toLowerCase();
     var ic = iconText(x);
     var cls = String(x.className || '').toLowerCase();
     var txt = norm(x.innerText || x.textContent || '').toLowerCase();
-    if (x.getAttribute('role') === 'switch' || /(agent|spark)[-_]?(switch|toggle)/.test(cls)) return true;
-    if (/^(add|close|clear|cancel|settings|tune|expand|collapse|stop|microphone|mic|attach|help|spark|auto_awesome|wand)$/.test(ic.trim())) return true;
-    if (/add ingredient|add media|settings|clear|close|dismiss|expand|minimize|collapse|instructions|spark|agent mode|stop/i.test(aria) || txt === 'agent') return true;
+    if (x.getAttribute('role') === 'switch' || /(?:^|\s)switch(?:\s|$)|(agent|spark)[-_]?(switch|toggle)/.test(cls)) return true;
+    if (/(?:^|\s)(add|add_2|close|clear|cancel|settings|settings_2|tune|expand|collapse|stop|microphone|mic|attach|help|arrow_drop_down|expand_more|forum|right_panel_open|right_panel_close|spark|spark_off|auto_awesome|magic_button|wand_stars)(?:\s|$)/.test(ic)) return true;
+    if (/add ingredient|add media|add image|add photo|upload|settings|aspect ratio|quality|duration|model|clear|close|dismiss|expand|minimize|collapse|instructions|spark|flow agent|agent mode|turn (?:on|off) (?:flow )?agent|stop|create project|create character|create collection|create tool|new project|session history/i.test(aria)) return true;
     if (txt === '×' || txt === 'x' || txt === '+') return true;
     return false;
   }
@@ -1209,17 +1347,28 @@
     var firstDisabled = null;
     for (var r = 0; r < roots.length; r++) {
       if (!roots[r]) continue;
-      var btns = Array.prototype.filter.call(roots[r].querySelectorAll('button'), function (x) { return shown(x) && x !== sw; });
+      var isDocScope = roots[r] === document;
+      var btns = Array.prototype.filter.call(roots[r].querySelectorAll('button'), function (x) {
+        if (!shown(x) || x === sw) return false;
+        if (preferMain && (x.closest(SIDE_PANEL_SEL) || x.closest('.agent-panel-prompt-box, flow-agent-prompt-box, flow-creative-agent-prompt-box'))) return false;
+        return true;
+      });
+      var strictSel = "button.generate-icon-button, flow-generate-icon-button button, button[aria-label='Start generation'], button[aria-label='Submit prompt'], div.submit-controls button[type='submit']";
+      var broadSel = isDocScope
+        ? strictSel
+        : "button.generate-icon-button, flow-generate-icon-button button, button[aria-label='Start generation'], button[aria-label='Submit prompt'], button[aria-label*='generat' i], button[aria-label*='send' i], button[aria-label*='submit' i], button[aria-label*='create' i], div.submit-controls button[type='submit'], button.submit-button";
       var pick = btns.find(function (x) {
-        return !isNonSubmitButton(x) && !isDisabled(x) && x.matches("button.generate-icon-button, button[aria-label='Start generation'], button[aria-label*='generat' i], button[aria-label*='send' i], button[aria-label*='submit' i], button[aria-label*='create' i], div.submit-controls button[type='submit'], button.submit-button");
+        return !isNonSubmitButton(x) && !isDisabled(x) && x.matches(strictSel);
       }) || btns.find(function (x) {
+        return !isNonSubmitButton(x) && !isDisabled(x) && x.matches(broadSel);
+      }) || (!isDocScope && btns.find(function (x) {
         if (isNonSubmitButton(x) || isDisabled(x)) return false;
         var ic = iconText(x);
         return /(^|\s)(arrow_forward|arrow_right_alt|east|send|arrow_upward)(\s|$)/.test(ic);
-      });
+      }));
       if (pick) return pick;
 
-      if (r <= 2) {
+      if (!isDocScope && r <= 2) {
         var candidates = btns.filter(function (x) { return !isNonSubmitButton(x) && !isDisabled(x) && (x.querySelector('svg, mat-icon, i') || x.type === 'submit'); });
         if (candidates.length) {
           candidates.sort(function (a, c) { return c.getBoundingClientRect().right - a.getBoundingClientRect().right; });
@@ -1228,7 +1377,7 @@
       }
       if (!firstDisabled) {
         firstDisabled = btns.find(function (x) {
-          return !isNonSubmitButton(x) && (x.matches("button.generate-icon-button, button[aria-label='Start generation'], button[aria-label*='generat' i], button[aria-label*='send' i], button[aria-label*='submit' i], button[aria-label*='create' i], div.submit-controls button[type='submit'], button.submit-button") || /(^|\s)(arrow_forward|arrow_right_alt|east|send|arrow_upward)(\s|$)/.test(iconText(x)));
+          return !isNonSubmitButton(x) && (x.matches(broadSel) || (!isDocScope && /(^|\s)(arrow_forward|arrow_right_alt|east|send|arrow_upward)(\s|$)/.test(iconText(x))));
         }) || null;
       }
     }
@@ -1236,19 +1385,37 @@
   }
   function normPasted(t) { return String(t || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim(); }
   function boxValue(el) { return normPasted(el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' ? el.value : (el.innerText || el.textContent)); }
-  function pasted(el, text, keepChips) {
+  function closeMentionMenu() {
+    var list = document.querySelectorAll(".cdk-overlay-pane [role='listbox'], .cdk-overlay-pane mat-option, [class*='mention-menu'], [class*='mention-list']");
+    var open = Array.prototype.some.call(list, shown);
+    if (!open) return false;
+    var el = promptBox(false) || document.activeElement || document;
+    try {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+    } catch (e) {}
+    return true;
+  }
+  function isPasted(el, text, keepChips) {
     var v = boxValue(el), t = normPasted(text);
     if (!t) return true;
-    var maxRatio = keepChips ? 2.2 : 1.15;
-    var maxSlack = keepChips ? 120 : 8;
-    if (v.length < t.length * 0.85 || v.length > t.length * maxRatio + maxSlack) return false;
-    var head = t.slice(0, Math.min(28, t.length)), tail = t.slice(-Math.min(24, t.length));
-    return v.indexOf(head) >= 0 && (v.indexOf(tail) >= 0 || t.indexOf('@') >= 0);
+    var maxRatio = (keepChips || t.indexOf('@') >= 0) ? 2.4 : 1.15;
+    var maxSlack = (keepChips || t.indexOf('@') >= 0) ? 140 : 12;
+    if (v.length < t.length * 0.72 || v.length > t.length * maxRatio + maxSlack) return false;
+    if (v === t || v.indexOf(t) >= 0) return true;
+    var cleanT = t.replace(/@[A-Za-z0-9_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var refStr = cleanT.length >= 12 ? cleanT : t;
+    var head = refStr.slice(0, Math.min(28, refStr.length));
+    var tail = refStr.slice(-Math.min(24, refStr.length));
+    return v.indexOf(head) >= 0 && (v.indexOf(tail) >= 0 || keepChips || t.indexOf('@') >= 0);
   }
   function clearBox(el, keepInlineChips) {
     el.focus();
-    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') { el.select(); document.execCommand('delete', false); if (el.value) setValue(el, ''); return; }
-    var chipSel = 'flow-ingredient-chip, [data-type="mention"], [contenteditable="false"]';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      if (!el.value) return;
+      el.select(); document.execCommand('delete', false); if (el.value) setValue(el, ''); return;
+    }
+    if (boxValue(el).length === 0) return;
+    var chipSel = 'flow-ingredient-chip, flow-character-chip, [data-type="mention"], [contenteditable="false"]';
     if (keepInlineChips && el.querySelector(chipSel)) {
       Array.prototype.slice.call(el.childNodes).forEach(function (node) {
         var hasChip = node.nodeType === 1 && (node.matches(chipSel) || node.querySelector(chipSel));
@@ -1280,6 +1447,19 @@
     var range = document.createRange(); range.selectNodeContents(el);
     var sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
   }
+  async function preparePromptBox(opts) {
+    opts = opts || {};
+    var keepChips = !!opts.keepChips;
+    var preferMain = !!opts.preferMain;
+    closeMentionMenu();
+    await closePanels().catch(function () {});
+    var el = await ensurePromptBox(preferMain);
+    if (!el) return { ok: false, error: 'Prompt box not found on the Flow canvas (a panel may be covering it).' };
+    try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); } catch (e) {}
+    clearBox(el, keepChips);
+    var p = tapPoint(el);
+    return { ok: true, x: p.x, y: p.y, canTap: p.canTap, tag: el.tagName, isContentEditable: !!el.isContentEditable };
+  }
   // Instant paste with safe clearing of prior text (preserves inline chips when keepChips=true; external Flow ingredient chips are outside ProseMirror)
   async function fillPrompt(text, opts) {
     opts = opts || {};
@@ -1287,32 +1467,35 @@
     var preferMain = !!opts.preferMain;
     window.__agFlowExpect = null;
     text = String(text || '');
+    closeMentionMenu();
     var el = await ensurePromptBox(preferMain);
     if (!el) return { ok: false, error: 'Prompt box not found on the Flow canvas (a panel may be covering it).' };
     try { el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); } catch (e) {}
     var method = 'none';
     if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
       el.focus(); el.select(); document.execCommand('insertText', false, text); method = 'insertText';
-      if (!pasted(el, text, keepChips)) { setValue(el, text); method = 'setValue'; }
+      if (!isPasted(el, text, keepChips)) { setValue(el, text); method = 'setValue'; }
     } else {
+      // 1. Fastest path: synchronous single-shot insertText (0ms)
       clearBox(el, keepChips);
-      var dt = new DataTransfer(); dt.setData('text/plain', text);
-      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-      method = 'paste';
-      if (!pasted(el, text, keepChips)) await sleep(15);
-      if (!pasted(el, text, keepChips)) {
-        clearBox(el, keepChips);
-        el.focus();
-        document.execCommand('insertText', false, text);
-        if (!pasted(el, text, keepChips)) {
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-        }
-        method = 'insertText';
-        if (!pasted(el, text, keepChips)) await sleep(20);
+      el.focus();
+      document.execCommand('insertText', false, text);
+      method = 'insertText';
+      if (!isPasted(el, text, keepChips)) {
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
       }
-      if (!pasted(el, text, keepChips)) {
+      // 2. Fallback: ClipboardEvent paste
+      if (!isPasted(el, text, keepChips)) {
         clearBox(el, keepChips);
-        var chipSel = 'flow-ingredient-chip, [data-type="mention"], [contenteditable="false"]';
+        var dt = new DataTransfer(); dt.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        method = 'paste';
+        if (!isPasted(el, text, keepChips)) await sleep(10);
+      }
+      // 3. Last-resort direct ProseMirror <p> DOM write + events
+      if (!isPasted(el, text, keepChips)) {
+        clearBox(el, keepChips);
+        var chipSel = 'flow-ingredient-chip, flow-character-chip, [data-type="mention"], [contenteditable="false"]';
         var preserved = keepChips ? Array.prototype.filter.call(el.childNodes, function (n) { return n.nodeType === 1 && (n.matches(chipSel) || n.querySelector(chipSel)); }) : [];
         if (!preserved.length) {
           if (typeof el.replaceChildren === 'function') el.replaceChildren();
@@ -1327,11 +1510,11 @@
         el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
         method = 'dom';
-        if (!pasted(el, text, keepChips)) await sleep(20);
       }
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (text.indexOf('@') >= 0) closeMentionMenu();
     }
-    var ok = pasted(el, text, keepChips);
+    var ok = isPasted(el, text, keepChips);
     return { ok: ok, length: boxValue(el).length, expected: normPasted(text).length, method: method, error: ok ? null : 'Prompt text did not stick in the Flow prompt box.' };
   }
   async function submitPoint(opts) {
@@ -1408,8 +1591,10 @@
     var boxText = box ? norm(box.tagName === 'TEXTAREA' || box.tagName === 'INPUT' ? box.value : box.innerText) : '';
     var ts = tileStats();
     var cr = compactReply();
+    var pending = pendingApprovalButtons();
     return {
       isBusy: !!(stop && shown(stop)) || streaming,
+      hasPendingApproval: pending.length > 0,
       hasSubmit: !!sb && !isDisabled(sb),
       boxEmpty: !boxText,
       boxText: boxText.slice(0, 200),
@@ -1439,6 +1624,18 @@
     return { blocked: fresh.length > 0, texts: fresh.slice(0, 5), all: now.slice(0, 5) };
   }
   function isBlockText(t) { return BLOCK_RE.test(String(t || '')); }
+  var QUOTA_RE = /\b(quota|limit reached|daily limit|usage limit|generation limit|too many requests|rate limit|resource_exhausted|429|out of credits|insufficient credits|not enough credits|credits? exhausted|exceeded.*limit|exhausted|try a different model|switch.*model|returned error \[?8\b)\b/i;
+  function detectQuotaNotice() {
+    var nodes = document.querySelectorAll(NOTICE_SEL + ', flow-agent-chat-message, flow-agent-message, .agent-message-container');
+    for (var i = 0; i < nodes.length && i < 80; i++) {
+      var n = nodes[i];
+      if (!n) continue;
+      var t = norm(n.innerText || n.textContent || '');
+      if (!t || t.length > 700) continue;
+      if (QUOTA_RE.test(t)) return { quota_hit: true, text: t.slice(0, 300) };
+    }
+    return { quota_hit: false, text: null };
+  }
 
   // ---------- Project asset search (Nov 2026: exact matches first, then "Similar results") ----------
   function rawSearchInput() {
@@ -1490,17 +1687,19 @@
     var t0 = Date.now(), lastCount = -1, stable = 0;
     var tileSel = 'flow-grid-tile-container, flow-tile-container, [data-tile-id], [data-media-id]';
     while (Date.now() - t0 < wait) { // wait until results settle
-      await sleep(150);
+      await sleep(180);
       var c = document.querySelectorAll(tileSel).length;
-      if (c === lastCount) { if (++stable >= 2 && Date.now() - t0 > 450) break; } else { stable = 0; lastCount = c; }
+      if (c === lastCount) { if (++stable >= 3 && Date.now() - t0 > 700) break; } else { stable = 0; lastCount = c; }
     }
     var tiles = Array.prototype.filter.call(document.querySelectorAll(tileSel), shown);
-    // Find a "Similar results" heading: tiles after it in document order are similar, before it exact.
+    // Find a "Similar results" heading: prioritize semantic heading elements and never match a container holding tiles.
     var heading = null;
     var hs = document.querySelectorAll('h1, h2, h3, h4, h5, [role="heading"], .section-header, [class*="section-title"], [class*="similar"], span, div');
     for (var h = 0; h < hs.length; h++) {
-      var tx = norm(hs[h].childElementCount <= 2 ? hs[h].innerText : '');
-      if (/^similar( results)?$/i.test(tx) && shown(hs[h])) { heading = hs[h]; break; }
+      var cand = hs[h];
+      if (!shown(cand) || (cand.querySelector && cand.querySelector(tileSel))) continue;
+      var tx = norm(cand.childElementCount <= 2 ? cand.innerText : '');
+      if (/^similar( results)?$/i.test(tx)) { heading = cand; break; }
     }
     var exact = [], similar = [];
     for (var k = 0; k < tiles.length && exact.length + similar.length < (opts.limit || 60); k++) {
@@ -1566,10 +1765,58 @@
     return r;
   }
 
+  function viewportProfile() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 0;
+    var h = window.innerHeight || document.documentElement.clientHeight || 0;
+    var coarse = !!(window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches));
+    var hasTouch = coarse || ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0);
+    return { kind: w <= 640 ? 'mobile' : (hasTouch && w >= 720 ? 'desktop-in-phone' : 'desktop'), width: w, height: h, touch: hasTouch, dpr: window.devicePixelRatio || 1 };
+  }
+  function highlightControls(durationMs) {
+    clearStuckLoader();
+    var ms = Math.max(800, Math.min(8000, Number(durationMs) || 3000));
+    var inChar = /\/character(\/|$|\?|#)/i.test(location.href || '') || !!firstShown('flow-character-page, flow-character-prompt-box');
+    var box = inChar
+      ? firstShown("flow-character-prompt-box div.ProseMirror[role='textbox'], flow-character-prompt-box [contenteditable='true']")
+      : promptBox(false);
+    var gen = inChar
+      ? firstShown("flow-character-prompt-box button.generate-icon-button, flow-character-prompt-box button[aria-label='Start generation']")
+      : submitButton(false);
+    var addScope = inChar ? document.querySelector('flow-character-prompt-box') : (promptRoot(false) || mainPromptRoot());
+    var add = (addScope && firstShown("flow-add-menu button.add-menu-trigger, button.add-menu-trigger, button[aria-label*='Add ingredients' i]", addScope)) || null;
+    var addMedia = firstShown("button[aria-label='Add media menu']");
+    var charFilter = firstShown("flow-media-filter-bar button[aria-label='Characters']");
+    var settingsTrig = firstShown("flow-prompt-box button.settings-trigger-button, flow-prompt-box button[aria-label='Settings trigger']");
+    var agentSw = sparkSwitch(true);
+    var items = [
+      [add, '#F59E0B', 'Add (+)'],
+      [box, '#3B82F6', 'Prompt Box'],
+      [gen, '#10B981', 'Generate'],
+      [settingsTrig, '#8B5CF6', 'Settings Trigger'],
+      [agentSw, '#EC4899', 'Agent Switch'],
+      [addMedia, '#06B6D4', 'Add Media Menu (Create Character / Upload)'],
+      [charFilter, '#F97316', 'Characters Filter']
+    ];
+    var highlighted = [];
+    items.forEach(function (entry) {
+      var el = entry[0], color = entry[1], label = entry[2];
+      if (!el) return;
+      highlighted.push({ label: label, rect: el.getBoundingClientRect() });
+      var prev = el.style.outline, prevOff = el.style.outlineOffset;
+      el.style.outline = '3px solid ' + color;
+      el.style.outlineOffset = '2px';
+      setTimeout(function () { el.style.outline = prev; el.style.outlineOffset = prevOff; }, ms);
+    });
+    return { viewport: viewportProfile(), found: highlighted.map(function (h) { return h.label; }), controls: highlighted };
+  }
+
   window.__flowAgent = {
     v: VERSION, invoke: invoke, poll: poll,
+    viewportProfile: viewportProfile, highlightControls: highlightControls, detectQuotaNotice: detectQuotaNotice,
     status: status, setAgent: setAgent, configure: configure, syncInstructions: syncInstructions,
-    approve: approve, fillPrompt: fillPrompt, submitPoint: submitPoint, clickSubmit: clickSubmit,
+    approve: approve, pendingApprovalButtons: pendingApprovalButtons, preparePromptBox: preparePromptBox,
+    fillPrompt: fillPrompt, pasted: function (text, opts) { var pm = !!(opts && opts.preferMain), kc = !!(opts && opts.keepChips); var el = promptBox(pm); return !!(el && isPasted(el, text, kc)); },
+    submitPoint: submitPoint, clickSubmit: clickSubmit,
     pressEnter: pressEnter, busy: busy, blockMark: blockMark, blockScan: blockScan, isBlockText: isBlockText,
     openFullChat: openFullChat, compactReply: function () { var c = compactReply(); return c ? norm(c.innerText).slice(0, 2000) : null; },
     searchAssets: searchAssets, clearSearch: clearSearch, getCompletedTiles: getCompletedTiles, closePanels: closePanels, ensurePromptBox: function () { return ensurePromptBox().then(function (el) { return { ok: !!el }; }); },

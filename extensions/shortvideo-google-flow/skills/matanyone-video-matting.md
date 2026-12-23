@@ -5,7 +5,7 @@ description: "Generates consistent character and object video generations optimi
 
 # MatAnyone Consistent Character Video Matting Skill
 
-> **ShortVideo Google Flow Studio plugin (v1.2.8):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
+> **ShortVideo Google Flow Studio plugin (v1.3.1):** write prompts with this skill, then generate immediately in 100% autopilot via `flow_generate_media_smart` (`generation_mode: "standard"`, `auto_fallback: true` — NEVER pause to ask *Agent Mode or Standard mode?*). Standard mode exits Agent Mode cleanly and auto-switches to Agent Mode on Google 'unusual activity' blocks.
 
 Based on the consistent appearance memory and object matting principles from `pq-yang/MatAnyone`.
 

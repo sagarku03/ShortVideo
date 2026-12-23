@@ -20,8 +20,8 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FLOW_EXT_DIR = REPO_ROOT / "extensions" / "shortvideo-google-flow"
 
-HELPER_VERSION = 34
-AGENT_VERSION = 19
+HELPER_VERSION = 37
+AGENT_VERSION = 23
 
 RPC = {
     "CREDITS": "nzlxg",
@@ -1482,6 +1482,34 @@ def call_direct_flow_tool(tool_name: str, args: dict | None = None) -> dict[str,
                 "logged_in": not bool(ui.get("signIn")),
                 "project_id": ui.get("projectId"),
             })
+
+        if tool_name in ("flow_get_ui_diagnostics", "flow_highlight_controls"):
+            tab_id, _ = _ensure_flow_tab(switch_active=(tool_name == "flow_highlight_controls"))
+            diag = _js(tab_id, "({ ui: s.ui(), diagnostics: s.uiDiagnostics ? s.uiDiagnostics() : null, viewport: s.viewportProfile ? s.viewportProfile() : null, quota: s.detectQuotaNotice ? s.detectQuotaNotice() : null, submit: s.submitInfo() })")
+            ag = _agent_js(tab_id, f"a.highlightControls({int(raw.get('duration_ms') or 3000)})") if (tool_name == "flow_highlight_controls" or raw.get("highlight")) else _agent_js(tab_id, "a.status()")
+            return _text_result({"mode": "in_repo_browser_mcp", "tab_id": tab_id, **(diag if isinstance(diag, dict) else {}), "agent": ag})
+
+        if tool_name in ("flow_get_model_status", "flow_report_quota_and_fallback"):
+            cur = str(raw.get("model") or "").strip() or None
+            nxt = next_fallback_image_model(cur) if cur else "Nano Banana 2.1"
+            return _text_result({
+                "default_image_model": "Nano Banana 2.1",
+                "default_video_model": "Omni Flash 1.2",
+                "image_models": list(IMAGE_KEYS.keys()),
+                "video_models": ["Omni Flash 1.2", "Veo 3.1 - Lite"],
+                "image_aspect_ratios": ["8:1", "4:1", "21:9", "16:9", "3:2", "4:3", "5:4", "1:8", "1:4", "9:16", "2:3", "3:4", "4:5", "1:1"],
+                "image_resolutions": ["1k", "2k"],
+                "thinking_levels": ["Low", "Medium", "High"],
+                "quota_fallback_chain": IMAGE_QUOTA_CHAIN,
+                "recommended_next_model": nxt,
+            })
+
+        if tool_name == "flow_open_character_studio":
+            tab_id, ui = _ensure_flow_tab(project_id=raw.get("project_id"), switch_active=True)
+            pid = ui.get("projectId") or _BM._last_project_id
+            if pid:
+                _BM.eval_js(tab_id, f"location.href = 'https://labs.google/fx/tools/flow/project/{pid}/character'; true;")
+            return _text_result({"success": True, "project_id": pid, "entry_method": "direct_route"})
 
         # Agent mode controls
         if tool_name == "flow_get_agent_mode_status":

@@ -329,6 +329,11 @@ def _translate_for_builtin_google_flow(tool_name: str, args: dict) -> tuple[str,
         "flow_run_agent_mode_storyboard": "flow_agent_dispatch",
         "flow_run_agent_mode_bulk_queue": "flow_agent_batch_queue",
         "flow_open_agent_chat_panel": "flow_agent_open_chat",
+        "flow_get_model_status": "flow_get_options",
+        "flow_report_quota_and_fallback": "flow_report_quota_and_fallback",
+        "flow_get_ui_diagnostics": "flow_get_ui_diagnostics",
+        "flow_highlight_controls": "flow_highlight_controls",
+        "flow_open_character_studio": "flow_open_character_studio",
     }
     if tool_name in builtin_name_map:
         return builtin_name_map[tool_name], raw
@@ -463,6 +468,7 @@ def inspect_bundled_flow_extension() -> dict:
         has_nb3_key = False
         has_chip_fix = False
         has_trusted_html_fix = False
+        has_submit_tap_fix = False
         if manifest_p.exists():
             try:
                 mj = json.loads(manifest_p.read_text(encoding="utf-8"))
@@ -478,8 +484,11 @@ def inspect_bundled_flow_extension() -> dict:
             ap_txt = ap_p.read_text(encoding="utf-8", errors="ignore")
             has_trusted_html_fix = "replaceChildren" in ap_txt
             has_chip_fix = "flow-ingredient-chip" in ap_txt
-        if not has_chip_fix and ph_p.exists():
-            has_chip_fix = "flow-ingredient-chip" in ph_p.read_text(encoding="utf-8", errors="ignore")
+        if ph_p.exists():
+            ph_txt = ph_p.read_text(encoding="utf-8", errors="ignore")
+            if not has_chip_fix:
+                has_chip_fix = "flow-ingredient-chip" in ph_txt
+            has_submit_tap_fix = "__agFlowTapHitCheck" in ph_txt
         return {
             "present": True,
             "path": str(d),
@@ -490,6 +499,7 @@ def inspect_bundled_flow_extension() -> dict:
             "has_beluga_thinking_med": has_nb3_key,
             "has_ingredient_chip_fix": has_chip_fix,
             "has_trusted_html_fix": has_trusted_html_fix,
+            "has_submit_tap_fix": has_submit_tap_fix,
             "ready_for_nano_banana_3": bool(has_nb3_manifest and has_nb3_key),
         }
 

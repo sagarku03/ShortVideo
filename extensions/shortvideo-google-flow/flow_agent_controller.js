@@ -6,7 +6,7 @@
 import { isQuotaLimitError, nextFallbackImageModel } from './flow_browser_client.js';
 
 export const AGENT_MAX_PER_PART = 24;
-export const AGENT_PAGE_VERSION = 19;
+export const AGENT_PAGE_VERSION = 23;
 export const AGENT_DOWNLOAD_CONCURRENCY = 8;
 
 const SAFETY_REPLACEMENTS = [
@@ -130,21 +130,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clampPart = n => Math.max(1, Math.min(AGENT_MAX_PER_PART, Math.floor(Number(n) || AGENT_MAX_PER_PART)));
 
 export const AGENT_IMAGE_MODELS = ['Nano Banana 2.1', 'Nano Banana 2 Lite', 'Nano Banana Pro', 'Nano Banana 3', 'Imagen 3'];
+export const AGENT_IMAGE_QUOTA_CHAIN = ['Nano Banana 2.1', 'Nano Banana 2 Lite'];
 export const AGENT_VIDEO_MODELS = ['Omni Flash 1.2', 'Omni 1.1 Flash', 'Veo 3.1 - Quality', 'Veo 3.1 - Fast', 'Veo 3.1 - Lite'];
 
 export function agentImageModel(value) {
   const v = String(value || '').replace(/^🍌\s*/, '').trim().toLowerCase();
   if (!v) return 'Nano Banana 2.1';
-  if (/\bbanana\s*3(?:\.0)?\b/.test(v) || v === '3' || v === 'nb3' || v === 'nano-banana-3' || v === 'nanobanana3') return 'Nano Banana 3';
-  if (v.includes('pro')) return 'Nano Banana Pro';
-  if (v.includes('lite') || v === 'nano banana 2') return 'Nano Banana 2 Lite';
-  if (v.includes('2.1') || v === 'nano banana' || v === 'nano-banana-2' || v === 'imagen-3' || v === 'narwhal') return 'Nano Banana 2.1';
+  if (/\bbanana\s*3(?:\.0)?\b/.test(v) || v === '3' || v === 'nb3' || v === 'nano-banana-3' || v === 'nanobanana3' || v.includes('beluga_thinking')) return 'Nano Banana 3';
+  if (v.includes('pro') && !v.includes('project')) return 'Nano Banana Pro';
+  if (v.includes('lite') || v === 'nano banana 2' || v === 'harbor_seal') return 'Nano Banana 2 Lite';
+  if (v.includes('2.1') || v === 'nano banana' || v === 'nano-banana-2' || v === 'imagen-3' || v === 'narwhal' || v === 'beluga') return 'Nano Banana 2.1';
   if (v.includes('imagen')) return 'Imagen 3';
   return String(value).replace(/^🍌\s*/, '');
 }
 export function agentVideoModel(value) {
   const v = String(value || '').trim().toLowerCase();
-  if (!v || v.includes('1.2') || v === 'omni-flash-1.2') return 'Omni Flash 1.2';
+  if (!v || v.includes('1.2') || v === 'omni-flash-1.2' || v === 'omni 1.2 flash') return 'Omni Flash 1.2';
   if (v.includes('1.1') || v === 'veo-omni') return 'Omni 1.1 Flash';
   if (v.includes('omni')) return 'Omni Flash 1.2';
   if (v.includes('quality')) return 'Veo 3.1 - Quality';
@@ -389,18 +390,42 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
     return false;
   }
 
+  async function setAgentVerified(tabId, desired) {
+    let res = await page(tabId, 'setAgent', desired ?? null);
+    const want = desired == null ? null : !!desired;
+    if (res && !res.success && want !== null && res.active !== want && res.switchPoint?.found && !res.switchDisabled && typeof client.tapOrClick === 'function') {
+      try {
+        await client.tapOrClick(tabId, res.switchPoint);
+        const deadline = Date.now() + 2000;
+        let st = null;
+        while (Date.now() < deadline) {
+          await sleep(80);
+          st = await page(tabId, 'status').catch(() => null);
+          if (st && typeof st.active === 'boolean' && st.active === want) break;
+        }
+        if (st && typeof st.active === 'boolean' && st.active === want) {
+          res = { ...res, ...st, success: true, changed: true, via: 'trusted_tap', reason: null };
+        }
+      } catch (_) {}
+    }
+    return res;
+  }
+
   async function prepare(tabId, cfg = {}) {
     const steps = [];
     await client.js(tabId, 's.invalidateSettings()').catch(() => {});
-    const on = await page(tabId, 'setAgent', true);
+    const on = await setAgentVerified(tabId, true);
     steps.push({ step: 'agent_mode_on', ...on });
     if (!on?.active) throw new Error(on?.reason || on?.error || 'Could not switch Google Flow to Agent Mode. Open a project canvas and try again.');
     await client.js(tabId, 's.invalidateSettings()').catch(() => {});
     await sleep(300);
     const conf = await page(tabId, 'configure', {
+      mediaType: cfg.mediaType || null,
       autopilot: cfg.autopilot !== false,
       aspectRatio: cfg.aspectRatio,
       quality: cfg.quality,
+      imageResolution: cfg.imageResolution || (cfg.resolution && /^(1k|2k)$/i.test(String(cfg.resolution)) ? String(cfg.resolution).toLowerCase() : null),
+      thinkingLevel: cfg.thinkingLevel || null,
       agentVideoModel: cfg.mediaType === 'video' ? agentVideoModel(cfg.videoModel) : null,
       agentImageModel: cfg.mediaType === 'image' ? agentImageModel(cfg.imageModel) : null
     }).catch(e => ({ success: false, reason: e.message }));
@@ -502,15 +527,19 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
           }).catch(e => { rec.download = 'failed: ' + e.message; }));
         };
         job.stage = 'switching to Agent Mode + 100% autopilot';
-        const rawRefs = opts.noReferences ? [] : [...new Set([...(opts.heroReferences || []), ...(opts.references || []), ...(opts.referenceMediaIds || [])].filter(Boolean))];
+        const rawRefs = opts.noReferences ? [] : [...new Set([...(opts.heroReferences || []), ...(opts.references || []), ...(opts.referenceMediaIds || []), ...(opts.characterNames || [])].filter(Boolean))];
         const attachedRefs = [];
         if (rawRefs.length) {
           job.stage = `resolving ${rawRefs.length} reference asset(s)`;
           for (const rawRef of rawRefs.slice(0, 5)) {
             try {
               const id = await client.resolveReference(tabId, rawRef);
-              const media = await client.media(tabId, id).catch(() => ({ title: id }));
-              attachedRefs.push({ id, title: media?.title || id });
+              if (typeof id === 'string' && id.startsWith('char:')) {
+                attachedRefs.push({ id, title: id.slice(5) });
+              } else {
+                const media = await client.media(tabId, id).catch(() => null);
+                attachedRefs.push({ id, title: media?.title || String(rawRef).replace(/^[@#]/, '') || id });
+              }
             } catch (_) {}
           }
         }
@@ -625,7 +654,7 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
     async toggle(active) {
       return client.exclusive(async () => {
         const tabId = await canvasTab(null, { activate: true });
-        const res = await page(tabId, 'setAgent', active ?? null);
+        const res = await setAgentVerified(tabId, active ?? null);
         await client.js(tabId, 's.invalidateSettings()').catch(() => {});
         if (res && !res.active) {
           let ui = await client.js(tabId, 's.ui()').catch(() => null);
@@ -642,7 +671,7 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
     async configure(cfg) {
       return client.exclusive(async () => {
         const tabId = await canvasTab(null, { activate: true });
-        const on = await page(tabId, 'setAgent', true);
+        const on = await setAgentVerified(tabId, true);
         if (!on?.active) throw new Error(on?.reason || on?.error || 'Could not enable Google Flow Agent Mode.');
         await client.js(tabId, 's.invalidateSettings()').catch(() => {});
         return page(tabId, 'configure', cfg);
@@ -651,7 +680,7 @@ export function createFlowAgent({ chrome, client, jobs, awaitJobs }) {
     async setInstructions(text, title) {
       return client.exclusive(async () => {
         const tabId = await canvasTab(null, { activate: true });
-        const on = await page(tabId, 'setAgent', true);
+        const on = await setAgentVerified(tabId, true);
         if (!on?.active) throw new Error(on?.reason || on?.error || 'Could not enable Google Flow Agent Mode.');
         return page(tabId, 'syncInstructions', { text: text || DEFAULT_MASTER_AGENT_INSTRUCTIONS, title: title || 'ShortVideo Flow Autopilot Director' });
       });

@@ -1,7 +1,7 @@
 ---
 name: shortvideo-google-flow
-description: "ShortVideo Google Flow Studio (v1.2.8): generate images and videos on Google Flow from chat with zero setup and 100% autopilot. Supports instant 11ms MCP tool execution, fast Standard Mode by default (Nano Banana 2.1, auto_fallback=true -> automatically switches to Agent Mode on Google 'unusual activity / extension' errors) + bidirectional Agent <-> Standard switching, and 100% user script fidelity. NEVER pause to ask 'Agent Mode or Standard mode?' — call flow_generate_media_smart immediately with generation_mode='standard' unless the user explicitly requested Agent Mode. Use for any image, video, storyboard, bulk batch, character, reference, asset search, upscale or 'Google Flow Studio' / 'Google Flow' / 'shortvideo-google-flow' / 'Nano Banana' / 'Veo' / 'Omni' request."
-version: 1.2.8
+description: "ShortVideo Google Flow Studio (v1.3.1): generate images and videos on Google Flow from chat with zero setup and 100% autopilot. Supports instant 11ms MCP tool execution, fast Standard Mode by default (Nano Banana 2.1, auto_fallback=true -> automatically switches to Agent Mode on Google 'unusual activity / extension' errors) + bidirectional Agent <-> Standard switching, verified Android submit taps, 14 aspect ratios, Nano Banana 3 thinking_level/1k-2k/8K support, Character Studio, UI diagnostics, and 100% user script fidelity. NEVER pause to ask 'Agent Mode or Standard mode?' — call flow_generate_media_smart immediately with generation_mode='standard' unless the user explicitly requested Agent Mode. Use for any image, video, storyboard, bulk batch, character, reference, asset search, upscale or 'Google Flow Studio' / 'Google Flow' / 'shortvideo-google-flow' / 'Nano Banana' / 'Veo' / 'Omni' request."
+version: 1.3.1
 ---
 
 # ShortVideo Google Flow Studio — Instant Production Playbook
@@ -57,8 +57,10 @@ Details: read `agent-mode.md` in this skill's folder.
 Details: `standard-mode.md`.
 
 ## 🧰 4. Other tools (use only when asked)
-- Characters: `flow_generate_character_reference`, `flow_upload_character_reference`, `flow_list_saved_characters`, `flow_rename_character_reference`, `flow_run_character_asset_pipeline`
-- References & chaining: `flow_upload_local_media`, `flow_attach_prompt_references`, `flow_chain_next_video_scene`, `flow_extract_video_frame`, `flow_combine_video_clips`
+- **Other tools (66 total `flow_*`):**
+  - Characters: `flow_open_character_studio`, `flow_generate_character_reference`, `flow_upload_character_reference`, `flow_list_saved_characters`, `flow_rename_character_reference`, `flow_run_character_asset_pipeline`
+  - UI & Quota Diagnostics: `flow_get_model_status`, `flow_report_quota_and_fallback`, `flow_get_ui_diagnostics`, `flow_highlight_controls`, `flow_get_connection_status`, `flow_diagnose_extension_health`
+  - References & chaining: `flow_upload_local_media`, `flow_attach_prompt_references`, `flow_chain_next_video_scene`, `flow_extract_video_frame`, `flow_combine_video_clips`
 - Project & media: `flow_create_project`, `flow_rename_project`, `flow_list_project_media`, `flow_get_latest_project_media`, `flow_download_media_files` (single, or `media_ids:[...]` for parallel bulk), `flow_upscale_latest_media`
 - Agent controls: `flow_get_agent_mode_status|toggle|configure|set_instructions|approve_all|open_chat|dispatch|batch_queue`
 - Search: `flow_search_project_assets` (exact + similar results)
