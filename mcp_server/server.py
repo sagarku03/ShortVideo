@@ -2428,6 +2428,8 @@ def handle_tool_call(name: str, args: dict) -> dict:
                 account_id=args.get("account_id"),
                 video_id=args.get("video_id", ""),
                 content=args.get("content"),
+                title=args.get("title"),
+                tags=args.get("tags"),
                 youtube_options=args.get("youtube_options"),
                 cover_path=args.get("cover_path"),
                 srt_path=args.get("srt_path"),

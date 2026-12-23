@@ -2112,19 +2112,23 @@ def main():
                 assert ep_pub_def["success"] is True, ep_pub_def
                 ep_def_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
                 yt_def_po = next(p["platformOptions"] for p in ep_def_post["body"]["platforms"] if p["platform"] == "youtube")
-                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi" and yt_def_po["containsSyntheticMedia"] is True and "firstComment" not in yt_def_po, yt_def_po
+                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi" and yt_def_po["containsSyntheticMedia"] is True and yt_def_po["notifySubscribers"] is True and "firstComment" not in yt_def_po, yt_def_po
                 assert "subtitles" not in (ep_def_post["body"]["mediaItems"][0] or {}), ep_def_post["body"]["mediaItems"]
 
-                # Verify Live YouTube video edit, published post edit, hide, pin, logs, async job
+                # Verify Live YouTube video edit (both top-level title/tags & youtube_options), published post edit, hide, pin, logs, async job
                 assert edit_youtube_video(
                     account_id="acc_yt_01",
                     video_id="yt_vid_1",
                     content="Updated YT Description",
-                    youtube_options={"title": "Updated YT Title", "visibility": "public"},
+                    title="Top Level YT Title",
+                    tags=["what if hindi", "soch what if"],
+                    youtube_options={"visibility": "public"},
                     srt_path=z_srt,
                     srt_language="hi",
                     wait=True,
                 )["status"] == "completed"
+                top_edit_req = [c for c in z_captured if c["method"] == "POST" and "/youtube-videos/yt_vid_1/edits" in c["path"]][-1]
+                assert top_edit_req["body"]["platformOptions"]["title"] == "Top Level YT Title" and top_edit_req["body"]["platformOptions"]["tags"] == ["what if hindi", "soch what if"], top_edit_req
                 assert edit_published_post(post_id="post_999", platform="youtube", youtube_options={"visibility": "unlisted"}, wait=True)["status"] == "completed"
                 assert hide_post(post_id="post_999")["ok"] is True
                 assert pin_post(post_id="post_999", platform="facebook", account_id="acc_fb_01", pin=True)["ok"] is True
@@ -2760,6 +2764,51 @@ def main():
             assert "kya hoga scenario" not in pg_pack["instagram_reels"]["caption"].lower(), pg_pack["instagram_reels"]["caption"]
             assert "Hour 1 se Day 7" not in pg_pack["youtube_shorts"]["description"], pg_pack["youtube_shorts"]["description"]
             assert "#Kaisi" not in pg_pack["tags"] and "toota" not in pg_pack["tags"], pg_pack["tags"]
+
+            # v1.3.2 SEO Tag Sanitization, Grammar Fix & <=5s Twist Latency Gate
+            santa_pack = build_multiplatform_seo_pack(
+                {
+                    "topic": "Agar Santa India Ke Har Ghar Aaye Toh ?",
+                    "seo_title": "30 Crore Ghar, Ek Raat Mein Gift!",
+                    "title_lines": [[{"text": "30 Crore Ghar,"}], [{"text": "Ek Raat Mein Gift! 🎅"}]],
+                    "phrases": [
+                        {"start": 0.0, "end": 4.2, "text": "Christmas par Santa har ghar jaate hain."},
+                        {"start": 4.2, "end": 8.0, "text": "Par tees crore gharon mein AC pipe mein phas jayenge!"},
+                        {"start": 8.0, "end": 12.0, "text": "Subah mummy garam chai samosa khila kar bhejengi."},
+                        {"start": 12.0, "end": 16.0, "text": "Aap Santa ke liye chimney banwaoge ya chai pilao ge?"},
+                    ],
+                },
+                ex_mp4,
+            )
+            assert all("," not in t for t in santa_pack["tags"]), santa_pack["tags"]
+            assert "ghar gift kya hoga" not in santa_pack["tags"] and "ghar" not in santa_pack["tags"], santa_pack["tags"]
+
+            dhoop_pack = build_multiplatform_seo_pack(
+                {
+                    "topic": "Kya ho Agar Insaan Ki Skin Paudhon Ki Tarah Dhoop Se Pet Bharne Lage?",
+                    "title_lines": [[{"text": "Agar Insaan Dhoop"}], [{"text": "Se Pet Bhare? 🌿"}]],
+                    "phrases": [
+                        {"start": 0.0, "end": 4.5, "text": "Agar insaan paudhon ki tarah dhoop se pet bhare?"},
+                        {"start": 4.5, "end": 9.0, "text": "Subah dhoop lene par bhi sirf 2 biscuit jitni calories banegi!"},
+                        {"start": 9.0, "end": 13.0, "text": "Par stomata wale chhed poora paani sukha denge."},
+                        {"start": 13.0, "end": 16.5, "text": "Kya aap hari skin chunte ya garma-garam samosa?"},
+                    ],
+                },
+                ex_mp4,
+            )
+            assert "insaan dhoop se pet bhare ke" not in dhoop_pack["youtube_shorts"]["description"].lower(), dhoop_pack["youtube_shorts"]["description"]
+            assert "skin dhoop kya hoga" not in dhoop_pack["tags"], dhoop_pack["tags"]
+
+            from shortvideo.hook_retention_scoring import score_script as _score_twist
+            slow_twist_res = _score_twist(
+                "Kya ho agar insaan paudhon ki tarah dhoop se pet bharne lage? "
+                "Subah nashta chhodo bas chhat par dhoop sekte raho. "
+                "Yeh sunne mein bahut hi mazedaar aur aasaan lagta hai. "
+                "Par pehle hi din hisaab bilkul ulta palat jayega! "
+                "Kyunki poore din dhoop mein sirf 2 biscuit jitni takat milegi."
+            )
+            assert slow_twist_res["twist_within_5s"] is False and slow_twist_res["first_twist_est_sec"] > 5.5, slow_twist_res
+            assert any("5.5s gate" in rz for rz in slow_twist_res["swipe_risk_zones"]), slow_twist_res
         finally:
             for k, old in _saved_byp.items():
                 if old is None:

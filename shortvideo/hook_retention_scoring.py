@@ -272,8 +272,8 @@ CONCRETE_RE = re.compile(
 YOU_RE = re.compile(r"(?:\b(?:you|your|you're|youre|yourself|aap|aapka|aapki|aapko|tum|tumhara|tumhe|apna|apne|duniya|earth|bharat)\b|आप|आपका|आपकी|आपको|तुम|तुम्हारा|अपना|अपने|दुनिया|धरती|भारत)", re.I)
 STAKE_RE = re.compile(
     r"(?:\b(?:lose|lost|collapse|vanish|freeze|crash|destroy|wipeout|extinct|explode|shutdown|flood|war|fail|cost|risk|stop|never|die|dead|"
-    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|ruke|gayab|udega|ukhad|"
-    r"badlega|badlegi|badlenge|aage|kaisi|kaisa|timeline|nayi\s+duniya|asar|banegi|banega|bachega|chalegi|milegi)\b|"
+    r"khatam|nuksan|barbaad|chheen|cheen|qaid|tabah|doob|band|toot|palat|paltega|ruk|ruke|rukega|rukegi|gayab|udega|ukhad|"
+    r"badlega|badlegi|badlenge|aage|kaisi|kaisa|timeline|nayi\s+duniya|asar|banegi|banega|bachega|chalegi|milegi|hisaab|hungama|sannata)\b|"
     r"खत्म|नुकसान|बर्बाद|तबाह|डूब|बंद|गायब|धमाका|भूकंप|खतरा|बदलेगा|बदलेगी|आगे)",
     re.I,
 )
@@ -799,10 +799,11 @@ def rank_outliers(videos: list[dict] | Path, min_multiple: float = 1.5) -> dict:
 
 
 _REHOOK_RE = re.compile(
-    r"(?:\b(?:lekin|par|magar|but|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
+    r"(?:(?:^|[.!?\n,;:—-]\s*)(?:par|lekin|magar|but|however)\b|"
+    r"\b(?:lekin|magar|however|actually|asli|twist|shocking|galat|ulta|tabhi|suddenly|"
     r"yahan tak|sirf itna nahi|sach toh|aur suno|ab dekho|sabse bada)\b|"
-    r"लेकिन|पर|मगर|असली|उल्टा|तभी|अचानक|सबसे बड़ा)",
-    re.I,
+    r"लेकिन|मगर|असली|उल्टा|तभी|अचानक|सबसे बड़ा|(?:^|[.!?\n,;:—-]\s*)पर\b)",
+    re.I | re.M,
 )
 _CAUSAL_RE = re.compile(
     r"(?:\b(?:isliye|isi wajah se|is karan|toh|result|therefore|because|kyunki|"
@@ -908,14 +909,40 @@ def score_script(
     )
     clarity_score = max(20, min(100, clarity_score))
 
-    # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words) + <=3.5s Hook Pacing Check
+    # 3. Opening Hook + First Micro-Payoff (<= 8s / first ~25 words) + <=3.5s Hook Pacing + <=5s First Twist Gate
     hook_res = score_single_hook(raw_sentences[0], mode=mode)
     hook_words_cnt = sent_word_counts[0]
     has_heavy_year_in_hook = bool(re.search(r"\b(?:1[1-9]\d{2}|20\d{2})\b", raw_sentences[0]))
     hook_sluggish = mode == "shorts" and (hook_words_cnt >= 14 or (hook_words_cnt >= 12 and has_heavy_year_in_hook))
     opening_window = " ".join(raw_sentences[:2])
     early_payoff_hits = len(CONCRETE_RE.findall(opening_window)) + len(STAKE_RE.findall(opening_window))
-    hook_payoff_score = round(hook_res["verdict"] * 0.65 + min(35, 10 + early_payoff_hits * 12) - (8 if hook_sluggish else 0))
+
+    early_shock_in_s1 = (
+        hook_words_cnt <= 14
+        and bool(CONCRETE_RE.search(raw_sentences[0]))
+        and bool(STAKE_RE.search(raw_sentences[0]))
+    )
+    cum_w = 0
+    first_twist_est_sec = est_dur
+    for s_txt, s_wc in zip(raw_sentences, sent_word_counts):
+        if _REHOOK_RE.search(s_txt):
+            first_twist_est_sec = round((cum_w / rate) * 60.0, 1)
+            break
+        cum_w += s_wc
+    if early_shock_in_s1:
+        first_twist_est_sec = min(first_twist_est_sec, round((hook_words_cnt / rate) * 60.0, 1))
+    twist_within_5s = bool(early_shock_in_s1 or first_twist_est_sec <= 5.5)
+    slow_twist_past_5s = mode == "shorts" and len(raw_sentences) >= 3 and not twist_within_5s
+
+    hook_payoff_score = max(
+        0,
+        round(
+            hook_res["verdict"] * 0.65
+            + min(35, 10 + early_payoff_hits * 12)
+            - (8 if hook_sluggish else 0)
+            - (10 if slow_twist_past_5s else 0)
+        ),
+    )
 
     # 4. Dual Mid-Story Re-Hooks (~20-52% & ~52-82% for 1-minute hold) + ABT Causal Flow
     n_s = len(raw_sentences)
@@ -1043,6 +1070,13 @@ def score_script(
         fixes.append("Put a physical number or immediate visible fallout inside Sentence 1-2 (<8s).")
     if hook_sluggish:
         fixes.append(f"Sentence 1 has {hook_words_cnt} words (~>3.5s) — tighten opening hook to <=10-12 crisp spoken words for 0-3s stop.")
+    if slow_twist_past_5s:
+        swipe_risks.append(
+            f"Slow Shorts opening: first contrast twist hits around ~{first_twist_est_sec}s (>5.5s gate), hurting YouTube Shorts swipe-rate."
+        )
+        fixes.append(
+            f"Move first 'Par/Lekin/Asli' twist or concrete shock inside first ~5s (<=14 words); currently delayed until ~{first_twist_est_sec}s."
+        )
 
     if not has_mid_rehook and n_s >= 4:
         swipe_risks.append("Early/Mid Re-Hook missing (~20-52% mark) — needed to hold viewers into Act 2.")
@@ -1091,6 +1125,8 @@ def score_script(
         "long_sentences_gt_14w": long_sentences,
         "jargon_words_found": jargon_hits,
         "early_micro_payoff_hits": early_payoff_hits,
+        "first_twist_est_sec": first_twist_est_sec,
+        "twist_within_5s": twist_within_5s,
         "has_mid_rehook": has_mid_rehook,
         "has_late_rehook": has_late_rehook,
         "abt_causal_turns": causal_turns,

@@ -121,14 +121,57 @@ def _looks_mostly_english(text: str) -> bool:
     return en_hits > hi_hits
 
 
+def _clean_seo_phrase(text: str) -> str:
+    """Strip emojis, commas/semicolons (preventing tag CSV splitting), and excess punctuation."""
+    s = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(text or ""))
+    s = re.sub(r"[,;|]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip(" ?!.:-")
+
+
+def _extract_contiguous_phrases(text: str) -> list[str]:
+    """Extract clean 2-3 word contiguous noun/subject chunks without gluing unrelated words across stopwords."""
+    cleaned = _clean_seo_phrase(text).lower()
+    raw_toks = re.findall(r"[a-z0-9\u0900-\u097F]+", cleaned)
+    chunks: list[str] = []
+    seen = set()
+    scale_words = {"hazaar", "lakh", "crore", "karod", "million", "billion"}
+    unit_words = {"saal", "year", "years", "din", "day", "days", "rupaye", "rs", "km", "kg", "kilo", "litre", "liter", "percent", "ghante", "mahine", "log", "ghar"}
+    for idx in range(len(raw_toks)):
+        if raw_toks[idx].isdigit() and idx + 1 < len(raw_toks):
+            nxt = raw_toks[idx + 1]
+            if nxt in scale_words and idx + 2 < len(raw_toks) and raw_toks[idx + 2] in unit_words:
+                phr = f"{raw_toks[idx]} {nxt} {raw_toks[idx + 2]}"
+            elif nxt not in _STOPWORDS_SEO and len(nxt) >= 2:
+                phr = f"{raw_toks[idx]} {nxt}"
+            else:
+                phr = ""
+            if phr and phr not in seen:
+                seen.add(phr)
+                chunks.append(phr)
+        if raw_toks[idx] in _STOPWORDS_SEO or raw_toks[idx].isdigit():
+            continue
+        if idx + 1 < len(raw_toks):
+            nxt = raw_toks[idx + 1]
+            if nxt not in _STOPWORDS_SEO and nxt not in _GENERIC_HASHTAG_TOKENS and len(raw_toks[idx]) >= 3 and len(nxt) >= 3:
+                pair = f"{raw_toks[idx]} {nxt}"
+                if pair not in seen:
+                    seen.add(pair)
+                    chunks.append(pair)
+    return chunks
+
+
 def expand_seo_seed_keywords(
     topic: str,
     title: str = "",
     script_text: str = "",
     header_text: str = "",
 ) -> list[str]:
-    """Generate clean, natural English + Hinglish search keywords (zero awkward language-mixed templates)."""
-    combined = f"{topic} {header_text} {title}".strip()
+    """Generate clean, comma-free English + Hinglish search keywords without chopped disjoint noun pairs."""
+    clean_topic = _clean_seo_phrase(topic)
+    clean_title = _clean_seo_phrase(title)
+    clean_header = _clean_seo_phrase(header_text)
+
+    combined = f"{clean_topic} {clean_header} {clean_title}".strip()
     raw_words = re.findall(r"[A-Za-z0-9\u0900-\u097F]+", combined)
     entities: list[str] = []
     seen = set()
@@ -180,40 +223,51 @@ def expand_seo_seed_keywords(
                 if len(entities) >= 8:
                     break
 
-    clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", topic or "").strip(" ?!.,:-")
-    clean_header = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", header_text or "").strip(" ?!.,:-")
-    hinglish_entities = [
-        e for e in re.findall(r"[A-Za-z0-9]+", clean_header.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e in _SHORT_DOMAIN_TOKENS) and not e.isdigit()
+    contiguous = _extract_contiguous_phrases(f"{clean_header} {clean_topic} {clean_title}")
+    specific_singles = [
+        e for e in entities
+        if e not in _GENERIC_HASHTAG_TOKENS
+        and (len(e) >= 5 or e in _SHORT_DOMAIN_TOKENS or " " in e)
+        and e not in {"ghar", "india", "gift", "skin", "paudhon", "pet", "bhare", "lage", "insaan"}
     ]
-    en_entities = [
-        e for e in re.findall(r"[A-Za-z0-9]+", clean_topic.lower())
-        if e not in _STOPWORDS_SEO and e not in _GENERIC_HASHTAG_TOKENS and (len(e) >= 3 or e in _SHORT_DOMAIN_TOKENS) and not e.isdigit()
-    ]
-
-    lead_en = " ".join(en_entities[:2]) if len(en_entities) >= 2 else (en_entities[0] if en_entities else "science")
-    lead_hi = " ".join(hinglish_entities[:2]) if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else lead_en)
-    lead_single = lead_hi if len(hinglish_entities) >= 2 else (hinglish_entities[0] if hinglish_entities else (en_entities[0] if en_entities else "science"))
+    core_lead = (
+        contiguous[0]
+        if contiguous
+        else (specific_singles[0] if specific_singles else (entities[0] if entities else "science"))
+    )
 
     seeds: list[str] = []
-    if clean_topic and len(clean_topic) <= 55:
-        seeds.append(clean_topic.lower())
-    if clean_header and len(clean_header) <= 50:
-        seeds.append(clean_header.lower())
-    if lead_hi:
-        seeds.append(f"{lead_hi} kya hoga" if not _looks_mostly_english(clean_topic) else f"what if {lead_en}")
+    for base_cand in (clean_topic, clean_header, clean_title):
+        lc = base_cand.lower()
+        if lc and 6 <= len(lc) <= 58:
+            seeds.append(lc)
+    for ch in contiguous[:3]:
+        seeds.append(ch)
+        if len(ch) <= 32:
+            seeds.append(f"{ch} what if hindi")
+    if core_lead:
+        seeds.append(f"{core_lead} hindi facts" if not _looks_mostly_english(clean_topic) else f"what if {core_lead}")
+        seeds.append(f"{core_lead} science facts hindi" if "science" in clean_topic.lower() or len(core_lead) <= 20 else f"{core_lead} shorts")
     seeds.extend([
-        f"{lead_hi} what if hindi",
-        f"{lead_en} alternate scenario" if _looks_mostly_english(clean_topic) else f"{lead_en} what if",
-        f"{lead_single} hindi facts",
         "what if hindi",
+        "hindi facts shorts",
+        "science what if shorts",
         "what if shorts",
         "soch what if",
     ])
-    for e in entities[:6]:
-        if e not in _GENERIC_HASHTAG_TOKENS:
+    for e in specific_singles[:4]:
+        if " " in e or len(e) >= 6:
             seeds.append(e)
-    return list(dict.fromkeys(s.strip() for s in seeds if s and s.strip()))[:12]
+    out: list[str] = []
+    seen_out = set()
+    for raw_s in seeds:
+        s = _clean_seo_phrase(raw_s).lower()
+        if s and s not in seen_out:
+            seen_out.add(s)
+            out.append(s)
+        if len(out) >= 13:
+            break
+    return out
 
 
 def lint_human_copy(text: str) -> dict:
@@ -415,9 +469,9 @@ def lint_facebook_post(caption: str) -> dict:
 
 
 def _extract_topic_subject(topic: str, base_title: str, header_text: str | None = None) -> str:
-    """Prefer clean Hinglish subject phrase over raw English topic clauses to avoid mixed-grammar titles."""
+    """Prefer clean Hinglish subject phrase over raw English topic clauses without trailing commas."""
     for cand in (header_text or "", base_title or "", topic or ""):
-        clean = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", cand).strip()
+        clean = _clean_seo_phrase(cand)
         if not clean:
             continue
         # Skip raw English sentence if clean Hinglish header/title is available
@@ -429,7 +483,7 @@ def _extract_topic_subject(topic: str, base_title: str, header_text: str | None 
                 # Keep up to 6 tokens when '&' / connectors appear so outcome verbs like 'Band' are never chopped
                 cap = 6 if "&" in words[:6] else 5
                 return " ".join(words[:cap]).strip()
-    clean_fallback = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", (header_text or base_title or topic or "")).strip()
+    clean_fallback = _clean_seo_phrase(header_text or base_title or topic or "")
     clean_fallback = re.sub(r"^(?:agar\s+|what\s+if\s+|socho\s+agar\s+)", "", clean_fallback, flags=re.I).strip(" ?!.,:-")
     return " ".join(clean_fallback.split()[:5]).strip() or "Ye Cheez"
 
@@ -659,22 +713,12 @@ def build_youtube_ai_citation_pack(
             break
     yt_hashtags = list(dict.fromkeys(["#WhatIfHindi", "#SochWhatIf", "#Shorts", *topic_tags]))[:5]
 
-    natural_q = next(
-        (
-            re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+|kya\s+hoga\s+)", "", kw, flags=re.I), flags=re.I).strip()
-            for kw in seed_keywords
-            if len(kw.split()) >= 2 and "&" not in kw and "_" not in kw
-            and not re.search(r"\b(?:what\s+if|hindi\s+facts|shorts)\b", kw, re.I)
-        ),
-        seed_keywords[0] if seed_keywords else lead_q.rstrip("?!"),
-    )
-    natural_q = re.sub(r"\s+(?:kya\s+hoga|kya\s+hota)$", "", re.sub(r"^(?:agar\s+)", "", natural_q, flags=re.I), flags=re.I).strip() or lead_q.rstrip("?!")
     long_horizon = bool(re.search(r"\b(?:crore\s+saal|lakh\s+saal|hazaar\s+saal|century|sadiyon|itihaas|history|pangea)\b", f"{topic} {script_text}", re.I))
     short_horizon = not long_horizon and bool(re.search(r"\b(?:hour|ghante|din|day|days|week|hafte|kal|subah|24|48|7\s+din)\b", f"{topic} {script_text}", re.I))
     timeline_clause = (
-        f"Is What-If scenario mein {natural_q} ke Hour 1 se Day 7 tak kya-kya badalta:"
+        "Pehle minute se lekar aakhir tak kya-kya badalta:"
         if short_horizon
-        else f"Is What-If scenario mein {natural_q} par kya-kya badalta:"
+        else "Is What-If scenario mein aage kya-kya badalta:"
     )
     desc_parts = [
         f"{summary_line}",

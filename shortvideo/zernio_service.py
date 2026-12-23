@@ -1308,6 +1308,7 @@ def publish_video_via_zernio(
         "visibility": "public",
         "madeForKids": False,
         "containsSyntheticMedia": True,
+        "notifySubscribers": True,
         "categoryId": "24",
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
@@ -1710,6 +1711,8 @@ def edit_youtube_video(
     account_id: str | None = None,
     video_id: str,
     content: str | None = None,
+    title: str | None = None,
+    tags: list[str] | None = None,
     youtube_options: dict | None = None,
     cover_path: str | Path | None = None,
     srt_path: str | Path | None = None,
@@ -1734,6 +1737,10 @@ def edit_youtube_video(
         memory_dir=memory_dir,
     )
     opts = dict(youtube_options or {})
+    if title and not opts.get("title"):
+        opts["title"] = str(title).strip()
+    if isinstance(tags, list) and tags and not opts.get("tags"):
+        opts["tags"] = tags
     if cover_path and not opts.get("thumbnailUrl"):
         opts["thumbnailUrl"] = upload_local_media(file_path=cover_path, platform="youtube", account_id=aid)["url"]
     if srt_path and not opts.get("subtitles"):
