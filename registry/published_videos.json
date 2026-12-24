@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "channel": "@SochWhatIf",
-  "updated_at": "2026-12-24T01:23:24+00:00",
+  "updated_at": "2026-12-24T01:30:09+00:00",
   "videos": [
     {
       "canonical_key": "aapke_har_roz_1_hour_earth",
@@ -33,8 +33,8 @@
       "output_filename": "roz_1_ghanta_time_freeze_ho_jaye_toh.mp4",
       "output_path": "/sdcard/Download/ShortVideos/roz_1_ghanta_time_freeze_ho_jaye_toh.mp4",
       "project_dir": "/data/user/0/ai.antigem/files/home/Reels/videos/time_freeze_1h_project",
-      "rendered_at": "2026-12-24T01:23:24+00:00",
-      "rendered_at_ist": "2026-12-24T06:53:24+05:30"
+      "rendered_at": "2026-12-24T01:30:09+00:00",
+      "rendered_at_ist": "2026-12-24T07:00:09+05:30"
     },
     {
       "canonical_key": "ocean_saara_water_namkeen_meetha",
