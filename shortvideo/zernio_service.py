@@ -1431,6 +1431,36 @@ def publish_video_via_zernio(
         pub_res["platforms"] = merged_platforms
         pub_res["warnings"] = merged_warnings
 
+    # Zernio /v2/posts sometimes stores YT tags internally without pushing them on initial videos.insert;
+    # enforce live YT tag attachment immediately whenever a live YouTube videoId returns.
+    if not is_draft and not validate_only and pub_res.get("success") and "youtube" in target_plats and yt_tags:
+        yt_vid_live = next(
+            (
+                str(p_entry.get("platformPostId"))
+                for p_entry in (pub_res.get("platforms") or [])
+                if isinstance(p_entry, dict)
+                and str(p_entry.get("platform") or "").lower() == "youtube"
+                and p_entry.get("platformPostId")
+            ),
+            "",
+        )
+        if yt_vid_live:
+            try:
+                edit_youtube_video(
+                    account_id=acct_map.get("youtube"),
+                    video_id=yt_vid_live,
+                    tags=yt_tags[:14],
+                    youtube_options={
+                        "tags": yt_tags[:14],
+                        "containsSyntheticMedia": bool(merged_yt_opts.get("containsSyntheticMedia", True)),
+                    },
+                    wait=False,
+                    sync_git=False,
+                )
+                pub_res["yt_tags_synced"] = True
+            except Exception as yt_sync_exc:
+                pub_res["yt_tags_sync_warning"] = str(yt_sync_exc)
+
     if mark_published_in_ledger and not is_draft and not validate_only and pub_res.get("success"):
         try:
             from .published_history import mark_video_published

@@ -551,6 +551,15 @@ def evaluate_publish_safety(
     ]
     all_day_ms = _merge_distinct_timestamps_ms(day_ledger_ms, day_ext_ms)
 
+    # Also evaluate rolling-24h window so cross-midnight bursts (e.g., 22:34 IST + 09:11 + 14:58 + 21:19) get caught
+    all_ledger_ms = [m for m in (_to_ms(e.get("targetTimeIso")) for e in entries) if m is not None]
+    all_ext_ms = [m for m in (_to_ms(iso) for iso in (external_scheduled_isos or [])) if m is not None]
+    all_recent_ms = [
+        m for m in _merge_distinct_timestamps_ms(all_ledger_ms, all_ext_ms)
+        if abs(target_ms - m) <= 86_400_000
+    ]
+    rolling_24h_count = sum(1 for m in all_recent_ms if m <= target_ms)
+
     daily_used = len(all_day_ms)
     trial_today = sum(1 for e in entries if e.get("dateIst") == date_ist and e.get("isTrial"))
     plan = compute_daily_slots_plan(
@@ -567,30 +576,48 @@ def evaluate_publish_safety(
             "reason": f"Safe daily limit reached ({daily_used}/{cfg['dailyTarget']} on {date_ist}). Next safe slot: {next_slot}",
             "dailyUsed": daily_used,
             "dailyLimit": cfg["dailyTarget"],
+            "rolling24hCount": rolling_24h_count,
             "nextSafeSlotIso": next_slot,
             "captionHash": cap_hash,
             "mediaHash": media_hash,
         }
 
     gap_ms = int(cfg["minGapMinutes"]) * 60_000
-    too_close = (not bypass_safety_guard) and any(abs(target_ms - ms) < gap_ms for ms in all_day_ms)
+    too_close = (not bypass_safety_guard) and any(abs(target_ms - ms) < gap_ms for ms in all_recent_ms)
     target_ist = target_dt.astimezone(_IST)
+    target_min_ist = target_ist.hour * 60 + target_ist.minute
     warnings: list[dict[str, str]] = []
-    if (target_ist.hour * 60 + target_ist.minute) < (8 * 60 + 30):
+    if target_min_ist < (8 * 60 + 30):
         warnings.append({
             "code": "yt_dead_window_before_0830_ist",
             "message": (
                 f"Target time {target_ist.strftime('%H:%M IST')} falls in the <08:30 IST YouTube Shorts low-velocity zone; "
-                "prefer >=08:30 IST (peak windows: 11:30-14:00 or 18:00-21:30 IST)."
+                "prefer >=08:30 IST (YT peak: 11:30-14:00 IST, IG peak: 18:30-20:30 IST)."
+            ),
+        })
+    elif target_min_ist >= (21 * 60 + 15):
+        warnings.append({
+            "code": "yt_overnight_low_velocity",
+            "message": (
+                f"Target time {target_ist.strftime('%H:%M IST')} enters late-night low-velocity YouTube testing; "
+                "prefer scheduling tomorrow 11:30-14:00 IST (YT peak) or 18:30-20:30 IST (IG peak)."
             ),
         })
     yt_gap_ms = _YT_RECOMMENDED_MIN_SPACING_MIN * 60_000
-    if any(abs(target_ms - ms) < yt_gap_ms for ms in all_day_ms):
+    if any(abs(target_ms - ms) < yt_gap_ms for ms in all_recent_ms):
         warnings.append({
             "code": "yt_same_day_spacing_under_4h",
             "message": (
-                f"Another post on {date_ist} is within {_YT_RECOMMENDED_MIN_SPACING_MIN} minutes; "
-                "YouTube Shorts performs best with >=4h same-day spacing."
+                f"Another post is within {_YT_RECOMMENDED_MIN_SPACING_MIN} minutes (across day boundary); "
+                "YouTube Shorts performs best with >=4h spacing."
+            ),
+        })
+    if rolling_24h_count >= 2:
+        warnings.append({
+            "code": "rolling24h_cannibalization_risk",
+            "message": (
+                f"{rolling_24h_count} prior upload(s) in the last 24h (this is #{rolling_24h_count + 1}); "
+                "3+ Shorts inside rolling 24h risks YouTube seed-pool cannibalization & diluted IG Sends-per-Reach."
             ),
         })
 
@@ -606,8 +633,10 @@ def evaluate_publish_safety(
         "tooClose": too_close,
         "dailyUsed": daily_used,
         "dailyLimit": cfg["dailyTarget"],
+        "rolling24hCount": rolling_24h_count,
         "targetIst": target_ist.strftime("%Y-%m-%d %H:%M IST"),
         "recommendedMinYtSpacingMinutes": _YT_RECOMMENDED_MIN_SPACING_MIN,
+        "recommendedPeakWindowsIst": {"youtube": "11:30-14:00 IST", "instagram": "18:30-20:30 IST"},
         "warnings": warnings,
         "recommendedIsTrial": (
             int(cfg["maxTrialReelsPerDay"]) > 0

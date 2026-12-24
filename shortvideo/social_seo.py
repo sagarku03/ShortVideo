@@ -786,6 +786,11 @@ def _build_ig_first_line_hook(first_line: str, header_title: str, fallback: str)
     """Create a crisp complete-word Hinglish curiosity hook (<=95 chars) that invites tapping '...more'."""
     raw = (first_line or header_title or fallback or "").strip()
     raw = re.sub(r"\s+", " ", raw)
+    if len(raw) <= 50:
+        suffix = "Par 99% log aage ka twist miss kar dete hain..."
+        if len(raw) + 1 + len(suffix) <= 95:
+            return f"{raw} {suffix}"
+        return raw
     if len(raw) <= 58:
         suffix = "Par asli twist abhi baaki hai..."
         if len(raw) + 1 + len(suffix) <= 95:
@@ -900,9 +905,9 @@ def build_multiplatform_seo_pack(
         body_mid = f"{natural_search_kw} badalte hi sabse pehle aapka daily routine hilega."
 
     dm_nudges = [
-        "Apne us dost se poochho woh kya karega!",
-        "Group mein puchho — sabki apni side hogi.",
-        "Apni team comment mein likho!",
+        "Apne us dost ko DM mein bhejo jo is par sabse pehle react karega!",
+        "Friends ya family group mein bhejo — dekhte hain kaun sahi nikalta hai!",
+        "Yeh fact save karke rakho aur best friend ko send karo — woh kya chunega?",
     ]
     nudge = dm_nudges[sum(ord(c) for c in (topic_str or "x")) % len(dm_nudges)]
     ig_caption = (

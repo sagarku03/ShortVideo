@@ -1105,6 +1105,12 @@ def score_script(
         fixes.append("Insert a personal/family/ghar-level twist around 12-25s (e.g., Mummy ka rasoi bill, office chai, ghar ke taane) before zooming out.")
     if not has_relatable_mirror:
         fixes.append("Add 1 relatable everyday Indian scene (ghar, chai, office, padosi, bill, phone) to trigger organic Likes & DM Shares.")
+    social_share_cues = [
+        w for w in relatable_hits
+        if w in {"dost", "mummy", "papa", "family", "office", "padosi", "school", "chai", "ghar", "kitchen", "rasoi", "metro"}
+    ]
+    if mode == "shorts" and not social_share_cues:
+        fixes.append("Include 1 human/social DM-share cue (dost, mummy, papa, office, padosi) so Instagram Reels earn Sends-per-Reach.")
     if not has_natural_ending:
         fixes.append("Close the branching story with a clear consequence realization or natural viewer reflection (no forced 'Option 1 ya Option 2' template).")
     if not has_plausible_trigger:
@@ -1146,6 +1152,7 @@ def score_script(
             "middle_act_dry_cliff": middle_act_dry_cliff,
             "gross_humor_flags": gross_humor_hits[:4],
             "has_debate_choice": has_debate_choice,
+            "dm_share_cues": social_share_cues[:6],
             "has_natural_ending": has_natural_ending,
             "has_plausible_trigger": has_plausible_trigger,
         },

@@ -2809,6 +2809,32 @@ def main():
             )
             assert slow_twist_res["twist_within_5s"] is False and slow_twist_res["first_twist_est_sec"] > 5.5, slow_twist_res
             assert any("5.5s gate" in rz for rz in slow_twist_res["swipe_risk_zones"]), slow_twist_res
+
+            # v1.3.3 Cross-midnight burst guard, rolling-24h cannibalization warning, DM-share IG caption & script audit
+            from shortvideo.zernio_safety_guard import evaluate_publish_safety as _eps_v133
+            xm_vault = tmp / "xm_guard_vault"
+            xm_guard = _eps_v133(
+                content="Unique cross-midnight test",
+                scheduled_for="2026-12-24T00:30:00+05:30",
+                external_scheduled_isos=["2026-12-23T22:34:00+05:30"],
+                vault_dir=xm_vault,
+            )
+            assert xm_guard["allowed"] is False and xm_guard["code"] == "burst_spacing_guard" and xm_guard["tooClose"] is True, xm_guard
+            r24_guard = _eps_v133(
+                content="Unique overnight rolling-24h test",
+                scheduled_for="2026-12-24T21:30:00+05:30",
+                external_scheduled_isos=[
+                    "2026-12-24T09:10:00+05:30",
+                    "2026-12-24T14:55:00+05:30",
+                ],
+                vault_dir=xm_vault,
+            )
+            w_codes = {w["code"] for w in r24_guard["warnings"]}
+            assert "yt_overnight_low_velocity" in w_codes and "rolling24h_cannibalization_risk" in w_codes, r24_guard
+            assert any(k in dhoop_pack["instagram_reels"]["caption"].lower() for k in ("dm", "bhejo", "send")), dhoop_pack["instagram_reels"]["caption"]
+            assert "mummy" in _score_twist(
+                "Agar samundar meetha ho toh kya badlega? Par agle pal saans atakti hai! Mummy ke rasoi mein namak sone ke bhav bikega aur dost beach par peete milenge?"
+            )["engagement_triggers"]["dm_share_cues"]
         finally:
             for k, old in _saved_byp.items():
                 if old is None:
