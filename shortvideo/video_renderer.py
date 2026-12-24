@@ -315,9 +315,11 @@ def _smart_title_case(text: str) -> str:
     return " ".join(words_out)
 
 
+_EMOJI_BMP_RANGE = r"\u231A-\u231B\u23E9-\u23FA\u2600-\u27BF\u2B05-\u2B07\u2B1B-\u2B1C\u2B50\u2B55"
+_EMOJI_CORE_CLASS = rf"[\U0001F300-\U0001FAFF{_EMOJI_BMP_RANGE}]"
 _INLINE_EMOJI_RE = re.compile(
-    r"([\U0001F1E6-\U0001F1FF]{2}|"
-    r"(?:[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0E\uFE0F]?(?:[\U0001F3FB-\U0001F3FF])?(?:\u200D[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0E\uFE0F]?)*))"
+    rf"([\U0001F1E6-\U0001F1FF]{{2}}|"
+    rf"(?:{_EMOJI_CORE_CLASS}[\uFE0E\uFE0F]?(?:[\U0001F3FB-\U0001F3FF])?(?:\u200D{_EMOJI_CORE_CLASS}[\uFE0E\uFE0F]?)*))"
 )
 
 

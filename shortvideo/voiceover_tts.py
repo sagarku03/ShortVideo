@@ -112,7 +112,7 @@ _PHONETIC_FIX_MAP = {
     "unesco": "Yunesko",
 }
 _PHONETIC_FIX_RE = re.compile(r"\b(" + "|".join(_PHONETIC_FIX_MAP.keys()) + r")\b", re.I)
-_EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", flags=re.UNICODE)
+_EMOJI_STRIP_RE = re.compile(r"[\U00010000-\U0010ffff\u231A-\u231B\u23E9-\u23FA\u2600-\u27bf\u2B05-\u2B07\u2B1B-\u2B1C\u2B50\u2B55\ufe0f]", flags=re.UNICODE)
 
 _ONES_WORDS = {
     0: "zero", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",

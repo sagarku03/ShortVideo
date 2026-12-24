@@ -103,7 +103,8 @@ _SHORT_DOMAIN_TOKENS = {"ai", "vr", "ar", "ev", "5g", "4k", "3d", "2d", "uk", "u
 
 _HASHTAG_RE = re.compile(r"(?:^|\s)(#[A-Za-z0-9_\u0900-\u097F]+)")
 _URL_RE = re.compile(r"https?://\S+|\bwww\.\S+|\b[a-z0-9-]+\.(?:com|co|io|net|org|in|ai|app)/\S*", re.I)
-_EMOJI_START_RE = re.compile(r"^[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+_EMOJI_ALL_RE = re.compile(r"[\U0001F300-\U0001FAFF\u231A-\u231B\u23E9-\u23FA\u2600-\u27BF\u2B05-\u2B07\u2B1B-\u2B1C\u2B50\u2B55\uFE0F]+")
+_EMOJI_START_RE = re.compile(r"^[\U0001F300-\U0001FAFF\u231A-\u231B\u23E9-\u23FA\u2600-\u27BF\u2B05-\u2B07\u2B1B-\u2B1C\u2B50\u2B55]")
 _GREETING_START_RE = re.compile(r"^(?:hello|hi|hey|guys|dosto|namaste|welcome|friends)\b", re.I)
 _ENGAGE_ASK_RE = re.compile(
     r"(?:\bcomment\b|\bsave\b|\bshare\b|\blikho\b|\bbatao\b|\bbataiye\b|\bsocho\b|\?)",
@@ -123,7 +124,7 @@ def _looks_mostly_english(text: str) -> bool:
 
 def _clean_seo_phrase(text: str) -> str:
     """Strip emojis, commas/semicolons (preventing tag CSV splitting), and excess punctuation."""
-    s = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(text or ""))
+    s = _EMOJI_ALL_RE.sub("", str(text or ""))
     s = re.sub(r"[,;|]+", " ", s)
     return re.sub(r"\s+", " ", s).strip(" ?!.:-")
 
@@ -498,8 +499,8 @@ def generate_title_variants(
     from .hook_retention_scoring import lint_packaging
 
     subj = _extract_topic_subject(topic, base_title, header_text=header_text)
-    clean_hdr = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(header_text or "")).strip()
-    clean_topic = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", str(topic or "")).strip()
+    clean_hdr = _EMOJI_ALL_RE.sub("", str(header_text or "")).strip()
+    clean_topic = _EMOJI_ALL_RE.sub("", str(topic or "")).strip()
     num_candidates = list(re.finditer(
         r"\b(\d+(?:[.,]\d+)?(?:\s+(?:hazaar\s+crore|lakh\s+crore|hazaar|karod|crore|lakh|million|billion)(?:\s+(?:saal|year|years|din|day|days|rupaye|rs|km|kg|kilo|litre|liter|percent|ghante|mahine|log|ghar))?|\s+(?:sec|second|seconds|din|day|days|saal|year|years|percent|km|ghante|hafte|mahine|rupaye|kilo|kg|litre|liter)|[x%])?)\b",
         f"{topic} {base_title} {script_text}",
@@ -513,7 +514,7 @@ def generate_title_variants(
     concrete = re.sub(r"\bhazaar\s+crore\b", "Hazaar Cr", concrete, flags=re.I)
     concrete = re.sub(r"\blakh\s+crore\b", "Lakh Cr", concrete, flags=re.I)
     concrete = " ".join(w.capitalize() if w.isalpha() and w.islower() else w for w in concrete.split())
-    emoji_m = re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", f"{base_title} {header_text or ''}")
+    emoji_m = _EMOJI_ALL_RE.search(f"{base_title} {header_text or ''}")
     em = f" {emoji_m.group(0)}" if emoji_m else ""
 
     q_base = (clean_hdr or base_title or topic or "").strip()
