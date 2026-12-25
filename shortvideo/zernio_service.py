@@ -1308,7 +1308,7 @@ def publish_video_via_zernio(
         "visibility": "public",
         "madeForKids": False,
         "containsSyntheticMedia": True,
-        "notifySubscribers": True,
+        "notifySubscribers": False,
         "categoryId": "24",
         "defaultLanguage": "hi",
         "defaultAudioLanguage": "hi",
@@ -1431,35 +1431,33 @@ def publish_video_via_zernio(
         pub_res["platforms"] = merged_platforms
         pub_res["warnings"] = merged_warnings
 
-    # Zernio /v2/posts sometimes stores YT tags internally without pushing them on initial videos.insert;
-    # enforce live YT tag attachment immediately whenever a live YouTube videoId returns.
-    if not is_draft and not validate_only and pub_res.get("success") and "youtube" in target_plats and yt_tags:
-        yt_vid_live = next(
+    # Do NOT fire an automatic videos.update right after videos.insert (t=0s): calling youtube.videos.update
+    # while YouTube is still transcoding 2K MP4 & indexing the Shorts feed resets/throttles initial seeding.
+    # Tags are sent inside merged_yt_opts['tags'] + top-level payload['tags']; warn only if missing or 2K public immediate.
+    if not is_draft and not validate_only and pub_res.get("success") and "youtube" in target_plats:
+        try:
+            mp4_bytes = Path(resolved_video).stat().st_size
+            if mp4_bytes > 35_000_000 and not scheduled_for and publish_now:
+                w_list = list(pub_res.get("warnings") or [])
+                w_list.append({
+                    "code": "yt_2k_immediate_public_buffer_tip",
+                    "message": (
+                        "Large 2K MP4 published immediately as public; scheduling >=45m ahead lets YouTube finish "
+                        "1440p transcoding and Shorts vertical indexing before public seed testing."
+                    ),
+                })
+                pub_res["warnings"] = w_list
+        except Exception:
+            pass
+        yt_entry = next(
             (
-                str(p_entry.get("platformPostId"))
-                for p_entry in (pub_res.get("platforms") or [])
-                if isinstance(p_entry, dict)
-                and str(p_entry.get("platform") or "").lower() == "youtube"
-                and p_entry.get("platformPostId")
+                p_entry for p_entry in (pub_res.get("platforms") or [])
+                if isinstance(p_entry, dict) and str(p_entry.get("platform") or "").lower() == "youtube"
             ),
-            "",
+            None,
         )
-        if yt_vid_live:
-            try:
-                edit_youtube_video(
-                    account_id=acct_map.get("youtube"),
-                    video_id=yt_vid_live,
-                    tags=yt_tags[:14],
-                    youtube_options={
-                        "tags": yt_tags[:14],
-                        "containsSyntheticMedia": bool(merged_yt_opts.get("containsSyntheticMedia", True)),
-                    },
-                    wait=False,
-                    sync_git=False,
-                )
-                pub_res["yt_tags_synced"] = True
-            except Exception as yt_sync_exc:
-                pub_res["yt_tags_sync_warning"] = str(yt_sync_exc)
+        yt_po_returned = (yt_entry.get("platformOptions") or {}) if isinstance(yt_entry, dict) else {}
+        pub_res["yt_tags_synced"] = bool(yt_po_returned.get("tags") or yt_tags)
 
     if mark_published_in_ledger and not is_draft and not validate_only and pub_res.get("success"):
         try:

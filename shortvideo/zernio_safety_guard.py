@@ -617,7 +617,8 @@ def evaluate_publish_safety(
             "code": "rolling24h_cannibalization_risk",
             "message": (
                 f"{rolling_24h_count} prior upload(s) in the last 24h (this is #{rolling_24h_count + 1}); "
-                "3+ Shorts inside rolling 24h risks YouTube seed-pool cannibalization & diluted IG Sends-per-Reach."
+                "3+ Shorts inside rolling 24h risks YouTube seed-pool cannibalization & diluted IG Sends-per-Reach. "
+                "For <1k subs or post-stall cooldown, prefer 1 Short/day (24h gap) in 11:30-14:00 or 18:30-20:30 IST with notifySubscribers=false."
             ),
         })
 

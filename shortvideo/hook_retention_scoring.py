@@ -556,12 +556,19 @@ def lint_packaging(
         issues.append({"code": "vague", "message": f"Vague hype ({', '.join(vague)}) — swap for concrete detail"})
 
     nums = CONCRETE_RE.findall(t)
+    t_no_em = re.sub(r"[\U0001F300-\U0001FAFF\u231A-\u231B\u23E9-\u23FA\u2600-\u27BF\u2B05-\u2B07\u2B1B-\u2B1C\u2B50\u2B55\uFE0F]+", "", t).strip()
+    is_open_q = t_no_em.endswith("?")
+    is_hinglish_whatif_q = is_open_q and len(t_no_em) <= 55 and bool(
+        re.search(r"\b(?:kya\s+hoga|toh|agar|kaise|kyun)\b", t_no_em, re.I)
+    )
     if nums:
         good.append(f"Concrete figure present ({', '.join(str(x).strip() for x in nums[:3])})")
+    elif is_hinglish_whatif_q:
+        good.append("Natural Hinglish search question without clutter")
     else:
         issues.append({"code": "no-number", "message": "No number, year, or timeframe — add concrete stakes"})
 
-    if t.endswith("?"):
+    if is_open_q:
         good.append("Open curiosity question in title")
 
     front = [w for w in toks[:3] if w not in STOP_WORDS]

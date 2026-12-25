@@ -251,9 +251,10 @@ def expand_seo_seed_keywords(
         seeds.append(f"{core_lead} science facts hindi" if "science" in clean_topic.lower() or len(core_lead) <= 20 else f"{core_lead} shorts")
     seeds.extend([
         "what if hindi",
+        "facts in hindi",
+        "amazing facts in hindi",
+        "science facts in hindi",
         "hindi facts shorts",
-        "science what if shorts",
-        "what if shorts",
         "soch what if",
     ])
     for e in specific_singles[:4]:
@@ -712,22 +713,36 @@ def build_youtube_ai_citation_pack(
                 topic_tags.append(tag)
         if len(topic_tags) >= 2:
             break
-    yt_hashtags = list(dict.fromkeys(["#WhatIfHindi", "#SochWhatIf", "#Shorts", *topic_tags]))[:5]
+    niche_fact_tag = (
+        "#ScienceFacts"
+        if re.search(r"\b(?:physics|time|roshni|light|space|skin|photosynthesis|dhoop|ocean|paani|samundar|oxygen|brain|earth|gravity|science)\b", f"{topic} {script_text}", re.I)
+        else "#HindiFacts"
+    )
+    # Place high-discovery format + topic + Hindi niche hashtags FIRST so YouTube's 3 clickable above-title links build reach.
+    ordered_hashtags = ["#Shorts", *topic_tags[:1], niche_fact_tag, "#WhatIfHindi", *topic_tags[1:], "#SochWhatIf"]
+    yt_hashtags = list(dict.fromkeys(ordered_hashtags))[:5]
 
     long_horizon = bool(re.search(r"\b(?:crore\s+saal|lakh\s+saal|hazaar\s+saal|century|sadiyon|itihaas|history|pangea)\b", f"{topic} {script_text}", re.I))
     short_horizon = not long_horizon and bool(re.search(r"\b(?:hour|ghante|din|day|days|week|hafte|kal|subah|24|48|7\s+din)\b", f"{topic} {script_text}", re.I))
     timeline_clause = (
-        "Pehle minute se lekar aakhir tak kya-kya badalta:"
+        "Pehle pal se aakhir tak kya-kya badalta:"
         if short_horizon
         else "Is What-If scenario mein aage kya-kya badalta:"
     )
+    cta_variants = [
+        f"Roz naye Hindi What-If & Science breakdowns: {watermark}",
+        f"Aise aur What-If stories Hindi mein dekhne ke liye: {watermark}",
+        f"Science aur real-life What-If scenarios in Hindi: {watermark}",
+        f"Har din ek naya What-If experiment Hindi mein: {watermark}",
+    ]
+    cta_line = cta_variants[sum(ord(ch) for ch in (topic or lead_q)) % len(cta_variants)]
     desc_parts = [
         f"{summary_line}",
         "",
         timeline_clause,
         *[f"- {kp}" for kp in key_points],
         "",
-        f"More What-If breakdowns: {watermark} | Speculative Science, Economy & World What-Ifs",
+        cta_line,
         " ".join(yt_hashtags),
     ]
     yt_desc = "\n".join(desc_parts).strip()[:5000]

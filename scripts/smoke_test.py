@@ -2112,7 +2112,7 @@ def main():
                 assert ep_pub_def["success"] is True, ep_pub_def
                 ep_def_post = [c for c in z_captured if c["method"] == "POST" and c["path"] == "/v2/posts"][-1]
                 yt_def_po = next(p["platformOptions"] for p in ep_def_post["body"]["platforms"] if p["platform"] == "youtube")
-                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi" and yt_def_po["containsSyntheticMedia"] is True and yt_def_po["notifySubscribers"] is True and "firstComment" not in yt_def_po, yt_def_po
+                assert yt_def_po["categoryId"] == "24" and yt_def_po["defaultLanguage"] == "hi" and yt_def_po["containsSyntheticMedia"] is True and yt_def_po["notifySubscribers"] is False and "firstComment" not in yt_def_po, yt_def_po
                 assert "subtitles" not in (ep_def_post["body"]["mediaItems"][0] or {}), ep_def_post["body"]["mediaItems"]
 
                 # Verify Live YouTube video edit (both top-level title/tags & youtube_options), published post edit, hide, pin, logs, async job
@@ -2610,7 +2610,7 @@ def main():
             fb_non_phrase = _bcp_chk([{"start": 0.0, "end": 6.8}], target_frame_sec=1.65)
             fb_durs = [round(kf["end"] - kf["start"], 3) for kf in fb_non_phrase["keyframes"]]
             assert len(set(fb_durs)) >= 2 and all(0.89 <= d <= 2.45 for d in fb_durs), fb_durs
-            early_ist_chk = _eps_chk(content="Morning unique caption", scheduled_for="2026-12-23T07:30:00+05:30")
+            early_ist_chk = _eps_chk(content="Morning unique caption", scheduled_for="2026-12-23T07:30:00+05:30", vault_dir=tmp / "v1163_guard_vault")
             assert any(w["code"] == "yt_dead_window_before_0830_ist" for w in early_ist_chk.get("warnings", [])), early_ist_chk
 
             # v1.1.64 Closed-Loop IST Memory Tests: videos_journal IST, analytics_snapshots deltas, seo_changes Before/After & ask_owner_prompt
@@ -2835,6 +2835,21 @@ def main():
             assert "mummy" in _score_twist(
                 "Agar samundar meetha ho toh kya badlega? Par agle pal saans atakti hai! Mummy ke rasoi mein namak sone ke bhav bikega aur dost beach par peete milenge?"
             )["engagement_triggers"]["dm_share_cues"]
+
+            # Dec 25 YouTube SEO + Shorts seeding fixes (#Shorts top-3 UI, Hindi search seeds, concise Hinglish Q without forced number penalty)
+            from shortvideo.hook_retention_scoring import lint_packaging as _lp_25
+            from shortvideo.social_seo import build_youtube_ai_citation_pack as _byacp_25
+            yt_25 = _byacp_25(
+                topic="Agar Time Freeze Ho Jaye Toh Kya Hoga?",
+                title="1 Ghanta Time Freeze Ho Jaye Toh Kya Hoga?",
+                script_text="Agar time freeze ho toh ghup andhera hoga! Par aakhir mein saans rukegi.",
+                phrases=[],
+                seed_keywords=expand_seo_seed_keywords("Agar Time Freeze Ho Jaye Toh Kya Hoga?", "Time Freeze"),
+            )
+            assert yt_25["top3_title_bar_hashtags"][0] == "#Shorts" and "#SochWhatIf" not in yt_25["top3_title_bar_hashtags"], yt_25
+            assert any("facts in hindi" in t for t in yt_25["tags"]), yt_25["tags"]
+            lp_q = _lp_25("Agar Pangea Kabhi Na Toota Toh Kya Hoga? 🌍")
+            assert not any(i["code"] == "no-number" for i in lp_q["issues"]), lp_q
         finally:
             for k, old in _saved_byp.items():
                 if old is None:
